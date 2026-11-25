@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - README and help: Obsidian Sync with *Sync all other types* turned on at both devices carries the `.pseudo` files byte for byte (measured from a Mac to an iPhone); the note "not measured yet" is gone.
+- README: for a known value in a file name the way back is not byte-identical (separator and spelling of the table), and two rare address forms leave a domain in plain text; both are now named.
+
+### Fixed
+
+- File names: a phone number joined by hyphens or underscores to the `@` of a mail address (`030-1234567@example.com.pdf`) now goes into the mail placeholder as a whole. Before, the area code stayed in plain text.
 
 ## [0.1.1] — 2026-11-25
 

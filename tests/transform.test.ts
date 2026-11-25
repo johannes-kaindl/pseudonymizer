@@ -279,6 +279,23 @@ describe("Dateinamen", () => {
     expect(filename("notiz.max")).toBe("notiz.max");
   });
 
+  it("Rückweg bekannter Werte (Welle 38, benannte Grenze): der Unterstrich an der Grenze kommt als Bindestrich zurück, im Wert steht die Schreibweise der Tabelle", () => {
+    for (const [name, back] of [
+      ["Rechnung_Max_Mustermann.pdf", "Rechnung-Max Mustermann.pdf"],
+      ["Max_Mustermann_2024.pdf", "Max Mustermann-2024.pdf"],
+      ["Rechnung_max@example.org.pdf", "Rechnung-max@example.org.pdf"],
+      ["Rechnung-Max.pdf", "Rechnung-Max.pdf"],
+    ] as const) {
+      const r = req([part("a", name, "filename")]);
+      const a = ok(applyPlan(r, plan(r), sampleTable(), new Map(), counterIds()));
+      const out = a.parts[0]?.value ?? "";
+      expect(findPlaceholders(out)).toHaveLength(1);
+      const memory = new MemoryTable();
+      memory.open(a.table);
+      expect(new PseudonymizerEngine(memory).restore(out, "test")).toMatchObject({ text: back, restored: 1 });
+    }
+  });
+
   it("der Rückweg stellt den Dateinamen mit Bindestrich her, nicht byte-gleich (benannte Grenze)", () => {
     // Hinweg: `_` neben der Stelle wird `-`; der Platzhalter selbst bleibt unversehrt, also kommt hinten „Rechnung-max@example.org.pdf“ heraus.
     const out = filename("Rechnung_max@example.org.pdf");
@@ -361,6 +378,42 @@ describe("Dateinamen", () => {
         expect(values(plan(r))).toEqual([name.includes("Rechnung") ? "Rechnung_info@example.com" : "info@example.com"]);
         expect(replaced(name, sampleTable()).out).toBe(expected);
       }
+    });
+    it("Restfall 1 (Welle 38): reicht ein bekannter oder erkannter Wert über einen Trenner bis an das @, wird die ganze Folge ein Mail-Wert, kein Stück der Nummer bleibt Klartext", () => {
+      for (const name of ["030-1234567@example.com.pdf", "030_1234567@example.com.pdf", "Rechnung_030-1234567@example.com.pdf"]) {
+        const r = req([part("a", name, "filename")]);
+        expect(values(plan(r))).toEqual(["030-1234567@example.com".replace("-", name.includes("_1234567") ? "_" : "-")]);
+        const out = replaced(name, sampleTable()).out;
+        expect(out).not.toMatch(/030|1234567|example/);
+        expect(out).toBe(name.startsWith("Rechnung") ? "Rechnung-Mail_0000000001.pdf" : "Mail_0000000001.pdf");
+      }
+      // Auch eine unbekannte Nummer, die der Erkenner findet: die Vorwahl verschwindet mit.
+      expect(values(plan(req([part("a", "089-7654321@example.com.pdf", "filename")]), emptyTable()))).toEqual(["089-7654321@example.com"]);
+      // Benannte Grenze: „hier lassen“ für die Adresse lässt die bekannte Nummer darin mit stehen (die längere Stelle gewinnt beim Planen).
+      expect(known(req([part("a", "030-1234567@example.com.pdf", "filename")]))[0]).toBe("030-1234567@example.com.pdf");
+      // Gegenlesung Welle 38: nur Telefonnummern ziehen den Anfang, und nur über Zeichen eines lokalen Teils; ein Name, eine IBAN, eine Anschrift, ein Leerzeichen oder eine Klammer davor bleiben wie vorher.
+      expect(replaced("Max-Mustermann@example.org.pdf", sampleTable()).out).toBe(`${P}_2-Mail_0000000001.pdf`);
+      expect(known(req([part("a", "Max-Mustermann@example.org.pdf", "filename")]))[0]).toBe(`${P}_2-Mustermann@example.org.pdf`);
+      expect(values(plan(req([part("a", "Hallo Max Mustermann@example.org.pdf", "filename")]), emptyTable()))).not.toContain("Max Mustermann@example.org");
+      expect(values(plan(req([part("a", "Rechnung (030) 1234567@example.com.pdf", "filename")]), emptyTable()))).not.toContain("(030) 1234567@example.com");
+      expect(values(plan(req([part("a", "Musterstraße 12, 10115 Berlin@example.com.pdf", "filename")]), emptyTable()))).not.toContain("Musterstraße 12, 10115 Berlin@example.com");
+      const ibanTable = withValue(sampleTable(), PERSON, "iban", "DE89 3704 0044 0532 0130 00");
+      expect(replaced("DE89 3704 0044 0532 0130 00@example.com.pdf", ibanTable).out).toBe(`${P}_IBAN@example.com.pdf`);
+      // Gegenlesung Runde 2: eine Anschrift, deren Hausnummer der Telefon-Erkenner mitliest, bleibt ersetzt (kein Sprung in sie hinein).
+      const addressTable = withValue(sampleTable(), PERSON, "address", "Musterweg 12");
+      expect(replaced("Musterweg_12_1234567@example.com.pdf", addressTable).out).toBe(`${P}_Adresse-Mail_0000000001.pdf`);
+      expect(known(req([part("a", "Musterweg_12_1234567@example.com.pdf", "filename")]), addressTable)[0]).toBe(`${P}_Adresse-1234567@example.com.pdf`);
+      // Gegenlesung Runde 3: eine bekannte Nummer, die gegen die kurze Mail-Stelle bisher gewann, bleibt eigener Treffer, auch mit „hier lassen“ für die Adresse.
+      for (const [name, expected] of [["0171-2345678@a.de.pdf", `${P}_Telefon_2@a.de.pdf`], ["+49-30-1234567@ex.de.pdf", `${P}_Telefon@ex.de.pdf`]] as const) {
+        expect(replaced(name, sampleTable()).out).toBe(expected);
+        expect(known(req([part("a", name, "filename")]))[0]).toBe(expected);
+      }
+      // Gegenprobe: Ein Wert, der vor dem Trenner endet, bleibt eigener Treffer (wie bisher).
+      expect(replaced("030-1234567-info@example.com.pdf", sampleTable()).out).toBe(`${P}_Telefon-Mail_0000000001.pdf`);
+    });
+    it("Restfälle 2 und 3 (Welle 38, benannte Grenze): ein Platzhalter mit @ dahinter und eine zweite Domain direkt hinter der ersten lassen die Domain dahinter stehen", () => {
+      expect(replaced(`${P}_2@example.com.pdf`).out).toBe(`${P}_2@example.com.pdf`);
+      expect(replaced("x@example.com@example.org.pdf").out).toBe("Mail_0000000001@example.org.pdf");
     });
     it("Gegenlesung 1: das Wort direkt vor dem @ gehört immer zur Adresse, auch wenn es ein bekannter Name ist", () => {
       expect(values(plan(req([part("a", "hans-max@example.com.pdf", "filename")])))).toEqual(["hans-max@example.com"]);
