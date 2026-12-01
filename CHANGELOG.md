@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.3] — 2026-12-01
+
 ### Changed
 
 - README: for a known value in a file name the way back is not byte-identical (separator and spelling of the table), and two rare address forms leave a domain in plain text; both are now named.
