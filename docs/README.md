@@ -4,8 +4,7 @@ The plugin is under construction and not published yet. Guides arrive with the f
 
 ## Getting started
 
-The [README](../README.md) explains what the plugin protects and what it does not; read that first.
-Everything below is a command in the command palette, and every value in the examples is invented.
+The [README](../README.md) explains what the plugin protects and what it does not; read that first. Everything below is a command in the command palette, and every value in the examples is invented.
 
 1. **Set up.** Run *Set up*. The dialog tells you that your sync has to transfer files ending in `.pseudo` (the plugin cannot check that), lets you choose the language of the placeholders once for the whole vault (it cannot be changed later) and then shows the recovery code.
 2. **Save the recovery code.** Put it in a password manager. The step goes on only after you confirm that you saved it. If every device and every saved code are lost, the placeholders can no longer be turned back into names; the notes stay readable. *Show recovery code* shows it again on any unlocked device.

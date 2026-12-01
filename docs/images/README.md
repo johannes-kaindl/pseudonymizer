@@ -1,19 +1,14 @@
 # Capture contract — README images
 
-This folder holds the images that `README.md` and `README.de.md` embed. This file is the contract: which images exist, what each one must show, and how to record them again.
-The images show invented values only (`Max Mustermann`, `Anna Probe`, `Erika Musterfrau`, `max@example.org`, `030 1234567`). The interface language is English in all of them, also for `README.de.md`.
+This folder holds the images that `README.md` and `README.de.md` embed. This file is the contract: which images exist, what each one must show, and how to record them again. The images show invented values only (`Max Mustermann`, `Anna Probe`, `Erika Musterfrau`, `max@example.org`, `030 1234567`). The interface language is English in all of them, also for `README.de.md`.
 
 ## Status
 
-State 2026-11-19: all four images are recorded (`hero.png`, `review.png`, `persons.png`, `devices.png`), looked at one by one.
-The theme is the light default (`moonstone`), set by the fixture. The status bar is cropped out of the images that would show it.
-Not shown on purpose: the phone (Live Preview with cursor and keyboard on the phone is not measured yet) and the setup dialog with the recovery code (a real code would show; the dialog is described in the README).
+State 2026-11-19: all four images are recorded (`hero.png`, `review.png`, `persons.png`, `devices.png`), looked at one by one. The theme is the light default (`moonstone`), set by the fixture. The status bar is cropped out of the images that would show it. Not shown on purpose: the phone (Live Preview with cursor and keyboard on the phone is not measured yet) and the setup dialog with the recovery code (a real code would show; the dialog is described in the README).
 
 ## Recipe
 
-`npm run shots -- --setup` builds the staging vault from `fixtures/vault/`; `npm run shots -- --port <port>` records all images in one run against a second Obsidian instance with its own profile.
-The recipe sets up the table through the real interface, writes a second device file with two invented persons (as a sync would), and then records each image from its own state. One call that does all of it, with the lock and a fresh profile, is `tools/obsidian-cdp/messlauf.sh` in the parent workspace with `RUNNER=shots SETUP_BEFEHL='npm run shots -- --setup'`.
-Run `npm run build` before; `npm run shots` records what is installed in the vault, not what is in the working tree.
+`npm run shots -- --setup` builds the staging vault from `fixtures/vault/`; `npm run shots -- --port <port>` records all images in one run against a second Obsidian instance with its own profile. The recipe sets up the table through the real interface, writes a second device file with two invented persons (as a sync would), and then records each image from its own state. One call that does all of it, with the lock and a fresh profile, is `tools/obsidian-cdp/messlauf.sh` in the parent workspace with `RUNNER=shots SETUP_BEFEHL='npm run shots -- --setup'`. Run `npm run build` before; `npm run shots` records what is installed in the vault, not what is in the working tree.
 
 ## The images
 
@@ -26,5 +21,4 @@ Run `npm run build` before; `npm run shots` records what is installed in the vau
 
 ## Conventions
 
-The binding standard is `readme-spec.json` (block `images`) in the maintainer's workspace documentation; `npm run shots:check` runs the lint and skips itself when that folder is not there.
-Images are embedded with `<img width>` and absolute raw URLs, never with bare Markdown syntax. `review.png`, `persons.png` and `devices.png` are embedded at 600 px (their files are 1200 px wide, so 600 px is the sharp size on a retina display).
+The binding standard is `readme-spec.json` (block `images`) in the maintainer's workspace documentation; `npm run shots:check` runs the lint and skips itself when that folder is not there. Images are embedded with `<img width>` and absolute raw URLs, never with bare Markdown syntax. `review.png`, `persons.png` and `devices.png` are embedded at 600 px (their files are 1200 px wide, so 600 px is the sharp size on a retina display).
