@@ -17,6 +17,7 @@
 import { locateFrontmatter, parseFrontmatter, type FmValue } from "../vendor/kit/frontmatter";
 import { patchFrontmatter } from "../vendor/kit/frontmatter-patch";
 import type { TransformPart } from "../vendor/kit/pseudonymizer-source";
+import { escapeRegExp } from "../vendor/kit/regexp-escape";
 
 const BOM = "﻿";
 
@@ -67,8 +68,6 @@ function readCache(reader: ((yaml: string) => unknown) | Readonly<Record<string,
   }
   return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
-
-const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** `reader` liest den YAML-Text des Blocks (Obsidians `parseYaml`), oder es ist schon das geparste Objekt (Tests); `undefined`/`null`, ein Wurf und alles, was kein Objekt ist, heißen: keine Eigenschaft ist belegt flach. */
 export function splitNote(text: string, reader: ((yaml: string) => unknown) | Readonly<Record<string, unknown>> | null | undefined): NoteSplit {

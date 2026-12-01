@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - README: for a known value in a file name the way back is not byte-identical (separator and spelling of the table), and two rare address forms leave a domain in plain text; both are now named.
+- Phone: each button of a two- or three-way switch (setup, review window) is now at least 44 px wide as well as tall (obsidian-kit 0.115.0); before, only the height was set. Device values, the language and the escaping of property names now come from the shared kit (obsidian-kit 0.115.0, code-kit 0.96.0); keys and behaviour are unchanged.
 
 ### Fixed
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.108.0, src/obsidian/file-snapshot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.115.0, src/obsidian/file-snapshot.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: obsidian-transmute `src/obsidian/snapshot-io.ts` (`snapshotRoot`, `ensureDir`, `writeSnapshot`, `rotateSnapshots`) und `src/core/vault/snapshot.ts`
 // (`snapshotDirName`), auf eine Einzeldatei zugeschnitten; REGISTRY „Rückholbarkeit für Schreibvorgänge“ führte transmute als Kit-Kandidaten, svg-studio ist
 // der zweite Träger (K15, bedingt durch die Messung A4 vom 2026-11-04: Obsidians Dateiwiederherstellung erfasst nur Markdown, `.svg` und andere Dateien nicht).
@@ -36,7 +36,8 @@
 // Alt ist ein Ordner DIREKT unter `snapshots/` mit vollem, lesbarem Stempelnamen. Jede Datei darin wird nach `by-file/<Vault-Pfad>/<Stempel><Endung>` überführt:
 // kopieren, das Ziel zurücklesen und Byte für Byte vergleichen, erst dann die Quelle löschen. Liegt das Ziel schon da, entscheidet der Byte-Vergleich (gleich: nur die
 // Quelle löschen; ungleich: `conflicts`, beide bleiben). Wiederholbar und unterbrechbar: ein Abbruch an jeder Stelle lässt höchstens eine Datei doppelt, der nächste
-// Aufruf räumt sie weg. Alles andere direkt unter `snapshots/` außer `by-file` (Ordner ohne lesbaren Stempel, Dateien) bleibt liegen und zählt als `unreadable`. Die
+// Aufruf räumt sie weg. Nie übernommen und nicht gezählt: `by-run` (Läufe von `run-snapshot`) und jeder Ordner mit einem `manifest.json` darin (ein Lauf; so legen
+// transmute und settings-assistant ihre Läufe an, Welle 39). Alles andere direkt unter `snapshots/` außer `by-file` (Ordner ohne lesbaren Stempel, Dateien) bleibt liegen und zählt als `unreadable`. Die
 // Übernahme ist für sich sicher: scheitert sie, wird trotzdem geschrieben und das Ergebnis nennt es (`migrationError`); scheitert das Schreiben, wird nichts gelöscht.
 // Danach greift die Staffelung je Datei sofort, ein übernommener Bestand kann dabei dünner werden.
 //
@@ -57,6 +58,8 @@ import type { App, DataAdapter } from "obsidian";
 import { isValidPluginId } from "../kit/plugin-id";
 import { errorMessage } from "../kit/error-message";
 import { type GfsCalendar, type GfsPolicy, selectGfsRetention, stampedName, timeFromStampedName } from "../kit/rotation";
+import { ensureDir } from "../kit/ensure-dir";
+import { bytesEqual } from "../kit/bytes-equal";
 
 export interface SnapshotLimits {
   /** Höchstens so viele Stände je Datei (nach der Staffelung). Vorgabe 50; `Infinity` ohne Grenze. */
@@ -97,6 +100,13 @@ const DAY_MS = 86_400_000;
 const FULL_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 const LEAF_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(\..*)?$/;
 const STAT_BATCH = 32;
+/** Unterordner von `snapshots/` für die Läufe von `run-snapshot` (seit Welle 39); die Übernahme fasst ihn nicht an. */
+export const RUN_TREE = "by-run";
+
+/** Liegt ein `manifest.json` im Ordner, ist er ein Lauf, kein Einzelstand. Ein Fehler von `exists` heißt „Lauf“: unbekannt heißt liegen lassen. */
+async function isRunDir(adapter: DataAdapter, dir: string): Promise<boolean> {
+  try { return await adapter.exists(`${dir}/manifest.json`); } catch { return true; }
+}
 
 /** Ein Vault-Pfad, der sicher unter den Schnappschuss-Ordner passt: relativ, mit `/`, ohne leere, `.`- oder `..`-Teile. */
 function isSafeVaultPath(path: string): boolean {
@@ -115,13 +125,8 @@ function extOf(path: string): string {
   return dot > 0 ? name.slice(dot) : "";
 }
 
-/** Legt `path` samt aller fehlenden Elternordner an (wiederverwendet von `device-files`). */
-export async function ensureDir(adapter: Pick<DataAdapter, "exists" | "mkdir">, path: string): Promise<void> {
-  if (await adapter.exists(path)) return;
-  const slash = path.lastIndexOf("/");
-  if (slash > 0) await ensureDir(adapter, path.slice(0, slash));
-  await adapter.mkdir(path);
-}
+/** Legt `path` samt aller fehlenden Elternordner an. Seit Welle 37 (kw37c, Teil B) die code-kit-Fassung (`pure/ensure-dir`, aus dieser Datei gehoben), hier weiter ausgeliefert, weil `device-files` sie unter diesem Namen holt; `DataAdapter` erfüllt `DirStore`. */
+export { ensureDir };
 
 /** Alle Dateien unter `dir` (rekursiv), als volle Pfade. */
 async function listFilesDeep(adapter: DataAdapter, dir: string): Promise<string[]> {
@@ -131,12 +136,9 @@ async function listFilesDeep(adapter: DataAdapter, dir: string): Promise<string[
   return out;
 }
 
-function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
-  if (a.byteLength !== b.byteLength) return false;
-  const x = new Uint8Array(a);
-  const y = new Uint8Array(b);
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
-  return true;
+/** Zwei Puffer tragen dieselben Bytes (code-kit `bytesEqual` über Sichten, keine Kopie). */
+function sameBuffers(a: ArrayBuffer, b: ArrayBuffer): boolean {
+  return bytesEqual(new Uint8Array(a), new Uint8Array(b));
 }
 
 interface MigrationReport { migrated: number; conflicts: string[]; unreadable: number; error?: string }
@@ -153,7 +155,9 @@ async function migrateLegacy(adapter: DataAdapter, root: string, tree: string): 
   const legacy: string[] = [];
   for (const f of top.folders) {
     const name = f.slice(root.length + 1);
-    if (name === "by-file") continue;
+    if (name === "by-file" || name === RUN_TREE) continue;
+    // Ein Lauf-Ordner (Manifest darin) ist kein Einzelstand: transmute und settings-assistant legen ihre Läufe direkt unter snapshots/ an; eine Übernahme zerlegte den Lauf.
+    if (await isRunDir(adapter, f)) continue;
     if (FULL_STAMP_RE.test(name) && timeFromStampedName(name) !== null) legacy.push(name);
     else report.unreadable++;
   }
@@ -168,13 +172,13 @@ async function migrateLegacy(adapter: DataAdapter, root: string, tree: string): 
         try {
           const target = `${tree}/${rel}/${stamp}${extOf(rel)}`;
           if (await adapter.exists(target)) {
-            if (sameBytes(await adapter.readBinary(source), await adapter.readBinary(target))) await adapter.remove(source);
+            if (sameBuffers(await adapter.readBinary(source), await adapter.readBinary(target))) await adapter.remove(source);
             else report.conflicts.push(source);
             continue;
           }
           await ensureDir(adapter, target.slice(0, target.lastIndexOf("/")));
           await adapter.writeBinary(target, await adapter.readBinary(source));
-          if (!sameBytes(await adapter.readBinary(source), await adapter.readBinary(target))) {
+          if (!sameBuffers(await adapter.readBinary(source), await adapter.readBinary(target))) {
             await adapter.remove(target).catch(() => undefined);
             report.error ??= `copy of ${source} did not read back identically`;
             continue;

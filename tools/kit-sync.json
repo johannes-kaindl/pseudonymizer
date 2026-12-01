@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.108.0"
+      "ref": "0.115.0"
     },
     "code-kit": {
-      "ref": "0.91.1"
+      "ref": "0.96.0"
     }
   },
   "targets": [
@@ -13,9 +13,11 @@
       "source": "code-kit",
       "from": "src/ts/pure",
       "modules": [
+        "bytes-equal",
         "clip-context",
         "code-spans",
         "critic-markup",
+        "ensure-dir",
         "error-message",
         "fences",
         "fold-case",
@@ -27,6 +29,7 @@
         "placeholder-table",
         "recovery-code",
         "redact",
+        "regexp-escape",
         "rel-path",
         "replaceable-spans",
         "rotation",
@@ -79,10 +82,12 @@
         "clipboard",
         "confirm",
         "device-files",
+        "device-store",
         "file-snapshot",
         "folder-suggest",
         "help-setting",
         "hub",
+        "plugin-language",
         "prompt-text",
         "redline",
         "redline-strings",

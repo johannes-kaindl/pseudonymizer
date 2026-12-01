@@ -1,10 +1,7 @@
 import { Platform } from "obsidian";
 import type { App } from "obsidian";
 import { DEVICE_KEY_PREFIX } from "../core/constants";
-
-export const KEY_SHOW_PLAINTEXT = `${DEVICE_KEY_PREFIX}show-plaintext`;
-export const KEY_DEVICE_NAME = `${DEVICE_KEY_PREFIX}device-name`;
-export const KEY_REPLACE_PENDING = `${DEVICE_KEY_PREFIX}replace-pending`;
+import { createDeviceStore, deviceFlag } from "../vendor/kit-obsidian/device-store";
 
 export interface DeviceState {
   /** Klartext zeigen: je Gerät, nicht synchronisiert (Spec 8.6, Setzung 4). Ohne gespeicherten Wert an. */
@@ -20,30 +17,30 @@ export interface DeviceState {
 
 type RandomFill = (array: Uint16Array) => Uint16Array;
 
-/** Geräteeigene Werte: nur im lokalen Speicher von Obsidian, nie in `data.json` (sie wird mitsynchronisiert, Spec 8.2). */
+/** Geräteeigene Werte: nur im lokalen Speicher von Obsidian, nie in `data.json` (sie wird mitsynchronisiert, Spec 8.2). Über den Kit-Baustein `createDeviceStore` (Welle 39):
+ *  Schlüssel `pseudonymizer-<name>` wie bisher (Trenner `-`), ein Wurf des Speichers gilt als „nicht gespeichert“, die Vorgabe greift. Befunde bleiben im Speicher und gehen nie in `console`. */
 export function createDeviceState(app: App, getRandomValues: RandomFill = (a) => crypto.getRandomValues(a)): DeviceState {
-  const read = (key: string): unknown => { try { return app.loadLocalStorage(key); } catch { return null; } };
-  const write = (key: string, value: unknown): void => { try { app.saveLocalStorage(key, value); } catch { /* ohne Speicher gilt der Vorgabewert */ } };
+  const store = createDeviceStore(app, DEVICE_KEY_PREFIX.slice(0, -1), { separator: DEVICE_KEY_PREFIX.slice(-1) });
   const suffix = (): string => getRandomValues(new Uint16Array(1))[0].toString(16).padStart(4, "0");
+  // Als Text gespeichert (`deviceFlag`): Obsidian verwirft `false` beim Speichern (gemessen in filename-sanitizer, 1.15.1), „aus“ ginge verloren und der Vorgabewert „an“ käme zurück.
+  const showPlaintext = store.value("show-plaintext", deviceFlag(true));
+  const deviceName = store.value<string>("device-name", {
+    fallback: () => `${Platform.isMobile ? "Mobile" : "Desktop"}-${suffix()}`,
+    parse: (raw) => (typeof raw === "string" && raw.trim() !== "" ? raw : undefined),
+    store: (name) => (name.trim() === "" ? null : name.trim()),
+    persistFallback: true,
+  });
+  // Als Text gespeichert, nie als Boolean (siehe oben); `null` löscht.
+  const replacePending = store.value<string | null>("replace-pending", {
+    fallback: null,
+    parse: (raw) => (typeof raw === "string" && raw !== "" ? raw : undefined),
+  });
   return {
-    get showPlaintext(): boolean {
-      // Als Text gespeichert: Obsidian verwirft `false` beim Speichern (gemessen in filename-sanitizer, 1.15.1), „aus“ ginge verloren und der Vorgabewert „an“ käme zurück.
-      return read(KEY_SHOW_PLAINTEXT) !== "off";
-    },
-    setShowPlaintext: (on) => { write(KEY_SHOW_PLAINTEXT, on ? "on" : "off"); },
-    get deviceName(): string {
-      const v = read(KEY_DEVICE_NAME);
-      if (typeof v === "string" && v.trim() !== "") return v;
-      const generated = `${Platform.isMobile ? "Mobile" : "Desktop"}-${suffix()}`;
-      write(KEY_DEVICE_NAME, generated);
-      return generated;
-    },
-    setDeviceName: (name) => { write(KEY_DEVICE_NAME, name.trim() === "" ? null : name.trim()); },
-    get replacePending(): string | null {
-      const v = read(KEY_REPLACE_PENDING);
-      return typeof v === "string" && v !== "" ? v : null;
-    },
-    // Als Text gespeichert, nie als Boolean (siehe oben); `null` löscht.
-    setReplacePending: (chainId) => { write(KEY_REPLACE_PENDING, chainId); },
+    get showPlaintext(): boolean { return showPlaintext.get(); },
+    setShowPlaintext: (on) => { showPlaintext.set(on); },
+    get deviceName(): string { return deviceName.get(); },
+    setDeviceName: (name) => { deviceName.set(name); },
+    get replacePending(): string | null { return replacePending.get(); },
+    setReplacePending: (chainId) => { replacePending.set(chainId); },
   };
 }

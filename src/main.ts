@@ -1,4 +1,4 @@
-import { Notice, Plugin, getLanguage } from "obsidian";
+import { Notice, Plugin } from "obsidian";
 import "./i18n/strings";
 import { createApi } from "./core/api";
 import type { Engine } from "./core/engine";
@@ -9,7 +9,8 @@ import { DEVICE_KEY_PREFIX } from "./core/constants";
 import { buildDevicesModel, type DevicesModel } from "./core/devices-view";
 import { MemoryTable } from "./core/memory-table";
 import { loadSettings, type PseudonymizerSettings } from "./core/settings";
-import { pickLang, setLang, t } from "./vendor/kit/i18n";
+import { pickLang, t } from "./vendor/kit/i18n";
+import { initPluginLanguage, readObsidianLanguage } from "./vendor/kit-obsidian/plugin-language";
 import { createDeviceFiles, defaultDeviceFilePorts, loadOrCreateDeviceId } from "./vendor/kit-obsidian/device-files";
 import { obsidianSecretStore } from "./vendor/kit-obsidian/secrets";
 import type { PseudonymizerApi } from "./vendor/kit/pseudonymizer-source";
@@ -52,10 +53,6 @@ function announceProblem(p: FileProblem): void {
   }
 }
 
-function safeGetLanguage(): string | null {
-  try { return getLanguage(); } catch { return null; }
-}
-
 export default class PseudonymizerPlugin extends Plugin {
   settings: PseudonymizerSettings = loadSettings(null);
   device!: DeviceState;
@@ -78,7 +75,7 @@ export default class PseudonymizerPlugin extends Plugin {
   private readonly changeListeners = new Set<() => void>();
 
   async onload(): Promise<void> {
-    setLang(pickLang(safeGetLanguage()));
+    initPluginLanguage();
     this.settings = loadSettings(await this.loadData());
     this.device = createDeviceState(this.app);
     this.keys = createKeyStore(obsidianSecretStore(this.app));
@@ -213,7 +210,7 @@ export default class PseudonymizerPlugin extends Plugin {
 
   /** Sprache der Platzhalter, wenn noch keine Gerätedatei eine nennt: nach der Sprache von Obsidian. */
   private defaultPlaceholderLanguage(): "de" | "en" {
-    return safeGetLanguage()?.startsWith("de") === true ? "de" : "en";
+    return pickLang(readObsidianLanguage());
   }
 
   /** Das Modell für den Reiter „Geräte und Schlüssel“. */
