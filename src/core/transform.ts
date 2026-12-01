@@ -24,9 +24,14 @@
 //  - steht neben einer ersetzten Stelle ein Unterstrich, wird dieser Unterstrich ein Bindestrich (sonst wäre der Platzhalter ein Teil eines längeren Wortes).
 //  - ein bekannter Wert, ein Wert aus dem Mail-Kopf und ein `keep`-Wert mit `_` oder `-` (`Hans-Peter Muster`, `max-muster@example.org`) wird zusätzlich in seiner Dateinamenform gesucht
 //    und auf den Wert der Tabelle zurückgeführt (Welle 37).
-// Grenzen: Der Rückweg stellt `Rechnung-max@example.org.pdf` her, nicht byte-gleich zu `Rechnung_max@example.org.pdf`. Bei einer unbekannten Adresse verschwindet ein Wort vor dem Bindestrich
+// Grenzen: Der Rückweg eines BEKANNTEN Werts ist nicht byte-gleich (gemessen Welle 38): ein Unterstrich neben der Stelle kommt als Bindestrich zurück, und im Wert steht die Schreibweise der Tabelle
+// (`Rechnung_Max_Mustermann.pdf` kommt als `Rechnung-Max Mustermann.pdf` zurück, `Rechnung_max@example.org.pdf` mit bekannter Adresse als `Rechnung-max@example.org.pdf`); `restore` kennt die Art des Teils nicht.
+// Eine unbekannte Adresse kommt byte-gleich zurück, weil das Wort davor im Wert steckt. Bei einer unbekannten Adresse verschwindet ein Wort vor dem Bindestrich
 // mit im Platzhalter. Eine bekannte Adresse (Tabelle, Mail-Kopf, `keep`) geht vor und ersetzt nur sich selbst: mit bekannter `max@example.org` bleibt in `hans-max@example.org.pdf` `hans-` stehen. Ein Dateiname ist keine
 // Markdown-Zeile: Links, Tags und Code werden dort nicht geschützt.
+// Restfälle der gierigen Lesung (Welle 38, benannt): Steht ein Platzhalter direkt vor dem `@` (`Person_…_2@example.com.pdf`) oder eine zweite Domain direkt hinter der ersten (`x@example.com@example.org.pdf`),
+// bleibt die Domain dahinter stehen; sie trägt kein Stück eines lokalen Teils. Reicht eine Nummer bis an das `@` (`030-1234567@example.com`), wird die ganze Folge ein Mail-Wert; wer ihn „hier lassen“ beantwortet,
+// lässt die Nummer darin mit stehen, auch wenn die Tabelle sie kennt (die längere Stelle gewinnt beim Planen).
 //
 // Benannte Lücken (Spec 8.4): Ein Dritter mitten im Satz ohne Anrede („die Kollegin Schmidt“) wird nicht gefunden. Wer in `keep` steht, wird nur geschützt, wenn er als eigene Fundstelle auftaucht
 // oder als Wort im Text steht; Einträge der Ausnahmeliste und „hier lassen“ sperren nur die Fundstelle, die sie selbst treffen. Eine Fundstelle in einem Wikilink-Ziel (`[[Max Mustermann]]`) bleibt stehen
@@ -408,12 +413,37 @@ function coverage(n: number, spans: readonly TextRange[]): Int32Array {
 }
 const covered = (c: Int32Array, s: number, e: number): boolean => (c[e] ?? 0) - (c[s] ?? 0) > 0;
 
+/** Ob in `[s, e)` nur Zeichen eines lokalen Teils stehen (kein Leerzeichen, keine Klammer, kein Komma). */
+function onlyLocal(text: string, s: number, e: number): boolean {
+  for (const ch of text.slice(s, e)) if (!LOCAL_CHAR.test(ch)) return false;
+  return true;
+}
+
+/** Je Stelle Anfang und Ende der Spanne mit dem frühesten Anfang, die sie bedeckt, sonst -1. Linear nach dem Sortieren: eine Stelle bekommt die erste Spanne (nach Anfang), die sie erreicht. */
+function earliestSpan(n: number, spans: readonly TextRange[]): { start: Int32Array; end: Int32Array } {
+  const start = new Int32Array(n).fill(-1);
+  const end = new Int32Array(n).fill(-1);
+  let filled = 0;
+  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
+    const a = Math.max(0, s.start);
+    const b = Math.min(n, s.end);
+    for (let i = Math.max(a, filled); i < b; i++) { start[i] = a; end[i] = b; }
+    filled = Math.max(filled, b);
+  }
+  return { start, end };
+}
+
 /**
  * `filename`: die Adressen, gierig gelesen (Entscheidung Johannes 2026-11-25). Ausgangspunkt ist jedes `@` eines Mail-Funds, aus dem Kit-Muster auf dem rohen Stamm (dort sind `-` und `_` Zeichen des
  * lokalen Teils, `[A-Z0-9._%+-]`, und eine Domain mit Bindestrich wird gelesen) oder aus der Sicht (eine zweite Adresse direkt hinter einer ersten). Vom `@` läuft der Anfang nach links: erst über das
  * Wort direkt davor (immer Teil der Adresse), dann über Buchstaben, Ziffern und `'_.%+-`, bis zu einem Leerzeichen, einem anderen Zeichen, dem Rand des ersetzbaren Bereichs (ein Platzhalter wird nie
  * mitgenommen), dem Ende des vorigen Funds oder einer Stelle, die ein Treffer der Formenliste oder ein anderer Fund der Sicht trägt (`stops`: ein Name oder eine Nummer davor bleibt ein eigener Treffer und wird nie Teil eines
  * Mail-Werts, sonst überlebte er das Vergessen im Wert einer anderen Zeile). Ein Trenner am Anfang bleibt stehen.
+ * Ausnahme (Welle 38, Restfall 1): Reicht eine erkannte Telefonnummer über einen Trenner in das Wort direkt vor dem `@` (`030-1234567@example.com`), ist sie ein Stück des lokalen Teils;
+ * der Wert beginnt dann am Anfang der Nummer, sonst bliebe die Vorwahl als Klartext stehen. Nur wenn zwischen ihrem Anfang und dem `@` ausschließlich Zeichen eines lokalen Teils stehen (kein Leerzeichen,
+ * keine Klammer), die Nummer gegen die Mail-Stelle ohne Sprung ohnehin verlöre (sonst bleibt sie eigener Treffer, `0171-2345678@a.de`), kein anderer Treffer in diesem Stück liegt (eine Anschrift, deren Hausnummer der Erkenner zur Nummer liest) und dieser Anfang nicht vor dem Rand oder dem vorigen Fund liegt; sonst bleibt es
+ * beim Wort vor dem `@`. Namen, IBAN und Anschriften ziehen den Anfang nie (Gegenlesung Welle 38). Liest der Erkenner eine Ziffergruppe davor zur Nummer (Jahr, Tag eines Datums, Postleitzahl), geht sie mit
+ * in den Mail-Wert: zu viel ersetzen ist der ungefährliche Fehler.
  * Vorrang: Berührt die gierige Fassung einen Treffer der Formenliste mit Feld `mail` (bekannt, Mail-Kopf, `keep`) oder einen Mail-Fund der Sicht, der bekannt oder bewahrt ist (`held`: Tabelle,
  * Ausnahmeliste, „hier lassen“, `keep`), entfällt sie, und es gilt, was ohne sie gälte. Zurück kommen nur Fassungen, die kein Fund der Sicht schon trägt; der längere gewinnt dann in `applyEdits`.
  * Linear: jedes Zeichen wird je `@` höchstens einmal gelesen und nie über das Ende des vorigen Funds hinaus, die Prüfungen sind Präfixsummen.
@@ -423,6 +453,11 @@ function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly
   const n = stem.length;
   const free = viewMails.filter((v) => v.end <= n && inside(ranges, v.start, v.end));
   const formCov = coverage(n, stops);
+  // Nur Telefonnummern dürfen den Anfang über das Wort vor dem `@` hinaus ziehen (Restfall 1); ein Name, eine IBAN oder eine Anschrift davor bleibt ein eigener Treffer (Gegenlesung Welle 38).
+  const isPhone = (h: ScanHit | Finding): boolean => "kind" in h && h.kind === "phone";
+  const phoneSpan = earliestSpan(n, stops.filter(isPhone));
+  // Ein anderer Treffer im übersprungenen Stück (eine Anschrift, deren Hausnummer der Telefon-Erkenner mitliest) verbietet den Sprung (Gegenlesung Runde 2).
+  const otherCov = coverage(n, stops.filter((h) => !isPhone(h)));
   const heldCov = coverage(n, [...stops.filter((h) => "field" in h && h.field === "mail"), ...free.filter((v) => held(v.text))]);
   const shown = new Set(free.map((v) => `${String(v.start)}:${String(v.end)}`));
   // Je `@` das weiteste Ende (das rohe Muster liest eine Domain mit Bindestrich, die Sicht nicht).
@@ -448,7 +483,13 @@ function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly
       const ch = codePointBefore(stem, start);
       if (ch === undefined) break;
       if (segment && SEGMENT_CHAR.test(ch)) { start -= ch.length; continue; }
-      segment = false;
+      if (segment) {
+        segment = false;
+        const reach = start < at ? (phoneSpan.start[start] ?? -1) : -1;
+        // Nur wenn die Nummer gegen die Mail-Stelle ohne Sprung ohnehin verlöre (die längere gewinnt): sonst nähme der Sprung einer Nummer, die bisher ersetzt wurde, ihren Treffer (Gegenlesung Runde 3, `0171-2345678@a.de`).
+        const phoneLength = (phoneSpan.end[start] ?? -1) - reach;
+        if (reach >= low && reach < start && end - start > phoneLength && onlyLocal(stem, reach, start) && !covered(otherCov, reach, start)) { start = reach; break; }
+      }
       if (!LOCAL_CHAR.test(ch) || covered(formCov, start - ch.length, start)) break;
       start -= ch.length;
     }

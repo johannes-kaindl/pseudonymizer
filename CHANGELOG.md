@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html) (without a `v` prefix).
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (without a `v` prefix).
 
 ## [Unreleased]
+
+### Changed
+
+- README: for a known value in a file name the way back is not byte-identical (separator and spelling of the table), and two rare address forms leave a domain in plain text; both are now named.
+
+### Fixed
+
+- File names: a phone number joined by hyphens or underscores to the `@` of a mail address (`030-1234567@example.com.pdf`) now goes into the mail placeholder as a whole. Before, the area code stayed in plain text.
 
 ## [0.1.2] — 2026-11-25
 
