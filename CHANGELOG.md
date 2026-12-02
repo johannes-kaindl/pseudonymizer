@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-02
+
 ### Changed
 
 - Obsidian 1.15.1 or newer is required now (before: 1.13.0). Older versions keep receiving 0.1.3.
