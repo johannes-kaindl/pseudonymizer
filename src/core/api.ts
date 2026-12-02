@@ -1,3 +1,4 @@
+import { isRecord } from "../vendor/kit/is-record";
 import {
   PSEUDONYMIZER_API_VERSION,
   type ApiError as PseudonymizerApiError,
@@ -13,12 +14,11 @@ import type { PluginState } from "./status";
 const KINDS: ReadonlySet<unknown> = new Set(["text", "line", "filename"]);
 
 const invalid = (message: string): PseudonymizerApiError => ({ error: "invalid-input", message });
-const isObject = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
 const isFilled = (x: unknown): x is string => typeof x === "string" && x.trim() !== "";
 
 /** Prüft die Form einer Anfrage; liefert den Fehlerwert oder `null`. Keine Meldung nennt einen Wert aus der Anfrage (er könnte Klartext sein). */
 function checkRequest(req: unknown): PseudonymizerApiError | null {
-  if (!isObject(req)) return invalid("request must be an object");
+  if (!isRecord(req)) return invalid("request must be an object");
   if (!isFilled(req.caller)) return invalid("caller must be a non-empty string");
   if (!isFilled(req.documentKey)) return invalid("documentKey must be a non-empty string");
   if (typeof req.interactive !== "boolean") return invalid("interactive must be a boolean");
@@ -26,7 +26,7 @@ function checkRequest(req: unknown): PseudonymizerApiError | null {
   if (!Array.isArray(req.parts)) return invalid("parts must be an array");
   const ids = new Set<string>();
   for (const p of req.parts as unknown[]) {
-    if (!isObject(p)) return invalid("each part must be an object");
+    if (!isRecord(p)) return invalid("each part must be an object");
     if (!isFilled(p.id)) return invalid("part id must be a non-empty string");
     if (ids.has(p.id)) return invalid("part ids must be unique");
     ids.add(p.id);
@@ -36,7 +36,7 @@ function checkRequest(req: unknown): PseudonymizerApiError | null {
   if (req.entities !== undefined) {
     if (!Array.isArray(req.entities)) return invalid("entities must be an array");
     for (const e of req.entities as unknown[]) {
-      if (!isObject(e) || (e.name !== undefined && typeof e.name !== "string") || (e.email !== undefined && typeof e.email !== "string")) {
+      if (!isRecord(e) || (e.name !== undefined && typeof e.name !== "string") || (e.email !== undefined && typeof e.email !== "string")) {
         return invalid("each entity must be an object with optional string name and email");
       }
     }
@@ -80,9 +80,9 @@ export function createApi(engine: () => Engine): PseudonymizerApi {
     },
     restore(text: string, opts: { caller: string; skipAddressesAndCode?: boolean }): RestoreResult | PseudonymizerApiError {
       if (typeof text !== "string") return invalid("text must be a string");
-      const caller: unknown = isObject(opts) ? opts.caller : undefined;
+      const caller: unknown = isRecord(opts) ? opts.caller : undefined;
       if (!isFilled(caller)) return invalid("caller must be a non-empty string");
-      const skip: unknown = isObject(opts) ? opts.skipAddressesAndCode : undefined;
+      const skip: unknown = isRecord(opts) ? opts.skipAddressesAndCode : undefined;
       if (skip !== undefined && typeof skip !== "boolean") return invalid("skipAddressesAndCode must be a boolean");
       try {
         const e = engine();

@@ -5,10 +5,6 @@ import { defineStrings } from "../vendor/kit/i18n";
 export const STRINGS = {
   en: {
     "plugin.name": "Pseudonymizer",
-    "settings.help.name": "Help",
-    "settings.help.desc": "Getting started, how-tos and troubleshooting",
-    "settings.help.openDocs": "Open documentation",
-    "settings.help.reportIssue": "Report an issue",
     "settings.group.table": "Table",
     "settings.group.copy": "Copying",
     "settings.group.display": "Display",
@@ -381,10 +377,6 @@ export const STRINGS = {
   },
   de: {
     "plugin.name": "Pseudonymizer",
-    "settings.help.name": "Hilfe",
-    "settings.help.desc": "Erste Schritte, Anleitungen und Fehlersuche",
-    "settings.help.openDocs": "Dokumentation öffnen",
-    "settings.help.reportIssue": "Problem melden",
     "settings.group.table": "Tabelle",
     "settings.group.copy": "Kopieren",
     "settings.group.display": "Anzeige",

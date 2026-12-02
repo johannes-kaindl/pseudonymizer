@@ -14,6 +14,7 @@
 //
 // Zeilenenden und BOM: gearbeitet wird auf der Vergleichsform (ohne BOM, LF). `swapNote` des Kits schreibt in den Zeilenenden und mit dem BOM der Notiz zurück. Ein BOM vor dem ersten Zaun heißt für Obsidian
 // „kein Frontmatter-Block“ (Kit `frontmatter.ts`); dann ist die ganze Notiz Text.
+import { isRecord } from "../vendor/kit/is-record";
 import { locateFrontmatter, parseFrontmatter, type FmValue } from "../vendor/kit/frontmatter";
 import { patchFrontmatter } from "../vendor/kit/frontmatter-patch";
 import type { TransformPart } from "../vendor/kit/pseudonymizer-source";
@@ -66,7 +67,7 @@ function readCache(reader: ((yaml: string) => unknown) | Readonly<Record<string,
     if (block === null) return null;
     try { v = reader(block); } catch { return null; }
   }
-  return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  return isRecord(v) ? v : null;
 }
 
 /** `reader` liest den YAML-Text des Blocks (Obsidians `parseYaml`), oder es ist schon das geparste Objekt (Tests); `undefined`/`null`, ein Wurf und alles, was kein Objekt ist, heißen: keine Eigenschaft ist belegt flach. */

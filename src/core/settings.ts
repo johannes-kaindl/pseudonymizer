@@ -1,3 +1,4 @@
+import { isRecord } from "../vendor/kit/is-record";
 import { normalizeRelPath } from "../vendor/kit/rel-path";
 
 export type CopyMode = "placeholder" | "as-shown";
@@ -21,7 +22,6 @@ export const DEFAULT_SETTINGS: PseudonymizerSettings = {
   rules: { patterns: true, salutation: true, signature: true, "header-lines": true, "postal-address": true },
 };
 
-const isObj = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
 const bool = (x: unknown, d: boolean): boolean => (typeof x === "boolean" ? x : d);
 
 /** Der Ordner der Tabelle: relativ zum Vault, ohne `..`, nicht leer, ohne Segment aus Leerraum und ohne versteckte Segmente (Punkt am Anfang).
@@ -36,8 +36,8 @@ function checkFolder(input: string): string | null {
 
 /** Liest gespeicherte Einstellungen Feld für Feld; ungültige Werte fallen einzeln auf die Vorgabe zurück, unbekannte Schlüssel fallen weg. */
 export function loadSettings(raw: unknown): PseudonymizerSettings {
-  const r = isObj(raw) ? raw : {};
-  const rr = isObj(r.rules) ? r.rules : {};
+  const r = isRecord(raw) ? raw : {};
+  const rr = isRecord(r.rules) ? r.rules : {};
   const d = DEFAULT_SETTINGS;
   const rules = { ...d.rules };
   for (const g of RULE_GROUPS) rules[g] = bool(rr[g], d.rules[g]);

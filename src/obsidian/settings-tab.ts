@@ -4,18 +4,9 @@ import { RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/
 import { getLang, t } from "../vendor/kit/i18n";
 import { confirmAction, type ConfirmOptions } from "../vendor/kit-obsidian/confirm";
 import { FolderSuggest } from "../vendor/kit-obsidian/folder-suggest";
-import { githubHelpUrls, helpSettingDefinition, type HelpSettingOptions } from "../vendor/kit-obsidian/help-setting";
+import { helpSettingDefinitionFor } from "../vendor/kit-obsidian/help-setting";
 import { buildSegmentedControl } from "../vendor/kit-obsidian/segmented-control";
 import { statusBarSettingDefinition } from "../vendor/kit-obsidian/status-bar-item";
-
-/** Doku-Index und Issues auf GitHub; `open` nur für Tests. */
-export function helpOptions(open?: (url: string) => void): HelpSettingOptions {
-  return {
-    ...githubHelpUrls("pseudonymizer"),
-    texts: { name: t("settings.help.name"), desc: t("settings.help.desc"), openDocs: t("settings.help.openDocs"), reportIssue: t("settings.help.reportIssue") },
-    ...(open ? { open } : {}),
-  };
-}
 
 type ItemDef = SettingDefinitionRender | SettingDefinitionControl;
 type GroupDef = { type: "group"; heading: string; items: ItemDef[] };
@@ -32,8 +23,8 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
 
   /** Deklarativ: Obsidian rendert die Definitionen selbst. Die Hilfe-Zeile (UI-STANDARD §8) ist immer das ERSTE Element. */
   getSettingDefinitions(): SettingDefinitionItem[] {
-    const defs: (GroupDef | ReturnType<typeof helpSettingDefinition>)[] = [
-      helpSettingDefinition(helpOptions()),
+    const defs: (GroupDef | ReturnType<typeof helpSettingDefinitionFor>)[] = [
+      helpSettingDefinitionFor({ repo: "pseudonymizer", lang: getLang() }),
       { type: "group", heading: t("settings.group.table"), items: [
         { name: t("settings.folder.name"), desc: t("settings.folder.desc"), render: (s) => { this.renderFolder(s); } },
       ] },
