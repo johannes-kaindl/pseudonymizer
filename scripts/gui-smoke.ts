@@ -22,7 +22,8 @@ import { join } from "node:path";
 import { cwd } from "node:process";
 
 import { createBilanz, parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, requireVisible, schliesseDialog } from "../../tools/obsidian-cdp/cdp.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
+import { messeErreichbarkeit } from "../../tools/obsidian-cdp/pflichtpunkte.js";
 import { istZerstoerendJs } from "../../tools/obsidian-cdp/knoepfe.js";
 import { boxOf, capture, setWindowSize } from "../../tools/obsidian-cdp/shot.js";
 import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
@@ -46,6 +47,8 @@ const COMMAND_IDS = [
 const PUNKTE = [
   "0 Plugin geladen (Restricted-Mode-Guard)",
   "C Dreizehn Befehle mit Symbol in app.commands.commands",
+  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die dreizehn Zeilen in fester Reihenfolge (Hilfe zuerst), ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+  "ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)",
   "A API v1: version 1 und status().state not-set-up",
   "T transform ohne Einrichtung liefert { error: not-ready }",
   "V Die Ansicht öffnet mit drei Reitern",
@@ -750,6 +753,91 @@ async function main(): Promise<void> {
     record("C Dreizehn Befehle mit Symbol in app.commands.commands",
       cmds.gesamt === COMMAND_IDS.length && cmds.fehlt.length === 0 && cmds.ohneSymbol.length === 0 && cmds.unbekannt.length === 0,
       `Befehle mit Präfix=${cmds.gesamt} von ${COMMAND_IDS.length}, fehlen=${q(cmds.fehlt)}, ohne Symbol=${q(cmds.ohneSymbol)}, unbekannt=${q(cmds.unbekannt)}`);
+
+    // --- ES ---
+    console.log("\nES · Einstellungsseite");
+    {
+      const einstDir = mkdtempSync(join(tmpdir(), "pseu-einst-"));
+      const ZEILEN = ["Help", "Table", "Folder of the table", "Copying", "Copying gives", "Display", "Status bar", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses"];
+      const TAB = `app.setting.activeTab && app.setting.activeTab.id === ${q(PLUGIN_ID)} ? app.setting.activeTab.containerEl : null`;
+      const NAMEN = `const c = ${TAB}; if (!c) return null; const n = Array.from(c.querySelectorAll(".setting-item-name, .setting-item-heading .setting-item-name")).filter((e, i, a) => a.indexOf(e) === i).map((e) => e.textContent.trim()); return n.length ? n : null;`;
+      const oeffne = async (): Promise<string[] | null> => {
+        await cdp.evaluate(`app.setting.open(); await new Promise((r) => setTimeout(r, 500)); app.setting.openTabById(${q(PLUGIN_ID)}); return true;`);
+        return pollUntil<string[]>(cdp, NAMEN, 6000, 200);
+      };
+      const namen = await oeffne();
+      const ZEILE = (name: string): string => `Array.from((${TAB}).querySelectorAll(".setting-item")).find((z) => { const n = z.querySelector(".setting-item-name"); return n && n.textContent.trim() === ${q(name)}; })`;
+      const klickUndLies = async (zeile: string, auswahl: string, lies: string): Promise<unknown> => {
+        await cdp.evaluate(`const z = ${ZEILE(zeile)}; const b = z && z.querySelector(${q(auswahl)}); if (b) b.click(); return true;`);
+        await new Promise((r) => setTimeout(r, 400));
+        return cdp.evaluate(`return ${P}.settings.${lies};`);
+      };
+      let regel: unknown[] = [];
+      let wege: unknown[] = [];
+      if (namen) {
+        const vorRegel = await cdp.evaluate(`return ${P}.settings.rules.patterns;`);
+        const nachRegel = await klickUndLies("Patterns", ".checkbox-container", "rules.patterns");
+        const zurueckRegel = await klickUndLies("Patterns", ".checkbox-container", "rules.patterns");
+        regel = [vorRegel, nachRegel, zurueckRegel];
+        const vorWeg = await cdp.evaluate(`return ${P}.settings.copyMode;`);
+        await cdp.evaluate(`const z = ${ZEILE("Copying gives")}; const b = z && Array.from(z.querySelectorAll(".okit-segmented-btn")).find((x) => x.textContent.trim() === "What I see"); if (b) b.click(); return true;`);
+        await new Promise((r) => setTimeout(r, 400));
+        const nachWeg = await cdp.evaluate(`return ${P}.settings.copyMode;`);
+        await cdp.evaluate(`const z = ${ZEILE("Copying gives")}; const b = z && Array.from(z.querySelectorAll(".okit-segmented-btn")).find((x) => x.textContent.trim() === "Placeholders"); if (b) b.click(); return true;`);
+        await new Promise((r) => setTimeout(r, 400));
+        wege = [vorWeg, nachWeg, await cdp.evaluate(`return ${P}.settings.copyMode;`)];
+      }
+      await schliesseEinstellungen(cdp);
+      await new Promise((r) => setTimeout(r, 500));
+      const zweit = namen ? await oeffne() : null;
+
+      // Bilder aus dem Fenster, das die Einstellungen wirklich trägt (Modal im Hauptfenster oder eigenes Pop-out).
+      const bilder: string[] = [];
+      let telefon: { fenster: number; hoehen: number[]; knoepfe: unknown[]; rahmen: unknown[]; ueberlauf: number } | null = null;
+      let erreichbar: { urteil: string; detail: string } | null = null;
+      if (zweit) {
+        const alsModal = await cdp.evaluate<boolean>(`return Boolean(document.querySelector(".modal.mod-settings"));`);
+        const s = alsModal ? cdp : await attachTo("settings", port, REPO_NAME);
+        if (s) {
+          const bild = async (name: string): Promise<void> => {
+            await new Promise((r) => setTimeout(r, 600));
+            const pfad = join(einstDir, `${name}.png`);
+            writeFileSync(pfad, await capture(s, undefined, 1));
+            bilder.push(pfad);
+          };
+          const dunkel = await cdp.evaluate<boolean>(`return document.body.classList.contains("theme-dark");`);
+          for (const [thema, name] of [["moonstone", "einstellungen-hell"], ["obsidian", "einstellungen-dunkel"]] as const) {
+            await cdp.evaluate(`app.changeTheme(${q(thema)}); return true;`);
+            await bild(name);
+          }
+          const DOC = `(${TAB}).ownerDocument`;
+          await cdp.evaluate(`${DOC}.body.classList.add("is-phone", "is-mobile"); return true;`);
+          await setWindowSize(s, 402, 874);
+          await new Promise((r) => setTimeout(r, 600));
+          telefon = await cdp.evaluate(`const c = ${TAB}; const w = c.ownerDocument.defaultView; const seg = c.querySelector(".okit-segmented"); seg.scrollIntoView({ block: "center" }); const lage = (e) => { const r = e.getBoundingClientRect(); const cs = w.getComputedStyle(e); return { cls: String(e.className), text: e.tagName === "BUTTON" ? e.textContent.trim() : "", l: Math.round(r.left), r: Math.round(r.right), o: Math.round(r.top), h: Math.round(r.height), flex: cs.flex, breite: cs.width, richtung: cs.flexDirection, ueber: cs.overflow, farbe: cs.color }; }; const knoepfe = Array.from(seg.querySelectorAll(".okit-segmented-btn")).map(lage); return { fenster: w.innerWidth, hoehen: knoepfe.map((k) => k.h), knoepfe, rahmen: [lage(seg), lage(seg.parentElement)], ueberlauf: c.scrollWidth - c.clientWidth };`);
+          erreichbar = await messeErreichbarkeit(s, { selektoren: [".okit-segmented-btn"], scrollen: false, ohneUeberlauf: "die Einstellungsseite ist ein Rollbereich des Hosts, kein wachsender Bereich des Plugins", erforderlich: [".okit-segmented-btn"] });
+          await bild("einstellungen-telefon-dunkel");
+          await cdp.evaluate(`app.changeTheme("moonstone"); return true;`);
+          await bild("einstellungen-telefon-hell");
+          await cdp.evaluate(`${DOC}.body.classList.remove("is-phone", "is-mobile"); app.changeTheme(${q(dunkel ? "obsidian" : "moonstone")}); return true;`);
+          await setWindowSize(s, 1200, 800);
+          if (!alsModal) s.close();
+        }
+      }
+      await schliesseEinstellungen(cdp);
+      type Lage = { text: string; l: number; r: number };
+      const rahmenLage = telefon ? (telefon.rahmen[0] as Lage) : null;
+      const tasten = telefon ? (telefon.knoepfe as Lage[]) : [];
+      const drin = rahmenLage !== null && tasten.length === 2 && tasten.every((k) => k.l >= rahmenLage.l - 1 && k.r <= rahmenLage.r + 1);
+      record("ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)", drin && erreichbar?.urteil === "gruen",
+        `Rahmen=${q(rahmenLage && [rahmenLage.l, rahmenLage.r])}, Knöpfe=${q(tasten.map((k) => [k.text, k.l, k.r]))}, Erreichbarkeit=${q(erreichbar && [erreichbar.urteil, erreichbar.detail])}`);
+      const bildOk = bilder.length === 4 && bilder.every((p) => statSync(p).size > 5000);
+      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die dreizehn Zeilen in fester Reihenfolge (Hilfe zuerst), ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+        q(namen) === q(ZEILEN) && q(zweit) === q(ZEILEN) && q(regel) === q([true, false, true]) && q(wege) === q(["placeholder", "as-shown", "placeholder"])
+          && bildOk && telefon !== null && telefon.hoehen.length === 2 && telefon.hoehen.every((h) => h >= 44) && telefon.ueberlauf <= 1,
+        `Zeilen=${q(namen)}, nach Neuöffnen=${zweit ? zweit.length : "-"}, Schalter=${q(regel)}, Segment=${q(wege)}, Telefon=${q(telefon)}, Bilder=${bilder.join(" ")}`);
+      await clearNotices(cdp);
+    }
 
     // --- A ---
     console.log("\nA · API");
