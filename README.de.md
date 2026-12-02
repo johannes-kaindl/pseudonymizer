@@ -4,7 +4,7 @@
 
 **Ersetzt personenbezogene Daten in deinen Notizen durch stabile Platzhalter, hält die Zuordnung verschlüsselt in deinem Vault und zeigt beim Lesen den Klartext.**
 
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE) [![Docs: CC BY-SA 4.0](https://img.shields.io/badge/docs-CC%20BY--SA%204.0-lightgrey.svg)](LICENSE-DOCS) ![Platform](https://img.shields.io/badge/platform-Obsidian%201.13.0%2B%20%C2%B7%20Desktop%20%26%20Mobil-7c3aed)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE) [![Docs: CC BY-SA 4.0](https://img.shields.io/badge/docs-CC%20BY--SA%204.0-lightgrey.svg)](LICENSE-DOCS) ![Platform](https://img.shields.io/badge/platform-Obsidian%201.15.1%2B%20%C2%B7%20Desktop%20%26%20Mobil-7c3aed)
 
 <p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero.png" width="820" alt="Dieselbe Notiz zweimal: links die Datei im Quelltext mit Platzhaltern, rechts die Lesesicht mit eingeblendetem Klartext"></p>
 
@@ -25,7 +25,7 @@ Das ist Pseudonymisierung, keine Anonymisierung. Das Plugin behauptet nicht, zu 
 
 ## Voraussetzungen
 
-- **Obsidian 1.13.0+**, Desktop und Mobil.
+- **Obsidian 1.15.1+**, Desktop und Mobil.
 - Die Tabelle ist eine Datei mit eigener Endung (`.pseudo`) in deinem Vault, und dein Sync muss Dateien dieses Typs übertragen, sonst sehen deine anderen Geräte die Tabelle nicht. **Mit Obsidian Sync schaltest du auf jedem Gerät unter Einstellungen → Sync im Abschnitt *Selective sync* den Schalter *Sync all other types* (alle anderen Dateitypen) ein** und startest Obsidian neu: Laut Obsidians Hilfe überträgt Sync neben Notizen ab Werk nur Bilder, Audio, Videos und PDFs, und die Einstellung wird nicht zwischen Geräten synchronisiert. Einmal gemessen mit Obsidian Sync vom Mac zum iPhone: Eine `.pseudo`-Datei war nach sechs Tagen nicht am Telefon angekommen, ihr Ordner schon (die Einstellungen der selektiven Synchronisierung wurden nicht gelesen). Erneut gemessen mit eingeschalteter Einstellung an beiden Geräten (Obsidian 1.15.1, Mac und iPhone): Die `.pseudo`-Datei kam byte-gleich am Telefon an (gleiche Länge und SHA-256). Das Plugin kann deinen Sync nicht prüfen und sagt das beim Einrichten.
 - Das Plugin macht keine Netzwerk-Anfragen.
 

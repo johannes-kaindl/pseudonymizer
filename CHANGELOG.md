@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Obsidian 1.15.1 or newer is required now (before: 1.13.0). Older versions keep receiving 0.1.3.
+- Updated the shared building blocks (obsidian-kit 0.116.0, code-kit 0.97.0); the stored files, the encryption and the behaviour of the plugin are unchanged.
+
 ## [0.1.3] — 2026-12-01
 
 ### Changed

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.96.0, src/ts/pure/placeholder-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.97.0, src/ts/pure/placeholder-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 36, kp2c, order 5 of the pseudonymizer design, spec sections 8.1 to 8.3, released by Johannes 2026-11-18 22:44). Builds on
 // `placeholder.ts` (the grammar, `PlaceholderParts`, `PlaceholderResolution`, `restorePlaceholders`); it is the table behind the placeholders: who an ID
 // belongs to, which values and spellings it stands for, what was forgotten.
@@ -67,6 +67,7 @@ import {
   type PlaceholderParts,
   type PlaceholderResolution,
 } from "./placeholder";
+import { isRecord } from "./is-record";
 
 // ---- types ------------------------------------------------------------------------------------
 
@@ -985,7 +986,6 @@ export function serializeTable(table: PlaceholderTable): string {
 }
 
 type Json = Record<string, unknown>;
-const isObj = (x: unknown): x is Json => typeof x === "object" && x !== null && !Array.isArray(x);
 const isId = (x: unknown): x is string => typeof x === "string" && isPlaceholderId(x);
 const isCounter = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1;
 
@@ -1012,11 +1012,11 @@ export function parseTable(text: string): ParseResult {
     return { ok: false, error: "syntax", path: "" };
   }
   try {
-    if (!isObj(root) || root.format !== FORMAT) throw new Bad("format", "format");
+    if (!isRecord(root) || root.format !== FORMAT) throw new Bad("format", "format");
     if (root.version !== VERSION) throw new Bad("version", "version");
     const d = emptyDraft();
     list(root, "entries").forEach((x, i) => {
-      if (!isObj(x) || !isId(x.id) || !(x.kind === "person" || x.kind === "organisation" || x.kind === "none")) throw new Bad("shape", `entries[${i}]`);
+      if (!isRecord(x) || !isId(x.id) || !(x.kind === "person" || x.kind === "organisation" || x.kind === "none")) throw new Bad("shape", `entries[${i}]`);
       if (!Array.isArray(x.from) || x.from.some((f) => !isId(f) || f === x.id)) throw new Bad("shape", `entries[${i}].from`);
       d.entries.set(x.id, joinEntry(d.entries.get(x.id), mkEntry(x.id, x.kind, x.from as string[])));
     });
@@ -1032,7 +1032,7 @@ export function parseTable(text: string): ParseResult {
       d.links.set(linkKey(a, b), Object.freeze([a, b] as const));
     });
     list(root, "values").forEach((x, i) => {
-      if (!isObj(x) || !isId(x.id) || !validField(x.field) || typeof x.n !== "number" || !Number.isInteger(x.n) || x.n < 1 || x.n > MAX_N || typeof x.text !== "string") throw new Bad("shape", `values[${i}]`);
+      if (!isRecord(x) || !isId(x.id) || !validField(x.field) || typeof x.n !== "number" || !Number.isInteger(x.n) || x.n < 1 || x.n > MAX_N || typeof x.text !== "string") throw new Bad("shape", `values[${i}]`);
       const entry = d.entries.get(x.id);
       if (entry === undefined) throw new Bad("reference", `values[${i}].id`);
       const key = normalizeTableValue(x.field, x.text);
@@ -1041,14 +1041,14 @@ export function parseTable(text: string): ParseResult {
       d.values.set(valueKey(v), joinValue(d.values.get(valueKey(v)), v));
     });
     list(root, "redirects").forEach((x, i) => {
-      if (!isObj(x) || !isId(x.id) || !isId(x.to) || x.to === x.id || !validField(x.field) || typeof x.n !== "number" || !Number.isInteger(x.n) || x.n < 1 || x.n > MAX_N) throw new Bad("shape", `redirects[${i}]`);
+      if (!isRecord(x) || !isId(x.id) || !isId(x.to) || x.to === x.id || !validField(x.field) || typeof x.n !== "number" || !Number.isInteger(x.n) || x.n < 1 || x.n > MAX_N) throw new Bad("shape", `redirects[${i}]`);
       known(x.id, `redirects[${i}].id`);
       if (d.entries.get(x.to)?.from.includes(x.id) !== true) throw new Bad("reference", `redirects[${i}].to`);
       const r = mkRedirect(x.id, x.field, x.n, x.to);
       d.redirects.set(redirectKey(r), r);
     });
     list(root, "marks").forEach((x, i) => {
-      if (!isObj(x) || !Array.isArray(x.ids) || !Array.isArray(x.keep) || x.ids.length === 0) throw new Bad("shape", `marks[${i}]`);
+      if (!isRecord(x) || !Array.isArray(x.ids) || !Array.isArray(x.keep) || x.ids.length === 0) throw new Bad("shape", `marks[${i}]`);
       const ids: string[] = [];
       const keep: string[] = [];
       for (const [src, dst] of [[x.ids, ids], [x.keep, keep]] as const) {
@@ -1062,20 +1062,20 @@ export function parseTable(text: string): ParseResult {
       d.marks.set(markKey(m), m);
     });
     list(root, "exceptions").forEach((x, i) => {
-      if (!isObj(x) || typeof x.text !== "string" || !isCounter(x.counter) || typeof x.removed !== "boolean") throw new Bad("shape", `exceptions[${i}]`);
+      if (!isRecord(x) || typeof x.text !== "string" || !isCounter(x.counter) || typeof x.removed !== "boolean") throw new Bad("shape", `exceptions[${i}]`);
       const key = normalizeTableValue(null, x.text);
       if (key === "") throw new Bad("shape", `exceptions[${i}]`);
       d.exceptions.set(key, winner(d.exceptions.get(key), mkNote(key, x.text, x.counter, x.removed)));
     });
     list(root, "decisions").forEach((x, i) => {
-      if (!isObj(x) || !isId(x.id) || typeof x.doc !== "string" || x.doc === "" || typeof x.text !== "string" || !isCounter(x.counter) || typeof x.removed !== "boolean") throw new Bad("shape", `decisions[${i}]`);
+      if (!isRecord(x) || !isId(x.id) || typeof x.doc !== "string" || x.doc === "" || typeof x.text !== "string" || !isCounter(x.counter) || typeof x.removed !== "boolean") throw new Bad("shape", `decisions[${i}]`);
       const key = normalizeTableValue(null, x.text);
       if (key === "") throw new Bad("shape", `decisions[${i}]`);
       const k = decisionKey(x.id, x.doc, key);
       d.decisions.set(k, winner(d.decisions.get(k), mkDocNote(x.id, x.doc, key, x.text, x.counter, x.removed)));
     });
     list(root, "binds").forEach((x, i) => {
-      if (!isObj(x) || !isId(x.decision) || !isId(x.anchor)) throw new Bad("shape", `binds[${i}]`);
+      if (!isRecord(x) || !isId(x.decision) || !isId(x.anchor)) throw new Bad("shape", `binds[${i}]`);
       known(x.anchor, `binds[${i}].anchor`);
       addBind(d, x.decision, x.anchor);
     });

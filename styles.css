@@ -28,7 +28,7 @@
   padding-inline: var(--size-4-3);
 }
 
-/* Kit: hub (obsidian-kit 0.99.1) */
+/* Kit: hub (obsidian-kit 0.116.0) */
 /* Hub-Tab-Leiste (obsidian-kit: buildHubInto). Die vier nummerierten Zutaten gehören
    zusammen — jede einzeln ist wirkungslos, s. Modulkopf von src/obsidian/hub.ts. */
 .okit-hub-root { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
@@ -64,6 +64,9 @@
   white-space: nowrap;
 }
 .okit-hub-tab-icon { display: inline-flex; flex: 0 0 auto; }
+/* Option iconOnlyBelow (seit Welle 40): unter der Breite zeigt jeder Tab nur das Icon; das Label-Element ist weg, der Name steht im aria-label am Tab. */
+.okit-hub-tabs.is-icon-only .okit-hub-tab-label { display: none; }
+.okit-hub-tabs.is-icon-only .okit-hub-tab { min-width: calc(var(--size-4-10) + var(--size-4-1)); padding-inline: var(--size-4-2); }   /* 44 px Tippfläche */
 .okit-hub-tab:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .okit-hub-tab.is-active { color: var(--text-normal); border-bottom-color: var(--interactive-accent); }
 /* Menü-Modus (Option overflow "menu", seit 0.107.0): die Leiste bleibt einzeilig, was nicht passt, liegt hinter dem Knopf.
@@ -272,7 +275,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-swap-inline.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap-inline.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }
 
-/* Kit: review-list (obsidian-kit 0.106.0) */
+/* Kit: review-list (obsidian-kit 0.116.0) */
 .okit-review {
   display: flex;
   flex-direction: column;
@@ -362,6 +365,13 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-review-stale {
   font-size: var(--font-ui-smaller);
   color: var(--text-warning);
+}
+
+.okit-review-path {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .okit-review-anchor {
