@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **Settings, “Copying gives”: on phones both buttons of the switch are visible again.** Before, each button was stretched to the full width and the second one lay outside the switch, where it could not be seen or tapped. In a narrow settings column the buttons wrap into more rows.
+
+### Changed
+
+- Updated the shared building blocks (obsidian-kit 0.117.0; code-kit stays at 0.97.0).
+
 ## [0.2.0] — 2026-12-02
 
 ### Changed

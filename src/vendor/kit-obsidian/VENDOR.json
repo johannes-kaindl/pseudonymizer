@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.116.0",
-  "sha": "bca2434",
+  "version": "0.117.0",
+  "sha": "23393a7",
   "vendored": "choice-modal.ts, clipboard.ts, confirm.ts, device-files.ts, device-store.ts, folder-suggest.ts, help-setting.ts, hub.ts, plugin-language.ts, prompt-text.ts, redline.ts, redline-strings.ts, replace-file-safely.ts, review-list.ts, secrets.ts, segmented-control.ts, status-bar-item.ts, status-indicator.ts, text-swap.ts, text-swap-editor.ts, write-ports.ts",
   "license": "AGPL-3.0-or-later"
 }
