@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-03
+
 ### Fixed
 
 - **Settings, “Copying gives”: on phones both buttons of the switch are visible again.** Before, each button was stretched to the full width and the second one lay outside the switch, where it could not be seen or tapped. In a narrow settings column the buttons wrap into more rows.
