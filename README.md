@@ -73,6 +73,28 @@ Everything below is a command in the command palette. Commands carry an icon, so
 
 **For other plugins.** The plugin offers a plugin API v1 (`status`, `transform`, `restore`, `containsPlaceholder`) at `app.plugins.plugins.pseudonymizer.api`. `transform` returns only after new assignments are written; it is all or nothing and deterministic. `restore` is synchronous and reports placeholders it cannot resolve (`unknown`) separately from forgotten ones (`forgotten`); a consumer that sends something out treats a non-empty `unknown` like *locked*. There is no `forget` in version 1. The contract is the file `pseudonymizer-source` in `obsidian-kit`. By default `restore` puts the plain text back everywhere, also in link targets, image URLs, HTML attributes and code; the calling plugin is responsible for where the text goes next. With the optional `skipAddressesAndCode: true` it restores only where `transform` would replace, the same zones as the plugin's own surfaces (reading view, Live Preview, the copy commands): placeholders in link and image targets, bare URLs (also inside HTML attributes such as `href`), code, comments, math, embeds, tags and wikilink targets stay (the alias after `|` is restored), the target of `mailto:` is restored, and in the front matter each property value is checked on its own. Placeholders left standing count neither in `unknown` nor in `forgotten`.
 
+## Command line
+
+The plugin adds commands to Obsidian's command line interface (switch it on in Obsidian's general settings). The commands need Obsidian 1.12.2 or newer, and this plugin needs 1.15.1 anyway. They run against the running desktop app, answer in English, and with `format=json` as one JSON envelope with an `ok` field. In a vault that is not the default vault only `vault=<name>` **as the first argument** reaches them; without it the CLI answers `Error: Command … not found`. The exit code of the CLI is 0 also on errors and stderr stays empty; `obsidian-shell run` turns such an answer into exit code 20.
+
+| Command | Parameters | What it does |
+|---|---|---|
+| `pseudonymizer:status` | | Lists the commands and shows the state (ready, locked with the reason, not set up), the switches and settings, and counts of device files and, while ready, of entries |
+| `pseudonymizer:contains-placeholder` | `path=` or `file=` | Reads: whether the note holds at least one placeholder. Needs no table |
+| `pseudonymizer:pseudonymize-note` | `path=` or `file=`; `dry-run` | **Preview only.** Counts the places that already decided placeholders would replace and the values that would need a decision, by kind. Writes neither the note nor the table |
+
+`path=` is an exact path from the vault root, `file=` is resolved like a wikilink. The app promises that new findings are decided by you before anything is written, so the command line never writes: with `dry-run` the preview is an ordinary answer, without it the answer is `needs-review` (or `unchanged` when there is nothing to replace). While the table is locked or not set up it is `refused`.
+
+No parameter takes plain text, and no answer holds a value from a note or from the table, a placeholder, a mapping between the two or a key. An answer names the note by its path, so a name in a file name appears there. The counts of the preview do tell whether a note holds values the table already knows: whoever can write a note and run commands in your Obsidian can learn that about a value they guess. That is remote control of the running Obsidian, which the plugin does not protect against (see below).
+
+```
+obsidian vault=<vault> pseudonymizer:contains-placeholder path=proof/holder.md
+proof/holder.md contains at least one placeholder.
+
+obsidian vault=<vault> pseudonymizer:pseudonymize-note path=proof/plain.md format=json
+{"contract":1,"ok":false,"command":"pseudonymizer:pseudonymize-note","error":{"code":"refused","message":"the table is locked on this device; nothing was looked through","hint":"pseudonymizer:status names the reason; unlock the plugin in Obsidian."}}
+```
+
 ## What it protects and what it does not
 
 **It protects against everyone who sees only the files of your vault.** That includes agents with file access, the sync service, a Git remote, backups and any copy of the vault folder. They see placeholders and an encrypted table.

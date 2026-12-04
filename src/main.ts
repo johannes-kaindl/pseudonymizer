@@ -7,6 +7,7 @@ import type { CommandId, ViewTab } from "./core/commands";
 import { VIEW_TYPE_PSEUDONYMIZER } from "./core/commands";
 import { DEVICE_KEY_PREFIX } from "./core/constants";
 import { buildDevicesModel, type DevicesModel } from "./core/devices-view";
+import { listPersons } from "./core/forget-plan";
 import { MemoryTable } from "./core/memory-table";
 import { loadSettings, type PseudonymizerSettings } from "./core/settings";
 import { pickLang, t } from "./vendor/kit/i18n";
@@ -16,6 +17,8 @@ import { obsidianSecretStore } from "./vendor/kit-obsidian/secrets";
 import type { PseudonymizerApi } from "./vendor/kit/pseudonymizer-source";
 import { PseudonymizerEngine } from "./obsidian/engine";
 import { createReviewFn } from "./obsidian/review-modal";
+import { cliState, pseudonymizerCliActions } from "./obsidian/cli";
+import { registerCliActions } from "./vendor/kit-obsidian/cli-actions";
 import { registerCommands, runCommand } from "./obsidian/commands";
 import { createDeviceState, type DeviceState } from "./obsidian/device";
 import { createKeyStore, type KeyStore } from "./obsidian/key-store";
@@ -61,7 +64,8 @@ export default class PseudonymizerPlugin extends Plugin {
   /** Die Tabelle im Arbeitsspeicher; die Gerätedateien füllen sie ab Aufgabe 11, bis dahin bleibt sie leer (`not-set-up`). */
   readonly memory = new MemoryTable();
   /** Die Maschine hinter der API (Aufgabe 9: zurücksetzen und erkennen; Aufgabe 11 öffnet und schreibt, Aufgabe 13 pseudonymisiert). */
-  engine: Engine = new PseudonymizerEngine(this.memory, () => this.tableStore, { rules: () => this.settings.rules, review: (candidates, ctx) => createReviewFn(this.app)(candidates, ctx) });
+  private readonly tableEngine = new PseudonymizerEngine(this.memory, () => this.tableStore, { rules: () => this.settings.rules, review: (candidates, ctx) => createReviewFn(this.app)(candidates, ctx) });
+  engine: Engine = this.tableEngine;
   /** Öffnet, vereinigt und schreibt die Gerätedateien (Aufgabe 11); `null`, solange sich keine Geräte-ID festhalten lässt. */
   tableStore: TableStore | null = null;
   /** Der Schlüssel dieses Geräts im Schlüsselbund; angelegt beim Laden. */
@@ -93,6 +97,7 @@ export default class PseudonymizerPlugin extends Plugin {
       persons: this.persons(),
     }));
     registerCommands(this, this);
+    this.registerCli();
     // Einblenden in der Lesesicht und Kopieren (Spec 8.6): ein Postprozessor, ein Kopier-Handler je Fenster, Auffrischen bei jeder Änderung von Schalter, Zustand und Tabelle.
     const swap = swapOptions(this.memory, () => this.device.showPlaintext);
     this.reading = setUpReading(this, { app: this.app, options: swap, onChange: (cb) => this.onChange(cb) });
@@ -112,6 +117,27 @@ export default class PseudonymizerPlugin extends Plugin {
     // `.pseudo` ist ein TFile wie `.md`, create/modify/rename/delete feuern auch beim Schreiben von außen; ein Umbenennen von außen kommt als create plus delete.
     this.registerInterval(window.setInterval(() => { void this.refreshTables(); }, REFRESH_MS));
     this.app.workspace.onLayoutReady(() => { this.startTables(); });
+  }
+
+  /** Die Befehle am Obsidian-CLI (`pseudonymizer:status` und die Aktionen aus `obsidian/cli.ts`); auf einer App ohne die Schnittstelle meldet die Kit-Hilfe nichts an. */
+  private registerCli(): void {
+    const actions = pseudonymizerCliActions({
+      notes: noteHostPorts(this.app),
+      tableState: () => this.state(),
+      containsPlaceholder: (text) => this.api.containsPlaceholder(text),
+      plan: (req) => this.tableEngine.plan(req),
+    });
+    registerCliActions(this, actions, {
+      state: () => {
+        const table = this.memory.table();
+        return cliState({
+          devices: this.devicesModel(),
+          settings: this.settings,
+          showPlaintext: this.device.showPlaintext,
+          entries: table === null ? null : listPersons(table, this.memory.language()).length,
+        });
+      },
+    });
   }
 
   onunload(): void {

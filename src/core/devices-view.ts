@@ -46,6 +46,12 @@ export interface DevicesModel {
   codeStand: number | null;
 }
 
+/** Wie der gesicherte Wiederherstellungs-Code zum eigenen Schlüsselstand steht: keiner bekannt, älter als der Stand oder aktuell. Reiter und Statusbefehl fragen hier. */
+export function savedCode(m: Pick<DevicesModel, "stand" | "codeStand">): "none" | "outdated" | "current" {
+  if (m.codeStand === null) return "none";
+  return m.stand !== null && m.codeStand < m.stand ? "outdated" : "current";
+}
+
 /** Das Modell für „Geräte und Schlüssel“ (Spec 8.3 „Stand anzeigen“): welche Gerätedateien angekommen sind, mit Grund bei den unlesbaren, Stand je Gerät,
  *  der Fortschritt des Vergessens und der Stand des gesicherten Codes. Rechnet nur; die Texte setzt die Ansicht. */
 export function buildDevicesModel(i: DevicesInput): DevicesModel {

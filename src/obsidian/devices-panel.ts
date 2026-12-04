@@ -1,6 +1,6 @@
 import { Setting } from "obsidian";
 import type { CommandId } from "../core/commands";
-import type { DeviceRow, DevicesModel } from "../core/devices-view";
+import { savedCode, type DeviceRow, type DevicesModel } from "../core/devices-view";
 import { t } from "../vendor/kit/i18n";
 import { buildStatus, paintStatus } from "../vendor/kit-obsidian/status-indicator";
 
@@ -63,12 +63,13 @@ function renderKey(parent: HTMLElement, m: DevicesModel, host: DevicesHost): voi
     lines.createDiv({ text: p.pending.length > 0 ? `${some} (${t("view.devices.progress.pending", p.pending.join(", "))})` : some });
     if (p.complete) lines.createDiv({ text: t("view.devices.progress.complete") });
   }
-  if (m.codeStand === null) {
+  const code = savedCode(m);
+  if (code === "none") {
     lines.createDiv({ cls: "pseu-warning", text: t("view.devices.code.none") });
-  } else if (m.stand !== null && m.codeStand < m.stand) {
-    lines.createDiv({ cls: "pseu-warning", text: t("view.devices.code.outdated", m.codeStand, m.stand) });
+  } else if (code === "outdated") {
+    lines.createDiv({ cls: "pseu-warning", text: t("view.devices.code.outdated", m.codeStand ?? 0, m.stand ?? 0) });
   } else {
-    lines.createDiv({ text: t("view.devices.code.current", m.codeStand) });
+    lines.createDiv({ text: t("view.devices.code.current", m.codeStand ?? 0) });
   }
   parent.createDiv({ cls: "pseu-note", text: t("view.devices.loss") });
   const actions = parent.createDiv({ cls: "pseu-devices-actions" });

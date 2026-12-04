@@ -73,6 +73,23 @@ Alles Folgende ist ein Befehl in der Befehlspalette. Jeder Befehl trägt ein Sym
 
 **Für andere Plugins.** Das Plugin bietet eine Plugin-API v1 (`status`, `transform`, `restore`, `containsPlaceholder`) unter `app.plugins.plugins.pseudonymizer.api`. `transform` kehrt erst zurück, wenn neue Zuordnungen geschrieben sind; es ist alles oder nichts und deterministisch. `restore` ist synchron und meldet Platzhalter, die es nicht auflösen kann (`unknown`), getrennt von vergessenen (`forgotten`); ein Verbraucher, der etwas hinausgibt, behandelt ein nicht leeres `unknown` wie „gesperrt“. Ein `forget` gibt es in Version 1 nicht. Der Vertrag ist die Datei `pseudonymizer-source` in `obsidian-kit`. Ohne Schalter setzt `restore` den Klartext überall zurück, auch in Link-Zielen, Bild-URLs, HTML-Attributen und Code; wohin der Text danach geht, verantwortet das aufrufende Plugin. Mit dem optionalen Feld `skipAddressesAndCode: true` setzt es nur dort zurück, wo `transform` ersetzen würde, in denselben Bereichen wie die eigenen Flächen des Plugins (Lesesicht, Live Preview, die Kopier-Befehle): Platzhalter in Link- und Bildzielen, nackten URLs (auch in HTML-Attributen wie `href`), Code, Kommentaren, Mathe, Einbettungen, Tags und Wikilink-Zielen bleiben stehen (der Alias nach `|` wird zurückgesetzt), das Ziel von `mailto:` wird zurückgesetzt, und im Frontmatter wird jeder Eigenschaftswert einzeln geprüft. Stehen gebliebene Platzhalter zählen weder in `unknown` noch in `forgotten`.
 
+## Kommandozeile
+
+Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allgemeinen Einstellungen einschalten). Die Befehle brauchen Obsidian ab 1.12.2, dieses Plugin ohnehin 1.15.1. Sie laufen gegen die offene Desktop-App, antworten englisch und mit `format=json` als ein JSON-Umschlag mit dem Feld `ok`. In einem Vault, der nicht der Standard-Vault ist, erreicht sie nur `vault=<name>` **an erster Stelle**; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0 und stderr bleibt leer; `obsidian-shell run` macht daraus Exit 20.
+
+| Befehl | Parameter | Was er tut |
+|---|---|---|
+| `pseudonymizer:status` | | Nennt die Befehle und zeigt Zustand (bereit, gesperrt mit Grund, nicht eingerichtet), Schalter, Einstellungen und die Zahl der Gerätedateien, im Zustand bereit auch die der Einträge |
+| `pseudonymizer:contains-placeholder` | `path=` oder `file=` | Liest: ob die Notiz mindestens einen Platzhalter enthält. Braucht keine Tabelle |
+| `pseudonymizer:pseudonymize-note` | `path=` oder `file=`; `dry-run` | **Nur Vorschau.** Zählt die Stellen, die schon entschiedene Platzhalter ersetzen würden, und die Werte, die eine Entscheidung bräuchten, je Art. Schreibt weder Notiz noch Tabelle |
+
+Die App sagt zu, dass du neue Funde entscheidest, bevor etwas geschrieben wird; deshalb schreibt die Kommandozeile nie: mit `dry-run` ist die Vorschau eine gewöhnliche Antwort, ohne lautet sie `needs-review` (oder `unchanged`, wenn nichts zu ersetzen ist). Gesperrt oder nicht eingerichtet heißt `refused`. Kein Parameter nimmt Klartext, und keine Antwort trägt einen Wert aus Notiz oder Tabelle, einen Platzhalter, eine Zuordnung oder einen Schlüssel. Die Antwort nennt die Notiz mit ihrem Pfad, ein Name im Dateinamen steht also darin. Die Zahlen der Vorschau verraten, ob eine Notiz Werte enthält, die die Tabelle schon kennt: Wer Notizen schreiben und Befehle in deinem Obsidian ausführen kann, erfährt das über einen geratenen Wert. Das ist Fernsteuerung des laufenden Obsidian, davor schützt das Plugin nicht.
+
+```
+obsidian vault=<vault> pseudonymizer:contains-placeholder path=proof/holder.md
+proof/holder.md contains at least one placeholder.
+```
+
 ## Was es schützt und was nicht
 
 **Es schützt gegen alle, die nur die Dateien deines Vaults sehen.** Dazu zählen Agenten mit Dateizugriff, der Sync-Dienst, ein Git-Remote, Backups und jede Kopie des Vault-Ordners. Sie sehen Platzhalter und eine verschlüsselte Tabelle.
