@@ -3,12 +3,7 @@
 // Was nur das echte CLI zeigen kann, wird hier nicht behauptet.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("obsidian", async () => {
-  const mock = await import("./vendor/kit/obsidian-mock");
-  const fm = await import("../src/vendor/kit/frontmatter");
-  // Der Mock kennt `parseYaml` nicht; für flache Eigenschaften liest der Kit-Leser dasselbe wie Obsidian. `komplex` steht für eine Eigenschaft, die Obsidian anders liest als der Kit-Leser.
-  return { ...mock, parseYaml: (yaml: string) => (yaml.includes("komplex:") ? {} : fm.parseFrontmatter(`---\n${yaml}\n---\n`).data) };
-});
+vi.mock("obsidian", async () => await import("./vendor/kit/obsidian-mock"));
 
 import { Plugin, TFile, makeFakeApp, runCli } from "./vendor/kit/obsidian-mock";
 import PseudonymizerPlugin from "../src/main";
@@ -30,15 +25,11 @@ const NEW_MAIL = "neu.sentinel@example.org";
 
 const NOTES: Record<string, string> = {
   "proof/known.md": `Notiz an ${NAME}, erreichbar unter ${MAIL}.\n`,
-  "proof/open.md": `Neu hier: ${NEW_MAIL}, bekannt ist ${MAIL}.\n`,
+  "proof/open.md": `Neu hier: ${NEW_MAIL}.\n`,
   "proof/plain.md": "Nichts Besonderes.\n",
   "proof/holder.md": `Schon ersetzt: Person_${ID_A} war da.\n`,
-  "proof/mail.md": `---\nmail_id: "<a@example.org>"\n---\nHallo ${NAME}\n`,
-  "proof/empty.md": "\n",
-  "proof/nested.md": `---\nkomplex: ${NAME}\n---\nNichts Besonderes.\n`,
+  "proof/stranger.md": "Fremd: Person_zzzzzzzzzz war da.\n",
   "proof/data.json": "{}",
-  "twin/a/Twin.md": "a",
-  "twin/b/Twin.md": "b",
 };
 
 const table = () => {
@@ -122,21 +113,21 @@ beforeEach(() => {
   vi.stubGlobal("window", { setInterval: () => 1, clearInterval: () => undefined, setTimeout });
 });
 
-const COMMANDS = ["pseudonymizer:status", "pseudonymizer:contains-placeholder", "pseudonymizer:pseudonymize-note"];
+const COMMANDS = ["pseudonymizer:status", "pseudonymizer:contains-placeholder"];
 
 describe("registration", () => {
   it("describes its actions without a defect", () => {
-    const host: CliHost = { notes: { ports: () => { throw new Error("unused"); }, parseYaml: () => ({}) }, tableState: () => "ready", containsPlaceholder: () => false, plan: () => ({ error: "locked", message: "" }) };
+    const host: CliHost = { notes: { ports: () => { throw new Error("unused"); } }, containsPlaceholder: () => false };
     const Bare = Plugin as unknown as new (app: unknown, manifest: unknown) => never;
     const registered = registerCliActions(new Bare(makeFakeApp(), { id: "pseudonymizer", name: "Pseudonymizer", version: "1.0.0" }), pseudonymizerCliActions(host), { state: () => ({}) });
     expect(registered.defects).toEqual([]);
     expect(registered.commands).toEqual(COMMANDS);
   });
-  it("is wired in onload, and takes no text on the command line", async () => {
+  it("offers status and one reading action, no preview of pseudonymizing, and takes no text on the command line", async () => {
     const r = await rig();
     const handlers = (r.plugin as unknown as { cliHandlers: Record<string, { flags: Record<string, unknown> | null }> }).cliHandlers;
     expect(Object.keys(handlers)).toEqual(COMMANDS);
-    expect(Object.values(handlers).flatMap((h) => Object.keys(h.flags ?? {})).filter((f) => !["path", "file", "dry-run", "format"].includes(f))).toEqual([]);
+    expect(Object.values(handlers).flatMap((h) => Object.keys(h.flags ?? {})).filter((f) => !["path", "file", "format"].includes(f))).toEqual([]);
   });
   it("loads all the same on an app without the CLI API", async () => {
     const r = await rig("ready", (p) => { (p as unknown as { registerCliHandler: unknown }).registerCliHandler = undefined; });
@@ -180,6 +171,17 @@ describe("pseudonymizer:contains-placeholder", () => {
       expect(r.snapshot()).toBe(before);
     }
   });
+  it("answers by the form of the text alone: known plain text is no match, and the table makes no difference", async () => {
+    const answers: string[] = [];
+    for (const mode of ["ready", "locked", "not-set-up"] as const) {
+      const r = await rig(mode);
+      const found: string[] = [];
+      for (const path of ["proof/known.md", "proof/open.md", "proof/holder.md", "proof/stranger.md"]) found.push(await r.text("pseudonymizer:contains-placeholder", { path, format: "json" }));
+      answers.push(JSON.stringify(found));
+      expect(found.map((a) => (JSON.parse(a) as Envelope).data.contains_placeholder)).toEqual([false, false, true, true]);
+    }
+    expect(new Set(answers).size).toBe(1);
+  });
   it("refuses text, a missing target, a wrong target and unknown parameters", async () => {
     const r = await rig();
     for (const params of [{ text: NAME }, { path: "proof/plain.md", text: NAME }, { path: "proof/plain.md", vault: "x" }, {}, { path: "proof/data.json" }] as Record<string, string>[]) {
@@ -191,75 +193,5 @@ describe("pseudonymizer:contains-placeholder", () => {
     const r = await rig();
     breakReading(r);
     expect((await r.json("pseudonymizer:contains-placeholder", { path: "proof/plain.md" })).error.code).toBe("failed");
-  });
-});
-
-describe("pseudonymizer:pseudonymize-note (preview only)", () => {
-  it("a dry run counts known places and open values and writes nothing", async () => {
-    const r = await rig();
-    const before = r.snapshot();
-    const env = await r.json("pseudonymizer:pseudonymize-note", { path: "proof/open.md", "dry-run": "true" });
-    expect(env).toMatchObject({ ok: true, dry_run: true, planned: { effect: "changed", paths: ["proof/open.md"] }, data: { note: "proof/open.md", known_places: 1, open_values: 1, open_by_kind: { mail: 1 }, skipped_properties: 0 } });
-    expect(await r.text("pseudonymizer:pseudonymize-note", { path: "proof/open.md", "dry-run": "true" })).toContain("would need a decision");
-    expect(r.snapshot()).toBe(before);
-  });
-  it("a real run is needs-review with open values and also with only decided ones: nothing is written", async () => {
-    const r = await rig();
-    const before = r.snapshot();
-    for (const [path, known, open] of [["proof/open.md", 1, 1], ["proof/known.md", 2, 0]] as const) {
-      const env = await r.json("pseudonymizer:pseudonymize-note", { path });
-      expect(env).toMatchObject({ ok: false, error: { code: "needs-review" }, needs_review: [path], data: { known_places: known, open_values: open, planned: { effect: "changed", paths: [path] } } });
-      expect(env).not.toHaveProperty("effect");
-      await r.text("pseudonymizer:pseudonymize-note", { path });
-    }
-    expect(r.snapshot()).toBe(before);
-  });
-  it("a note with nothing to replace is unchanged, in a dry run and in a real run", async () => {
-    const r = await rig();
-    const before = r.snapshot();
-    expect(await r.json("pseudonymizer:pseudonymize-note", { path: "proof/plain.md" })).toMatchObject({ ok: true, effect: "unchanged", paths: [] });
-    expect(await r.json("pseudonymizer:pseudonymize-note", { path: "proof/plain.md", "dry-run": "true" })).toMatchObject({ ok: true, planned: { effect: "unchanged" } });
-    expect(r.snapshot()).toBe(before);
-  });
-  it("counts properties it cannot read as a whole and never names their value", async () => {
-    const r = await rig();
-    expect((await r.json("pseudonymizer:pseudonymize-note", { path: "proof/nested.md", "dry-run": "true" })).data).toMatchObject({ skipped_properties: 1 });
-  });
-  it("refuses a mailstone note and an empty note", async () => {
-    const r = await rig();
-    const before = r.snapshot();
-    for (const path of ["proof/mail.md", "proof/empty.md"]) {
-      expect((await r.json("pseudonymizer:pseudonymize-note", { path })).error.code).toBe("refused");
-      expect((await r.json("pseudonymizer:pseudonymize-note", { path, "dry-run": "true" })).error.code).toBe("refused");
-    }
-    expect(r.snapshot()).toBe(before);
-  });
-  it("refuses while locked or not set up", async () => {
-    for (const [mode, word] of [["locked", "locked"], ["not-set-up", "not set up"]] as const) {
-      const r = await rig(mode);
-      const before = r.snapshot();
-      for (const dry of [{}, { "dry-run": "true" }] as Record<string, string>[]) {
-        const env = await r.json("pseudonymizer:pseudonymize-note", { path: "proof/known.md", ...dry });
-        expect(env.error.code).toBe("refused");
-        expect(env.error.message).toContain(word);
-      }
-      expect(r.snapshot()).toBe(before);
-    }
-  });
-  it("needs one note: no scope, folder, all, text, a non-note and an ambiguous name are usage", async () => {
-    const r = await rig();
-    for (const params of [{}, { folder: "proof" }, { all: "true" }, { path: "proof/known.md", text: NAME }, { path: "proof/data.json" }, { file: "Twin" }] as Record<string, string>[]) {
-      expect((await r.json("pseudonymizer:pseudonymize-note", params)).error.code).toBe("usage");
-    }
-    expect((await r.json("pseudonymizer:pseudonymize-note", { path: "proof/missing.md" })).error.code).toBe("not-found");
-  });
-  it("lets nothing of a thrown message out, and claims no effect", async () => {
-    const r = await rig();
-    breakReading(r);
-    for (const dry of [{}, { "dry-run": "true" }] as Record<string, string>[]) {
-      const env = await r.json("pseudonymizer:pseudonymize-note", { path: "proof/known.md", ...dry });
-      expect(env.error.code).toBe("failed");
-      expect(env).not.toHaveProperty("effect");
-    }
   });
 });

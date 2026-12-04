@@ -41,7 +41,7 @@ src/obsidian/copy.ts        Kopier-Handler je Fenster (auch beim Ziehen), Befehl
 src/obsidian/live-preview.ts  Live Preview: Verdrahtung des Kit-Bausteins `text-swap-editor` mit demselben Auflöser, Zaunliste je Dokumentstand (`fenceSpans`), Kopier-Handler des Editors (`editorCopyHandler`), Auffrischen aller Editoren (`refreshEditors`, am Haken `onRefresh`)
 src/core/note-parts.ts      rein: Notiz in Teile für `transform` zerlegen (Text, Text-Eigenschaften), Ergebnis zu EINEM Gesamttext setzen (`patchFrontmatter`)
 src/obsidian/note-actions.ts  Befehle Auswahl und Notiz pseudonymisieren (Reihenfolge Tabelle vor Notiz, ein `swapNote`; Fenster und Editor als `NoteUi`/`NoteHost`)
-src/obsidian/cli.ts         Befehle am Obsidian-CLI (`status`, `contains-placeholder`, `pseudonymize-note` nur als Vorschau, `review: true`); Regel R1: kein Klartext als Parameter, keine Werte, Platzhalter oder Schlüssel in Antworten, Ausnahmetexte werden ersetzt (`withoutLeaks`)
+src/obsidian/cli.ts         Befehle am Obsidian-CLI (`status`, `contains-placeholder`, beide lesend); Regel R1: kein Klartext als Parameter, keine Werte, Platzhalter oder Schlüssel in Antworten, Ausnahmetexte werden ersetzt (`withoutLeaks`). Keine Aktion, deren Antwort für vom Aufrufer gewählten Inhalt von der Tabelle abhängt (Orakel; deshalb keine Vorschau von „Diese Notiz pseudonymisieren“)
 src/obsidian/note-actions-ui.ts  Art (`askChoice`), Personenwahl (SuggestModal), Auswahl im Editor, Schreib-Ports des Kits
 src/obsidian/               Obsidian-Schicht (Gerätezustand, Einstellungsseite, Befehle, Ansicht)
 src/i18n/strings.ts         alle Nutzertexte, EN kanonisch, DE vollständig

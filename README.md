@@ -80,19 +80,18 @@ The plugin adds commands to Obsidian's command line interface (switch it on in O
 | Command | Parameters | What it does |
 |---|---|---|
 | `pseudonymizer:status` | | Lists the commands and shows the state (ready, locked with the reason, not set up), the switches and settings, and counts of device files and, while ready, of entries |
-| `pseudonymizer:contains-placeholder` | `path=` or `file=` | Reads: whether the note holds at least one placeholder. Needs no table |
-| `pseudonymizer:pseudonymize-note` | `path=` or `file=`; `dry-run` | **Preview only.** Counts the places that already decided placeholders would replace and the values that would need a decision, by kind. Writes neither the note nor the table |
+| `pseudonymizer:contains-placeholder` | `path=` or `file=` | Reads: whether the note holds text in the form of a placeholder. Judges the form alone and reads no table |
 
-`path=` is an exact path from the vault root, `file=` is resolved like a wikilink. The app promises that new findings are decided by you before anything is written, so the command line never writes: with `dry-run` the preview is an ordinary answer, without it the answer is `needs-review` (or `unchanged` when there is nothing to replace). While the table is locked or not set up it is `refused`.
+`path=` is an exact path from the vault root, `file=` is resolved like a wikilink.
 
-No parameter takes plain text, and no answer holds a value from a note or from the table, a placeholder, a mapping between the two or a key. An answer names the note by its path, so a name in a file name appears there. The counts of the preview do tell whether a note holds values the table already knows: whoever can write a note and run commands in your Obsidian can learn that about a value they guess. That is remote control of the running Obsidian, which the plugin does not protect against (see below).
+No parameter takes plain text, and no answer holds a value from a note or from the table, a placeholder, a mapping between the two or a key. An answer names the note by its path, so a name in a file name appears there. Pseudonymizing is not offered here, neither as a preview: an answer that depends on the table for content the caller chose would let the caller test guessed values.
 
 ```
 obsidian vault=<vault> pseudonymizer:contains-placeholder path=proof/holder.md
 proof/holder.md contains at least one placeholder.
 
-obsidian vault=<vault> pseudonymizer:pseudonymize-note path=proof/plain.md format=json
-{"contract":1,"ok":false,"command":"pseudonymizer:pseudonymize-note","error":{"code":"refused","message":"the table is locked on this device; nothing was looked through","hint":"pseudonymizer:status names the reason; unlock the plugin in Obsidian."}}
+obsidian vault=<vault> pseudonymizer:contains-placeholder file=plain format=json
+{"contract":1,"ok":true,"command":"pseudonymizer:contains-placeholder","effect":"none","paths":[],"data":{"note":"proof/plain.md","contains_placeholder":false}}
 ```
 
 ## What it protects and what it does not

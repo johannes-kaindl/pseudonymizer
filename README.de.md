@@ -80,10 +80,9 @@ Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allg
 | Befehl | Parameter | Was er tut |
 |---|---|---|
 | `pseudonymizer:status` | | Nennt die Befehle und zeigt Zustand (bereit, gesperrt mit Grund, nicht eingerichtet), Schalter, Einstellungen und die Zahl der Gerätedateien, im Zustand bereit auch die der Einträge |
-| `pseudonymizer:contains-placeholder` | `path=` oder `file=` | Liest: ob die Notiz mindestens einen Platzhalter enthält. Braucht keine Tabelle |
-| `pseudonymizer:pseudonymize-note` | `path=` oder `file=`; `dry-run` | **Nur Vorschau.** Zählt die Stellen, die schon entschiedene Platzhalter ersetzen würden, und die Werte, die eine Entscheidung bräuchten, je Art. Schreibt weder Notiz noch Tabelle |
+| `pseudonymizer:contains-placeholder` | `path=` oder `file=` | Liest: ob die Notiz Text in der Form eines Platzhalters enthält. Beurteilt nur die Form und liest keine Tabelle |
 
-Die App sagt zu, dass du neue Funde entscheidest, bevor etwas geschrieben wird; deshalb schreibt die Kommandozeile nie: mit `dry-run` ist die Vorschau eine gewöhnliche Antwort, ohne lautet sie `needs-review` (oder `unchanged`, wenn nichts zu ersetzen ist). Gesperrt oder nicht eingerichtet heißt `refused`. Kein Parameter nimmt Klartext, und keine Antwort trägt einen Wert aus Notiz oder Tabelle, einen Platzhalter, eine Zuordnung oder einen Schlüssel. Die Antwort nennt die Notiz mit ihrem Pfad, ein Name im Dateinamen steht also darin. Die Zahlen der Vorschau verraten, ob eine Notiz Werte enthält, die die Tabelle schon kennt: Wer Notizen schreiben und Befehle in deinem Obsidian ausführen kann, erfährt das über einen geratenen Wert. Das ist Fernsteuerung des laufenden Obsidian, davor schützt das Plugin nicht.
+Kein Parameter nimmt Klartext, und keine Antwort trägt einen Wert aus Notiz oder Tabelle, einen Platzhalter, eine Zuordnung oder einen Schlüssel. Die Antwort nennt die Notiz mit ihrem Pfad, ein Name im Dateinamen steht also darin. Pseudonymisieren gibt es hier nicht, auch nicht als Vorschau: Eine Antwort, die für vom Aufrufer gewählten Inhalt von der Tabelle abhängt, ließe ihn geratene Werte prüfen.
 
 ```
 obsidian vault=<vault> pseudonymizer:contains-placeholder path=proof/holder.md

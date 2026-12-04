@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- **Commands at Obsidian's command line interface** (Obsidian 1.12.2 or newer): `pseudonymizer:status` (state, switches, settings, counts), `pseudonymizer:contains-placeholder` (does a note hold a placeholder) and `pseudonymizer:pseudonymize-note` as a preview only (counts of known places and of values that need a decision; it writes neither the note nor the table). No parameter takes plain text, and no answer holds a value, a placeholder or a key.
+- **Commands at Obsidian's command line interface** (Obsidian 1.12.2 or newer): `pseudonymizer:status` (state, switches, settings, counts) and `pseudonymizer:contains-placeholder` (does a note hold text in the form of a placeholder; reads no table). Both only read. No parameter takes plain text, and no answer holds a value, a placeholder or a key.
 
 ### Changed
 

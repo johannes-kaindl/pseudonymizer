@@ -1,13 +1,13 @@
 import { Notice } from "obsidian";
 import { listPersons, type PersonOption } from "../core/forget-plan";
 import type { MemoryTable } from "../core/memory-table";
-import { rewriteNote, splitNote, type NoteSplit } from "../core/note-parts";
+import { rewriteNote, splitNote } from "../core/note-parts";
 import { applyPlan, planSelection, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../vendor/kit/i18n";
 import { editAtomic, readNoteText, swapNote } from "../vendor/kit/note-edit";
 import type { WritePorts } from "../vendor/kit/block-writer";
 import { findPlaceholders, placeholderIdFromBytes } from "../vendor/kit/placeholder";
-import { PSEUDONYMIZER_PLUGIN_ID, type PseudonymizerApi, type TransformPart, type TransformRequest } from "../vendor/kit/pseudonymizer-source";
+import { PSEUDONYMIZER_PLUGIN_ID, type PseudonymizerApi } from "../vendor/kit/pseudonymizer-source";
 import type { PersistResult, TableChange } from "./table-store";
 
 /** Die Befehle „Auswahl pseudonymisieren“ und „Diese Notiz pseudonymisieren“ (Bauplan Aufgabe 15; Spec 8.9, 11.1, 11.2). Importiert `obsidian` nur für `Notice`; Fenster und Editor kommen als Stellvertreter herein,
@@ -150,17 +150,6 @@ export async function pseudonymizeSelection(h: NoteHost): Promise<void> {
   }
 }
 
-/** Eine Notiz, wie der Befehl „Diese Notiz pseudonymisieren“ sie liest (offener Editor zuerst) und zerlegt; dieselbe Lesung nimmt die Vorschau am CLI. */
-export async function readSplitNote(h: Pick<NoteHost, "parseYaml">, ports: WritePorts, path: string): Promise<{ before: string; split: NoteSplit }> {
-  const before = await readNoteText(ports, path);
-  return { before, split: splitNote(before, (yaml) => h.parseYaml(yaml)) };
-}
-
-/** Die Anfrage zu einer Notiz: Aufrufer und Schlüssel des Dokuments entscheiden, welche früheren Entscheidungen („Hier behalten“) gelten; Befehl und CLI fragen deshalb gleich. */
-export function noteRequest(note: { path: string; name: string }, parts: TransformPart[], interactive: boolean): TransformRequest {
-  return { caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: note.path, interactive, title: note.name, parts };
-}
-
 /** Befehl „Diese Notiz pseudonymisieren“ (Spec 8.9): Prüffenster über Text und Text-Eigenschaften, ein neuer Gesamttext, ein `swapNote`. */
 export async function pseudonymizeNote(h: NoteHost): Promise<void> {
   try {
@@ -169,12 +158,13 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     if (note === null) { h.ui.notify("notice.copy.noNote"); return; }
     const ports = h.ports();
     // Der Stand, gegen den getauscht wird, kommt aus derselben Quelle, über die geschrieben wird (offener Editor zuerst).
-    const { before, split } = await readSplitNote(h, ports, note.path);
+    const before = await readNoteText(ports, note.path);
+    const split = splitNote(before, (yaml) => h.parseYaml(yaml));
     const skippedNote = (): void => { if (split.skipped.length > 0) h.ui.notify("notice.note.skipped", split.skipped.join(", ")); };
     if (split.mailNote) { h.ui.notify("notice.note.mailstone"); return; }
     if (split.parts.length === 0) { h.ui.notify("notice.note.empty"); skippedNote(); return; }
 
-    const result = await h.api.transform(noteRequest(note, split.parts, true));
+    const result = await h.api.transform({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: note.path, interactive: true, title: note.name, parts: split.parts });
     h.changed();
     if ("error" in result) {
       switch (result.error) {

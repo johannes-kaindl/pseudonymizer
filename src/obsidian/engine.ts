@@ -15,9 +15,6 @@ export interface TableStorePort {
   persist(change?: TableChange): Promise<PersistResult>;
 }
 
-/** Was `transform` vorfindet, bevor irgendetwas gefragt oder geschrieben wird: die Tabelle und die Sprache dieses Augenblicks und der Plan darauf. */
-export interface Planned { table: PlaceholderTable; lang: "de" | "en"; plan: PlanResult }
-
 const NOT_READY: PseudonymizerApiError = { error: "not-ready", message: "the table is not set up" };
 const LOCKED: PseudonymizerApiError = { error: "locked", message: "the table is locked" };
 
@@ -96,22 +93,15 @@ export class PseudonymizerEngine implements Engine {
     await this.store()?.refresh();
   }
 
-  /** Der Plan zu einer Anfrage, rein: kein Fenster, kein `persist`. `transform` beginnt damit, und die Vorschau am CLI endet damit. */
-  plan(req: TransformRequest): Planned | PseudonymizerApiError {
-    const table = this.memory.table();
-    if (table === null) return this.memory.state() === "locked" ? { ...LOCKED } : { ...NOT_READY };
-    const rules = this.options.rules?.() ?? DEFAULT_SETTINGS.rules;
-    const lang = this.memory.language();
-    return { table, lang, plan: planTransform(req, table, decisionsOf(table), rules, lang) };
-  }
-
   /** `transform` (Spec 8.7), ohne Fenster: Zustand prüfen, planen, bei offenen Kandidaten `deferred` (unbeaufsichtigt, oder ohne Prüffenster) oder das Prüffenster fragen, dann neue Einträge in EINEM
    *  `persist` schreiben und erst danach das Ergebnis liefern. Scheitert das Schreiben, trägt auch die Tabelle im Arbeitsspeicher nichts davon (alles oder nichts, Review-Fokus 5).
    *  Die Form der Anfrage prüft die API (`api.ts`) vor dem Aufruf; die Engine verlässt sich darauf. */
   async transform(req: TransformRequest): Promise<TransformResult | PseudonymizerApiError> {
-    const planned = this.plan(req);
-    if ("error" in planned) return planned;
-    const { table, lang, plan } = planned;
+    const table = this.memory.table();
+    if (table === null) return this.memory.state() === "locked" ? { ...LOCKED } : { ...NOT_READY };
+    const rules = this.options.rules?.() ?? DEFAULT_SETTINGS.rules;
+    const lang = this.memory.language();
+    const plan = planTransform(req, table, decisionsOf(table), rules, lang);
     const random = this.options.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
     const newId = (): string => placeholderIdFromBytes(random(7)) ?? "";
     const done = (a: Applied): TransformResult | PseudonymizerApiError => (a.ok ? { parts: a.parts, entities: a.entities, applied: a.applied } : { ...STORAGE_FAILED });
