@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- Updated shared building blocks: obsidian-kit `cli-actions` and test mock 0.121.0, code-kit `cli-contract` 0.103.0.
+- Updated the shared building blocks (obsidian-kit 0.126.0, code-kit 0.105.0).
 
 ## [0.2.1] — 2026-12-03
 

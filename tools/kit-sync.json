@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.117.0"
+      "ref": "0.126.0"
     },
     "code-kit": {
-      "ref": "0.97.0"
+      "ref": "0.105.0"
     }
   },
   "targets": [
@@ -15,10 +15,7 @@
       "modules": [
         "bytes-equal",
         "clip-context",
-        {
-          "name": "cli-contract",
-          "ref": "0.103.0"
-        },
+        "cli-contract",
         "code-spans",
         "critic-markup",
         "ensure-dir",
@@ -84,10 +81,7 @@
       "from": "src/obsidian",
       "modules": [
         "choice-modal",
-        {
-          "name": "cli-actions",
-          "ref": "0.121.0"
-        },
+        "cli-actions",
         "clipboard",
         "confirm",
         "device-files",
@@ -129,10 +123,7 @@
       "source": "obsidian-kit",
       "from": "src/testing",
       "modules": [
-        {
-          "name": "obsidian-mock",
-          "ref": "0.121.0"
-        },
+        "obsidian-mock",
         "kit-css",
         "linear-probe"
       ]
