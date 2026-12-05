@@ -1,6 +1,6 @@
-/* Pseudonymizer — nur Theme-Variablen, Präfix `pseu-`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.127.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
-/* Kit: segmented-control (obsidian-kit 0.117.0) */
 .okit-segmented {
   display: inline-flex; flex-wrap: nowrap; align-items: stretch;
   border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
@@ -44,7 +44,6 @@
   body:not(.is-mobile) .setting-item .setting-item-control .okit-segmented[role="radiogroup"] button.okit-segmented-btn { min-height: var(--input-height); }
 }
 
-/* Kit: hub (obsidian-kit 0.116.0) */
 /* Hub-Tab-Leiste (obsidian-kit: buildHubInto). Die vier nummerierten Zutaten gehören
    zusammen — jede einzeln ist wirkungslos, s. Modulkopf von src/obsidian/hub.ts. */
 .okit-hub-root { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
@@ -124,7 +123,6 @@ button.okit-hub-more.is-hidden { display: none; }
 .okit-hub-panel { height: 100%; overflow: auto; }
 .okit-hub-panel.is-hidden { display: none; }
 
-/* Kit: status-indicator (obsidian-kit 0.99.1) */
 .okit-status { display: flex; gap: var(--size-2-2); align-items: center; font-size: var(--font-ui-small); color: var(--text-muted); }
 .okit-status-icon { display: inline-flex; align-items: center; }
 .okit-status-icon svg { width: 14px; height: 14px; }
@@ -267,7 +265,6 @@ button.okit-hub-more.is-hidden { display: none; }
 .pseu-lookup-placeholder, .pseu-lookup-form-placeholder { font-family: var(--font-monospace); }
 .pseu-lookup-forms { margin: 0; padding-inline-start: var(--size-4-5); overflow-wrap: anywhere; }
 
-/* Kit: prompt-text (obsidian-kit 0.99.1) */
 /* Ein Feld füllt die Zeile: eine Adresse oder ein Kommentar ist lang, und ein Feld von Standardbreite schnitt den Platzhalter ab (anysource-sideloader, asl-url-field). */
 .okit-prompt-field { display: block; width: 100%; box-sizing: border-box; }
 textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12) * 2); }
@@ -280,6 +277,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 
 /* Kit: text-swap (obsidian-kit 0.106.0) */
 /* Eingeblendete Stelle in der Lesesicht: die Art steht in der Linie (gepunktet = Klartext, gestrichelt = nicht lesbar, doppelt = vergessen), nicht in der Farbe. */
+
 .okit-swap.is-shown { border-bottom: 1px dotted currentcolor; }
 .okit-swap.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }
@@ -287,11 +285,11 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 
 /* Kit: text-swap-editor (obsidian-kit 0.106.0) */
 /* Eingeblendete Stelle in Live Preview: dieselbe Kennzeichnung wie in der Lesesicht (gepunktet = Klartext, gestrichelt = nicht lesbar, doppelt = vergessen). */
+
 .okit-swap-inline.is-shown { border-bottom: 1px dotted currentcolor; }
 .okit-swap-inline.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap-inline.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }
 
-/* Kit: review-list (obsidian-kit 0.116.0) */
 .okit-review {
   display: flex;
   flex-direction: column;
@@ -508,7 +506,6 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-review-card[data-author="4"] { border-inline-start: 3px solid var(--color-yellow); }
 .okit-review-card[data-author="5"] { border-inline-start: 3px solid var(--color-pink); }
 
-/* Kit: redline (obsidian-kit 0.106.0) */
 .okit-redline {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

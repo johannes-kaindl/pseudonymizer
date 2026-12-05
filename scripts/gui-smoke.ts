@@ -27,7 +27,7 @@ import { messeErreichbarkeit } from "../../tools/obsidian-cdp/pflichtpunkte.js";
 import { istZerstoerendJs } from "../../tools/obsidian-cdp/knoepfe.js";
 import { boxOf, capture, setWindowSize } from "../../tools/obsidian-cdp/shot.js";
 import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
-import { closingDeviceId, decodeClosing, decodePayload, encodePayload } from "../src/core/payload.js";
+import { closingDeviceId, decodeClosing, decodePayload, encodePayload } from "../src/vendor/kit-app/pseudonymizer/core/payload.js";
 import { openEnvelope, readEnvelopeHeader, sealEnvelope } from "../src/vendor/kit/key-envelope.js";
 import { advanceTo, encryptionKey, type ChainState } from "../src/vendor/kit/key-ratchet.js";
 import { emptyTable, serializeTable, tableAddEntry, tableAddValue, type PlaceholderTable } from "../src/vendor/kit/placeholder-table.js";
@@ -38,7 +38,7 @@ const PLUGIN_ID = "pseudonymizer";
 const REPO_ROOT = cwd();
 const FIXTURE_DIR = join(REPO_ROOT, "fixtures/vault");
 
-/** Die dreizehn Befehle, unabhängig von `src/core/commands.ts` aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
+/** Die dreizehn Befehle, unabhängig von `core/commands.ts` der App aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
 const COMMAND_IDS = [
   "toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders",
   "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up",

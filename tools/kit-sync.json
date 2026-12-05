@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.117.0"
+      "ref": "0ea1a380"
     },
     "code-kit": {
-      "ref": "0.97.0"
+      "ref": "0.106.0"
     }
   },
   "targets": [
@@ -15,10 +15,7 @@
       "modules": [
         "bytes-equal",
         "clip-context",
-        {
-          "name": "cli-contract",
-          "ref": "0.103.0"
-        },
+        "cli-contract",
         "code-spans",
         "critic-markup",
         "ensure-dir",
@@ -84,10 +81,7 @@
       "from": "src/obsidian",
       "modules": [
         "choice-modal",
-        {
-          "name": "cli-actions",
-          "ref": "0.121.0"
-        },
+        "cli-actions",
         "clipboard",
         "confirm",
         "device-files",
@@ -129,13 +123,86 @@
       "source": "obsidian-kit",
       "from": "src/testing",
       "modules": [
-        {
-          "name": "obsidian-mock",
-          "ref": "0.121.0"
-        },
-        "kit-css",
-        "linear-probe"
+        "obsidian-mock",
+        "kit-css"
       ]
+    },
+    {
+      "dir": "src/vendor/kit-app/pseudonymizer",
+      "source": "obsidian-kit",
+      "from": "src/apps/pseudonymizer",
+      "modules": [
+        "css",
+        "index",
+        "strings"
+      ],
+      "rewrite": [
+        [
+          "../../vendor/code-kit/pure/",
+          "../../kit/"
+        ],
+        [
+          "../../vendor/code-kit/web/",
+          "../../kit/"
+        ],
+        [
+          "../../pure/",
+          "../../kit/"
+        ],
+        [
+          "../../obsidian/",
+          "../../kit-obsidian/"
+        ]
+      ],
+      "vendorJson": "src/vendor/kit-app"
+    },
+    {
+      "dir": "src/vendor/kit-app/pseudonymizer/core",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/pseudonymizer/core",
+      "rewrite": [
+        [
+          "../../../vendor/code-kit/pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../vendor/code-kit/web/",
+          "../../../kit/"
+        ],
+        [
+          "../../../pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../obsidian/",
+          "../../../kit-obsidian/"
+        ]
+      ],
+      "vendorJson": false
+    },
+    {
+      "dir": "src/vendor/kit-app/pseudonymizer/obsidian",
+      "source": "obsidian-kit",
+      "fromDir": "src/apps/pseudonymizer/obsidian",
+      "rewrite": [
+        [
+          "../../../vendor/code-kit/pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../vendor/code-kit/web/",
+          "../../../kit/"
+        ],
+        [
+          "../../../pure/",
+          "../../../kit/"
+        ],
+        [
+          "../../../obsidian/",
+          "../../../kit-obsidian/"
+        ]
+      ],
+      "vendorJson": false
     }
   ]
 }

@@ -18,10 +18,3 @@ describe("scaffold", () => {
     expect(pkg.license).toBe("AGPL-3.0-or-later");
   });
 });
-
-describe("constants", () => {
-  it("device keys carry the plugin prefix", async () => {
-    const { DEVICE_KEY_PREFIX } = await import("../src/core/constants");
-    expect(DEVICE_KEY_PREFIX).toBe("pseudonymizer-");
-  });
-});

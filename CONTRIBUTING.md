@@ -28,7 +28,7 @@ Cryptography building blocks are reviewed before any release; until then no tag 
 
 ## Architecture constraint
 
-`src/core/**` must stay free of any `obsidian` import (`npm run check:pure` enforces it). All user-facing strings live in `src/i18n/strings.ts`, English canonical plus German.
+The code of this plugin lives in obsidian-kit under `src/apps/pseudonymizer/`; this repository holds the manifest, `src/main.ts`, the generated `styles.css`, documentation, build and release. The `core/` folder of the app must stay free of any `obsidian` import (`npm run check:pure` checks the vendored copy). All user-facing strings live in `src/apps/pseudonymizer/strings.ts` in the kit, English canonical plus German. Never edit files under `src/vendor/` by hand; re-vendor with `tools/sync-kit.sh`.
 
 ## License of contributions
 

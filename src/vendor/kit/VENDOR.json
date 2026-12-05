@@ -1,10 +1,10 @@
 {
   "source": "code-kit",
-  "version": "0.97.0",
-  "sha": "d472452",
-  "vendored": "bytes-equal.ts, clip-context.ts, cli-contract.ts (code-kit@0.103.0, d268922), code-spans.ts, critic-markup.ts, ensure-dir.ts, error-message.ts, fences.ts, fold-case.ts, i18n.ts, iban.ts, is-record.ts, phone.ts, pii-detect.ts, placeholder.ts, placeholder-table.ts, recovery-code.ts, redact.ts, regexp-escape.ts, rel-path.ts, replaceable-spans.ts, rotation.ts, secrets.ts, text-window.ts, clipboard.ts, key-envelope.ts, key-ratchet.ts",
+  "version": "0.106.0",
+  "sha": "2398781",
+  "vendored": "bytes-equal.ts, clip-context.ts, cli-contract.ts, code-spans.ts, critic-markup.ts, ensure-dir.ts, error-message.ts, fences.ts, fold-case.ts, i18n.ts, iban.ts, is-record.ts, phone.ts, pii-detect.ts, placeholder.ts, placeholder-table.ts, recovery-code.ts, redact.ts, regexp-escape.ts, rel-path.ts, replaceable-spans.ts, rotation.ts, secrets.ts, text-window.ts, clipboard.ts, key-envelope.ts, key-ratchet.ts",
   "license": "AGPL-3.0-or-later",
-  "obsidian_kit_version": "0.117.0",
-  "obsidian_kit_sha": "23393a7",
+  "obsidian_kit_version": "0.127.0",
+  "obsidian_kit_sha": "0ea1a38",
   "obsidian_kit_vendored": "block-writer.ts, frontmatter.ts, frontmatter-patch.ts, note-edit.ts, plugin-id.ts, pseudonymizer-source.ts, vault-path.ts"
 }

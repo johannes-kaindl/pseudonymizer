@@ -15,7 +15,7 @@ import { parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
 import { Cdp, attachTo, bereiteInstanzVor, clearNotices, clickReal, pollUntil, requireUntil, requireVisible } from "../../tools/obsidian-cdp/cdp.js";
 import { boxOf, capture, quetschen, scaleTo, setWindowSize } from "../../tools/obsidian-cdp/shot.js";
 import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
-import { encodePayload } from "../src/core/payload.js";
+import { encodePayload } from "../src/vendor/kit-app/pseudonymizer/core/payload.js";
 import { sealEnvelope } from "../src/vendor/kit/key-envelope.js";
 import { encryptionKey, type ChainState } from "../src/vendor/kit/key-ratchet.js";
 import { emptyTable, serializeTable, tableAddEntry, tableAddValue, type PlaceholderTable } from "../src/vendor/kit/placeholder-table.js";
