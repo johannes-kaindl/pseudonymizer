@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/core/note-parts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/core/note-parts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Eine Notiz in die Teile für `transform` zerlegen und das Ergebnis zu EINEM neuen Gesamttext zusammensetzen (Bauplan Aufgabe 15; Spec 8.9 „Diese Notiz pseudonymisieren“).
 // Rein: kein `obsidian`-Import, kein Schreiben. Das Schreiben (ein `swapNote`) macht `src/obsidian/note-actions.ts`.
 //

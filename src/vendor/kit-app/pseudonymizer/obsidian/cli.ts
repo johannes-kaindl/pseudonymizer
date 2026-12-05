@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`pseudonymizer:<name>`), under the contract of the kit (`cli-actions`).
 // The plain text the plugin protects counts as a secret: no parameter carries it, and no answer, error or status holds a value
 // from a note or from the table, a placeholder, a mapping between the two or a key. Nothing of a caught exception leaves, because

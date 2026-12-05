@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/core/devices-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/core/devices-view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { tableForgotten, type PlaceholderTable } from "../../../kit/placeholder-table";
 import { forgetProgress, type DeviceView, type ForgetProgress } from "./protocol";
 import type { LockReason, PluginState } from "./status";

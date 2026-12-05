@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/obsidian/reading.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/reading.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import type { MemoryTable } from "../core/memory-table";

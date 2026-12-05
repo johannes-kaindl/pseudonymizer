@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/obsidian/key-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/key-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Schlüssel ersetzen und Gerät entfernen als Abläufe, dazu die gemeinsamen Anschlüsse für „Person vergessen“ (Bauplan Aufgabe 12; Spec 8.3).
 //
 // Dieser Baustein entscheidet nur die REIHENFOLGE der Fragen und der Schreibvorgänge; Lesen, Vordrehen und Schreiben tut `table-store.ts`, die Fenster kommen als `KeyActionsUi` herein

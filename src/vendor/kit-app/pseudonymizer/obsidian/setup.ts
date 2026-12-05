@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/obsidian/setup.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/setup.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Einrichten, weiteres Gerät (Code eingeben) und Code anzeigen als Abläufe (Bauplan Aufgabe 12; Spec 8.3).
 //
 // Dieser Baustein entscheidet nur die REIHENFOLGE der Fragen und der Schreibvorgänge; öffnen, vordrehen und schreiben tut `table-store.ts`, die Fenster kommen als `SetupUi` herein (so prüfen

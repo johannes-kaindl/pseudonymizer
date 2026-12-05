@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.0, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { PersonOption } from "../core/forget-plan";
 import { filterPersons } from "../core/forget-plan";
 import type { PlaceholderField } from "../../../kit/placeholder";
