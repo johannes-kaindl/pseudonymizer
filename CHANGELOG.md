@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-05
+
 ### Added
 
 - **Commands at Obsidian's command line interface** (Obsidian 1.12.2 or newer): `pseudonymizer:status` (state, switches, settings, counts) and `pseudonymizer:contains-placeholder` (does a note hold text in the form of a placeholder; reads no table). Both only read. No parameter takes plain text, and no answer holds a value, a placeholder or a key.
