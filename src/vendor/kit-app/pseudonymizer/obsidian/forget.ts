@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/forget.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/forget.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // „Person vergessen“ als Ablauf (Bauplan Aufgabe 12; Spec 8.3 „Person vergessen“, „Grenzen des Vergessens“).
 //
 // Genau in dieser Reihenfolge: alle lesbaren Gerätedateien frisch lesen; den Eintrag wählen; den Plan aus dem frischen Stand rechnen (Werte, Geräte ohne lesbare Fassung, Ausnahmeliste);

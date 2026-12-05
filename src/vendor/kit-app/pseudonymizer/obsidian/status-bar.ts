@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/status-bar.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/status-bar.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { setIcon } from "obsidian";
 import type { CommandId } from "../core/commands";
 import { statusEntryModel } from "../core/commands";

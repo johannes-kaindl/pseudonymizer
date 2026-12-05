@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ItemView } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import { VIEW_TABS, VIEW_TYPE_PSEUDONYMIZER, stateIndicator, type CommandId, type ViewTab } from "../core/commands";

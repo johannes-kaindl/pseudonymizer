@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/key-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/key-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { decodeRecoveryCode, encodeRecoveryCode, type RecoveryCodeContent } from "../../../kit/recovery-code";
 import type { SecretStore } from "../../../kit/secrets";
 

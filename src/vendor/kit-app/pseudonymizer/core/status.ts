@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/core/status.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/core/status.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 export type PluginState = "ready" | "locked" | "not-set-up";
 export type LockReason = "no-key" | "key-opens-nothing" | "table-missing" | "foreign-chain" | "unreadable" | "key-corrupt" | "storage-failed" | "key-replaced";
 

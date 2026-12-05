@@ -1,4 +1,4 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.127.1, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.131.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 /* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
 .okit-segmented {
@@ -367,6 +367,10 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
   border-radius: var(--radius-s);
 }
 
+.okit-review-main.is-static {
+  cursor: auto;
+}
+
 .okit-review-main:focus-visible {
   box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 }
@@ -386,6 +390,21 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+.okit-review-note {
+  padding-inline-start: var(--size-4-2);
+  border-inline-start: 2px solid var(--interactive-accent);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+
+.okit-review-note-label {
+  font-weight: var(--font-semibold);
+}
+
+.okit-review-note-text {
+  white-space: pre-wrap;
 }
 
 .okit-review-anchor {

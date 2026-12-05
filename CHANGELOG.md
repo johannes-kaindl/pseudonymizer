@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the shared building blocks (obsidian-kit 0.131.0, code-kit 0.109.0).
+- The code of the plugin moved into the shared library (obsidian-kit, `src/apps/pseudonymizer/`); this repository vendors it. Nothing changes for you: the same commands, settings, table files, plugin API v1 and command line actions. Cryptography, the table and the revealing are the same code, only the import paths differ.
+
 ## [0.3.0] — 2026-12-05
 
 ### Added
@@ -12,8 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- Updated the shared building blocks (obsidian-kit 0.127.1, code-kit 0.106.1).
-- The code of the plugin moved into the shared library (obsidian-kit, `src/apps/pseudonymizer/`); this repository vendors it. Nothing changes for you: the same commands, settings, table files, plugin API v1 and command line actions. Cryptography, the table and the revealing are the same code, only the import paths differ.
+- Updated the shared building blocks (obsidian-kit 0.126.0, code-kit 0.105.0).
 
 ## [0.2.1] — 2026-12-03
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/obsidian/windows.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/windows.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 
 /** Alle Fenster, in denen Obsidian gerade Notizen zeigt: das Hauptfenster und jedes Popout-Fenster, in dem ein Blatt hängt. Ein Popout hat ein eigenes `document`;

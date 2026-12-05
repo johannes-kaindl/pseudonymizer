@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */

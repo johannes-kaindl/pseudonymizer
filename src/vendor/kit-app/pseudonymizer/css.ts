@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.127.1, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
