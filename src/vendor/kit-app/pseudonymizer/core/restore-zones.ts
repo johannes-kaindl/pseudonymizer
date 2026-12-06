@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/core/restore-zones.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/restore-zones.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Wo der Klartext beim Kopieren zurückgesetzt werden darf (Sicherheits-Lesung Runde 1, W1; Spec 2 Anti-Ziel, Spec 8.6): nur dort, wo `transform` ersetzen würde, also in `listReplaceableSpans` (Kit `replaceable-spans`).
 // Ein Platzhalter in einem Link-Ziel, einer Bild-URL, einer nackten URL, einem Code-Stück, einem Kommentar, in Mathe oder einem Wikilink bleibt Platzhalter: sonst setzte das Kopieren den Klarnamen in eine Adresse, die ein
 // Markdown-Editor mit Vorschau von selbst abruft (ein Agent mit Schreibzugriff legt eine solche Adresse in die Notiz). EINE Stelle für beide Kopierwege: der Befehl „Mit Klartext kopieren“ (`copy.ts`, über die Plugin-API)

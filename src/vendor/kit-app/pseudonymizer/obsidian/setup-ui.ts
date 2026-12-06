@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/setup-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/setup-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { t } from "../../../kit/i18n";

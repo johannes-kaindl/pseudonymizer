@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`pseudonymizer:<name>`), under the contract of the kit (`cli-actions`).
 // The plain text the plugin protects counts as a secret: no parameter carries it, and no answer, error or status holds a value
 // from a note or from the table, a placeholder, a mapping between the two or a key. Nothing of a caught exception leaves, because
@@ -41,7 +41,7 @@ export function cliState(i: CliStateInput): Record<string, unknown> {
     show_plaintext: i.showPlaintext,
     table_folder: cliStateText(s.folder),
     copy_mode: s.copyMode,
-    status_bar: s.statusBar,
+    status_bar: s.showStatusBar,
     rule_patterns: s.rules.patterns,
     rule_salutation: s.rules.salutation,
     rule_signature: s.rules.signature,

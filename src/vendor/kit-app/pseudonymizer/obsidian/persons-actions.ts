@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/persons-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/persons-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Handlungen der Ansicht Personen und Ausnahmen (Bauplan Aufgabe 18; Spec 8.1 Leitplanke 2, 8.2, 8.9): zusammenführen, Wert abhängen, vergessen, Ausnahme hinzufügen und entfernen.
 //
 // Jede Änderung der Tabelle geht in EINEM `persist` durch die Warteschlange des Bausteins der Gerätedateien (frischer Stand, alles oder nichts); scheitert das Schreiben, trägt die Tabelle nichts davon und

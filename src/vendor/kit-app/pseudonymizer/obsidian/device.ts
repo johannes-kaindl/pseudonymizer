@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform } from "obsidian";
 import type { App } from "obsidian";
 import { DEVICE_KEY_PREFIX } from "../core/constants";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 import { Notice } from "obsidian";
@@ -12,6 +12,7 @@ import { DEVICE_KEY_PREFIX } from "../core/constants";
 import { buildDevicesModel, type DevicesModel } from "../core/devices-view";
 import { listPersons } from "../core/forget-plan";
 import { MemoryTable } from "../core/memory-table";
+import { adoptRenamedKey } from "../../../kit/settings";
 import { loadSettings, type PseudonymizerSettings } from "../core/settings";
 import { pickLang, t } from "../../../kit/i18n";
 import { readObsidianLanguage } from "../../../kit-obsidian/plugin-language";
@@ -87,7 +88,11 @@ export class PseudonymizerApp {
   /** Aufrufort: `mountPseudonymizer` aus `onload`; die Sprache ist dort schon gesetzt. */
   async load(): Promise<void> {
     this.plugin.register(() => { this.unload(); });
-    this.settings = loadSettings(await this.plugin.loadData());
+    const stored: unknown = await this.plugin.loadData();
+    // D3: `statusBar` heißt jetzt `showStatusBar`; einmal übernehmen und speichern, ein schon gespeicherter neuer Wert gewinnt.
+    const renamed = adoptRenamedKey(stored, "statusBar", "showStatusBar");
+    this.settings = loadSettings(stored);
+    if (renamed) await this.plugin.saveData(this.settings);
     this.device = createDeviceState(this.app);
     this.keys = createKeyStore(obsidianSecretStore(this.app));
     this.api = createApi(() => this.engine);
@@ -114,7 +119,7 @@ export class PseudonymizerApp {
     this.plugin.addSettingTab(new PseudonymizerSettingTab(this.app, this));
     this.statusBar = createPluginStatusBar({
       plugin: this.plugin,
-      visible: this.settings.statusBar,
+      visible: this.settings.showStatusBar,
       state: () => this.state(),
       showPlaintext: () => this.device.showPlaintext,
       run: (id) => { this.run(id); },
@@ -229,7 +234,7 @@ export class PseudonymizerApp {
   async saveSettings(): Promise<void> {
     await this.plugin.saveData(this.settings);
     if (this.tablesFolder !== null && this.tablesFolder !== this.settings.folder) this.startTables();
-    this.statusBar?.item.setVisible(this.settings.statusBar);
+    this.statusBar?.item.setVisible(this.settings.showStatusBar);
     this.emitChange();
   }
 

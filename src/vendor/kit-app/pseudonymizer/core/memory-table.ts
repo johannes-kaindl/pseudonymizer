@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/core/memory-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/memory-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { PlaceholderTable } from "../../../kit/placeholder-table";
 import type { PlaceholderLanguage } from "./payload";
 import type { DeviceView } from "./protocol";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../kit/is-record";
 import { normalizeRelPath } from "../../../kit/rel-path";
 
@@ -10,7 +10,8 @@ export type RuleGroup = "patterns" | "salutation" | "signature" | "header-lines"
 export interface PseudonymizerSettings {
   folder: string;
   copyMode: CopyMode;
-  statusBar: boolean;
+  /** Eintrag in der Statusleiste (Einstellungs-Angleichung D3: vorher `statusBar`; die Übernahme macht `adoptRenamedKey` beim Laden in `app.ts`). */
+  showStatusBar: boolean;
   rules: Record<RuleGroup, boolean>;
 }
 
@@ -19,7 +20,7 @@ export const RULE_GROUPS: readonly RuleGroup[] = ["patterns", "salutation", "sig
 export const DEFAULT_SETTINGS: PseudonymizerSettings = {
   folder: "_pseudonymizer",
   copyMode: "placeholder",
-  statusBar: true,
+  showStatusBar: true,
   rules: { patterns: true, salutation: true, signature: true, "header-lines": true, "postal-address": true },
 };
 
@@ -45,7 +46,7 @@ export function loadSettings(raw: unknown): PseudonymizerSettings {
   return {
     folder: (typeof r.folder === "string" ? checkFolder(r.folder) : null) ?? d.folder,
     copyMode: r.copyMode === "placeholder" || r.copyMode === "as-shown" ? r.copyMode : d.copyMode,
-    statusBar: bool(r.statusBar, d.statusBar),
+    showStatusBar: bool(r.showStatusBar, d.showStatusBar),
     rules,
   };
 }

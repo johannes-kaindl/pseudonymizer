@@ -1,16 +1,13 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { PluginSettingTab, Setting, type App, type SettingDefinitionControl, type SettingDefinitionItem, type SettingDefinitionRender } from "obsidian";
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
 import type { PseudonymizerApp } from "./app";
 import { RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
 import { getLang, t } from "../../../kit/i18n";
 import { confirmAction, type ConfirmOptions } from "../../../kit-obsidian/confirm";
 import { FolderSuggest } from "../../../kit-obsidian/folder-suggest";
-import { helpSettingDefinitionFor } from "../../../kit-obsidian/help-setting";
+import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
 import { buildSegmentedControl } from "../../../kit-obsidian/segmented-control";
 import { statusBarSettingDefinition } from "../../../kit-obsidian/status-bar-item";
-
-type ItemDef = SettingDefinitionRender | SettingDefinitionControl;
-type GroupDef = { type: "group"; heading: string; items: ItemDef[] };
 
 const RULE_PREFIX = "rules.";
 const isRuleGroup = (x: string): x is RuleGroup => (RULE_GROUPS as readonly string[]).includes(x);
@@ -23,30 +20,46 @@ export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveS
 export class PseudonymizerSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly host: SettingsHost, private readonly confirm: (opts: ConfirmOptions) => Promise<boolean> = (opts) => confirmAction(app, opts)) {
     super(app, host.plugin);
+    installSettingsOverviewRefresh(this, () => this.areas());
   }
 
-  /** Deklarativ: Obsidian rendert die Definitionen selbst. Die Hilfe-Zeile (UI-STANDARD §8) ist immer das ERSTE Element. */
+  /** Deklarativ: Obsidian rendert die Definitionen selbst. Die Seite kommt aus der Kit-Übersicht (Einstellungs-Angleichung Runde 2); die Hilfe-Zeile (UI-STANDARD §8) ist immer das ERSTE Element. */
   getSettingDefinitions(): SettingDefinitionItem[] {
-    const defs: (GroupDef | ReturnType<typeof helpSettingDefinitionFor>)[] = [
-      helpSettingDefinitionFor({ repo: "pseudonymizer", lang: getLang() }),
-      { type: "group", heading: t("settings.group.table"), items: [
-        { name: t("settings.folder.name"), desc: t("settings.folder.desc"), render: (s) => { this.renderFolder(s); } },
-      ] },
-      { type: "group", heading: t("settings.group.copy"), items: [
-        { name: t("settings.copy.name"), desc: t("settings.copy.desc"), render: (s) => { this.renderCopyMode(s); } },
-      ] },
-      { type: "group", heading: t("settings.group.display"), items: [
-        statusBarSettingDefinition({
-          value: this.host.settings.statusBar,
-          onChange: (v) => this.setControlValue("statusBar", v),
-          strings: { lang: getLang(), name: t("settings.statusBar.name"), desc: t("settings.statusBar.desc") },
-        }),
-      ] },
-      { type: "group", heading: t("settings.group.rules"), items: RULE_GROUPS.map((g): ItemDef => ({
-        name: t(`settings.rule.${g}`), desc: t(`settings.rule.${g}Desc`), control: { type: "toggle", key: RULE_PREFIX + g },
-      })) },
+    return settingsOverviewDefinitions({ help: { repo: "pseudonymizer" }, areas: this.areas(), lang: getLang() });
+  }
+
+  /** Dieselbe Funktion speist `getSettingDefinitions()` und die Auffrischung nach `setControlValue`. */
+  private areas(): SettingsArea[] {
+    return [
+      {
+        kind: "fach",
+        name: t("settings.group.copy"),
+        desc: t("settings.area.copyDesc"),
+        items: [{ name: t("settings.copy.name"), desc: t("settings.copy.desc"), render: (s) => { this.renderCopyMode(s); } }],
+      },
+      {
+        kind: "fach",
+        name: t("settings.group.rules"),
+        desc: t("settings.area.rulesDesc"),
+        items: RULE_GROUPS.map((g): SettingDefinitionItem => ({
+          name: t(`settings.rule.${g}`), desc: t(`settings.rule.${g}Desc`), control: { type: "toggle", key: RULE_PREFIX + g },
+        })),
+      },
+      {
+        kind: "storage",
+        items: [{ name: t("settings.folder.name"), desc: t("settings.folder.desc"), render: (s) => { this.renderFolder(s); } }],
+      },
+      {
+        kind: "appearance",
+        items: [
+          statusBarSettingDefinition({
+            value: this.host.settings.showStatusBar,
+            onChange: (v) => this.setControlValue("showStatusBar", v),
+            strings: { lang: getLang(), name: t("settings.statusBar.name"), desc: t("settings.statusBar.desc") },
+          }),
+        ],
+      },
     ];
-    return defs;
   }
 
   /** Host-Vertrag der deklarativen Controls (nativ ab 1.13 und im Kit-Walker). */
@@ -57,7 +70,7 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
       return isRuleGroup(g) ? s.rules[g] : undefined;
     }
     switch (key) {
-      case "statusBar": return s.statusBar;
+      case "showStatusBar": return s.showStatusBar;
       case "copyMode": return s.copyMode;
       case "folder": return s.folder;
       default: return undefined;
@@ -70,8 +83,8 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
       const g = key.slice(RULE_PREFIX.length);
       if (!isRuleGroup(g)) return;
       s.rules[g] = Boolean(value);
-    } else if (key === "statusBar") {
-      s.statusBar = Boolean(value);
+    } else if (key === "showStatusBar") {
+      s.showStatusBar = Boolean(value);
     } else if (key === "copyMode") {
       if (value !== "placeholder" && value !== "as-shown") return;
       s.copyMode = value;

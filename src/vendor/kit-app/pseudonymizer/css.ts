@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
@@ -7,9 +7,11 @@ import { PROMPT_TEXT_CSS } from "../../kit-obsidian/prompt-text";
 import { REDLINE_CSS } from "../../kit-obsidian/redline";
 import { REVIEW_LIST_CSS } from "../../kit-obsidian/review-list";
 import { SEGMENTED_CONTROL_CSS } from "../../kit-obsidian/segmented-control";
+import { SETTINGS_OVERVIEW_CSS } from "../../kit-obsidian/settings-overview";
 import { STATUS_INDICATOR_CSS } from "../../kit-obsidian/status-indicator";
 import { TEXT_SWAP_CSS } from "../../kit-obsidian/text-swap";
 import { TEXT_SWAP_EDITOR_CSS } from "../../kit-obsidian/text-swap-editor";
+import { SETTING_BODY_HOST_CSS } from "../../kit-obsidian/setting-body-host";
 
 const OWN_0 = `/* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */`;
 
@@ -178,4 +180,4 @@ const OWN_4 = `/* Prüffenster für neue Fundstellen (Spec 8.5): Kopfzeile, Kart
 /** Nur die eigenen Regeln, ohne die Kit-Konstanten (Tests prüfen daran). */
 export const PSEUDONYMIZER_OWN_CSS = [OWN_0, OWN_1, OWN_2, OWN_3, OWN_4].join("\n\n");
 
-export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4].join("\n\n") + "\n";
+export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim()].join("\n\n") + "\n";

@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.131.0"
+      "ref": "0.136.0"
     },
     "code-kit": {
-      "ref": "0.109.0"
+      "ref": "0.115.0"
     }
   },
   "targets": [
@@ -36,7 +36,9 @@
         "replaceable-spans",
         "rotation",
         "secrets",
-        "text-window"
+        "text-window",
+        "fence-body",
+        "settings"
       ]
     },
     {
@@ -101,7 +103,10 @@
         "status-indicator",
         "text-swap",
         "text-swap-editor",
-        "write-ports"
+        "write-ports",
+        "setting-body-host",
+        "settings-overview",
+        "settings_walker"
       ],
       "rewrite": [
         [

@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The settings page is now an overview with sections (Copying, Detection rules, Storage, Appearance) and a help line on top. The status-bar switch is stored under a new name (`showStatusBar`); your old value is carried over when the plugin loads.
 - Updated the shared building blocks (obsidian-kit 0.131.0, code-kit 0.109.0).
 - The code of the plugin moved into the shared library (obsidian-kit, `src/apps/pseudonymizer/`); this repository vendors it. Nothing changes for you: the same commands, settings, table files, plugin API v1 and command line actions. Cryptography, the table and the revealing are the same code, only the import paths differ.
 

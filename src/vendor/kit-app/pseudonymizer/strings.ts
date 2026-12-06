@@ -1,13 +1,11 @@
-// vendored from obsidian-kit@0.131.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */
 export const PSEUDONYMIZER_STRINGS = {
   en: {
     "plugin.name": "Pseudonymizer",
-    "settings.group.table": "Table",
     "settings.group.copy": "Copying",
-    "settings.group.display": "Display",
     "settings.group.rules": "Detection rules",
     "settings.folder.name": "Folder of the table",
     "settings.folder.desc": "A folder in your vault that holds one encrypted file per device. Choose it before you set up. Nothing is moved when you change it later.",
@@ -17,6 +15,8 @@ export const PSEUDONYMIZER_STRINGS = {
     "settings.copy.desc": "Placeholders: copying a selection yields the placeholders, also where plain text is shown. What I see: copying yields the plain text that is shown. A command copies the other form either way.",
     "settings.copy.placeholder": "Placeholders",
     "settings.copy.asShown": "What I see",
+    "settings.area.copyDesc": "What copying puts on the clipboard",
+    "settings.area.rulesDesc": "What gets replaced",
     "settings.statusBar.name": "Status bar",
     "settings.statusBar.desc": "Show the switch for the plain text in the status bar. Phones have no status bar; use the command there.",
     "settings.rule.patterns": "Patterns",
@@ -377,9 +377,7 @@ export const PSEUDONYMIZER_STRINGS = {
   },
   de: {
     "plugin.name": "Pseudonymizer",
-    "settings.group.table": "Tabelle",
     "settings.group.copy": "Kopieren",
-    "settings.group.display": "Anzeige",
     "settings.group.rules": "Erkennungsregeln",
     "settings.folder.name": "Ordner der Tabelle",
     "settings.folder.desc": "Ein Ordner in deinem Vault, der je Gerät eine verschlüsselte Datei enthält. Wähle ihn vor dem Einrichten. Beim späteren Ändern wird nichts verschoben.",
@@ -389,6 +387,8 @@ export const PSEUDONYMIZER_STRINGS = {
     "settings.copy.desc": "Platzhalter: Kopieren einer Auswahl liefert die Platzhalter, auch dort, wo Klartext angezeigt wird. Was ich sehe: Kopieren liefert den angezeigten Klartext. Ein Befehl kopiert in beiden Fällen die andere Form.",
     "settings.copy.placeholder": "Platzhalter",
     "settings.copy.asShown": "Was ich sehe",
+    "settings.area.copyDesc": "Was Kopieren in die Zwischenablage legt",
+    "settings.area.rulesDesc": "Was ersetzt wird",
     "settings.statusBar.name": "Statusleiste",
     "settings.statusBar.desc": "Zeigt den Schalter für den Klartext in der Statusleiste. Telefone haben keine Statusleiste; dort gilt der Befehl.",
     "settings.rule.patterns": "Muster",
