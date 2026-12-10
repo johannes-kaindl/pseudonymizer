@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-10
+
 ### Security
 
 - `pseudonymizer:status` no longer passes exception messages to the command line, where they could have contained protected plain text.
