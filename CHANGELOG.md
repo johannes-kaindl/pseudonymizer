@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+
+- `pseudonymizer:status` no longer passes exception messages to the command line, where they could have contained protected plain text.
+
+### Fixed
+
+- A ``` line indented four or more columns beyond the text of its list item is no longer read as the start of a code block, so personal data after it can be found and replaced like other text.
+
+### Changed
+
+- Updated the shared building blocks (obsidian-kit 0.145.0, code-kit 0.120.0).
+
 ## [0.4.0] — 2026-12-06
 
 ### Changed

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/payload.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/core/payload.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../kit/is-record";
 
 export type PlaceholderLanguage = "de" | "en";

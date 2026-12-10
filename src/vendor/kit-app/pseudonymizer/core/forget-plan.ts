@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/forget-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/core/forget-plan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Was der Dialog „Person vergessen“ vor dem Bestätigen wissen muss (Bauplan Aufgabe 12; Spec 8.3 „Person vergessen“, „Grenzen des Vergessens“).
 //
 // Rein: liest die geöffnete Tabelle und die Geräteliste und rechnet aus, was der Dialog zeigt. Die Texte setzt die Obsidian-Schicht; hier steht nur, WAS gesagt werden muss.

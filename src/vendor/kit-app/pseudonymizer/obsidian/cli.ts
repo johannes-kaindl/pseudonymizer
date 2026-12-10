@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`pseudonymizer:<name>`), under the contract of the kit (`cli-actions`).
 // The plain text the plugin protects counts as a secret: no parameter carries it, and no answer, error or status holds a value
 // from a note or from the table, a placeholder, a mapping between the two or a key. Nothing of a caught exception leaves, because
@@ -54,6 +54,18 @@ export function cliState(i: CliStateInput): Record<string, unknown> {
     ...(d.stand === null || !ready ? {} : { key_stand: d.stand }),
     ...(ready ? { saved_code: savedCode(d) } : {}),
     ...(ready && i.entries !== null ? { entries: i.entries } : {}),
+  };
+}
+
+/** The state callback of the status command. Whatever reading or building the state throws is replaced as a whole, as in the actions:
+ *  the kit would answer with the message, and that message could carry plain text. */
+export function cliStateWithoutLeaks(read: () => CliStateInput): () => Record<string, unknown> {
+  return () => {
+    try {
+      return cliState(read());
+    } catch {
+      throw new CliActionError("failed", "the state of the plugin could not be read", "Reload the plugin in Obsidian.");
+    }
   };
 }
 

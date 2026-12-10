@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 import { Notice } from "obsidian";
@@ -21,7 +21,7 @@ import { obsidianSecretStore } from "../../../kit-obsidian/secrets";
 import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import { PseudonymizerEngine } from "./engine";
 import { createReviewFn } from "./review-modal";
-import { cliState, pseudonymizerCliActions } from "./cli";
+import { cliStateWithoutLeaks, pseudonymizerCliActions } from "./cli";
 import { registerCliActions } from "../../../kit-obsidian/cli-actions";
 import { registerCommands, runCommand } from "./commands";
 import { createDeviceState, type DeviceState } from "./device";
@@ -138,15 +138,15 @@ export class PseudonymizerApp {
       containsPlaceholder: (text) => this.api.containsPlaceholder(text),
     });
     registerCliActions(this.plugin, actions, {
-      state: () => {
+      state: cliStateWithoutLeaks(() => {
         const table = this.memory.table();
-        return cliState({
+        return {
           devices: this.devicesModel(),
           settings: this.settings,
           showPlaintext: this.device.showPlaintext,
           entries: table === null ? null : listPersons(table, this.memory.language()).length,
-        });
-      },
+        };
+      }),
     });
   }
 

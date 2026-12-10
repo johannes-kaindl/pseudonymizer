@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/protocol.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/core/protocol.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Plugin-eigene Sicht auf den Kopf einer Gerätedatei. Der Kit-Umschlag liefert die Ketten-Kennung als Uint8Array (4 Byte);
  *  die Umwandlung in 8 Hex-Kleinbuchstaben geschieht einmal im Adapter der Obsidian-Schicht, hier ist sie nur ein String. */
 export interface FileHead { deviceId: string; chainId: string; stand: number }

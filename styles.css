@@ -1,4 +1,4 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.136.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.145.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 /* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
 .okit-segmented {
@@ -349,6 +349,17 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
   border-style: dashed;
 }
 
+/* Entscheidung an den Knöpfen: die Hauptknopf-Farbe liegt auf dem gewählten Knopf (aria-pressed), nicht fest auf Annehmen. Ohne Entscheidung fehlt das Attribut, dann gilt mod-cta. */
+.okit-review-actions button.okit-review-accept[aria-pressed="false"] {
+  background-color: var(--interactive-normal);
+  color: var(--text-normal);
+}
+
+.okit-review-actions button.okit-review-reject[aria-pressed="true"] {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
 .okit-review-decided {
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
@@ -531,6 +542,23 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
   line-height: var(--line-height-normal);
 }
 
+.okit-redline > * {
+  unicode-bidi: isolate;
+}
+
+/* Die Marke eines unsichtbaren Zeichens: gerahmt und in Schreibmaschinenschrift, damit niemand sie für Text hält. */
+.okit-redline-char {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin: 0 1px;
+  padding: 0 var(--size-2-1);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
 .okit-redline-del {
   text-decoration: line-through;
   color: var(--color-orange);
@@ -609,5 +637,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .setting-group .okit-setting-body:not(.setting-item) > :first-child:not(.setting-item) > .setting-item:first-child { padding-top: 0; }
 .setting-group .okit-setting-body:not(.setting-item) > :first-child:not(.setting-item) > .setting-item:first-child::before { content: none; }
 .setting-group .okit-setting-body:not(.setting-item) > :last-child:not(.setting-item) > .setting-item:last-child { padding-bottom: 0; }
+/* Eine geschlossene Klapp-Sektion (collapsibleSection) am Ende des Wirts: unter ihrer Überschrift steht nichts, die Linie trennte nur Leerraum ab. */
+.setting-group .okit-setting-body:not(.setting-item) > .okit-collapsible.is-collapsed:last-child > .okit-collapsible-header { border-bottom: 0; }
 
 .okit-overview-warning .okit-status { font-size: var(--font-ui-medium); color: var(--text-normal); }

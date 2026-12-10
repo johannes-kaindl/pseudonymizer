@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/core/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { CopyMode } from "./settings";
 import type { PluginState } from "./status";
 

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/core/review-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/core/review-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Modell des Prüffensters (Bauplan Aufgabe 14, Spec 8.5; UI-STANDARD §6: Zustand → Ansichtsmodell rein, die Obsidian-Schicht zeichnet nur).
 //
 // Rein: kein `obsidian`-Import. Aus den Fundstellen (alle Stellen, nicht nur je Wert) werden Karten gebaut, eine je Wert (`candidateKey`), mit Kontextzeile der ersten Stelle,

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.115.0, src/ts/web/key-envelope.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.120.0, src/ts/web/key-envelope.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Encrypted envelope: bytes under AES-256-GCM with a readable header (format, version, device id, chain id, key stand) that is authenticated as additional data.
  *
  *  ABGENOMMEN 2026-11-19 — Opus-Review in zwei Runden (Runde 1 gegen 446a089: 0 blockierend, 0 wichtig, 6 klein, behoben in 53fd995; Runde 2 gegen 53fd995: abgenommen) mit Messung in Chromium 142 (Obsidian 1.15.1) und Node: Vektoren aus RFC 5869 und NIST CAVP, Bitkipp-Versuche, 10 000 Siegel ohne doppelten Nonce. Berichte: review-krypto-runde1.md und review-krypto-runde2.md im Planungs-Cache der Welle 36 (Kit-Linie). Nicht gemessen: WebKit/iOS (kommt mit der iPhone-Messung des Pseudonymizers).
@@ -43,6 +43,8 @@
  *  platform's `getRandomValues` is good (it is the platform's), timing side channels of the platform AES-GCM, WebKit on iOS (measured in Node 24
  *  only; the Chromium measurement is the review's job), and what a host does with the plaintext after `openEnvelope` returns it. */
 
+import { bytesToHex } from "./bytes-hex";
+
 const FORMAT = "code-kit-envelope";
 /** Version written by this module. */
 export const ENVELOPE_VERSION = 1;
@@ -69,14 +71,13 @@ export type OpenResult =
   | { ok: false; reason: "format" | "version" | "header" | "truncated" | "key" | "authentication" };
 export type HeaderResult = { ok: true; header: EnvelopeHeader } | { ok: false; reason: "format" | "version" | "header" };
 
-const hex = (u: Uint8Array): string => Array.from(u, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** The header line for a header, or null when a field is outside what the line can hold. */
 function headerLine(h: EnvelopeHeader): string | null {
   if (!DEVICE_ID.test(h.deviceId)) return null;
   if (h.chainId.length !== 4) return null;
   if (!Number.isInteger(h.stand) || h.stand < 0 || h.stand > MAX_STAND) return null;
-  return `${FORMAT} ${ENVELOPE_VERSION} ${h.deviceId} ${hex(h.chainId)} ${h.stand}\n`;
+  return `${FORMAT} ${ENVELOPE_VERSION} ${h.deviceId} ${bytesToHex(h.chainId)} ${h.stand}\n`;
 }
 
 /** Reads the header of an envelope WITHOUT a key. The result is not authenticated: use it to pick the key, then call `openEnvelope`. */

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.136.0, src/apps/pseudonymizer/obsidian/copy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/obsidian/copy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import { restoreInZones } from "../core/restore-zones";
