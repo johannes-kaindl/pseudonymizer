@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { cwd } from "node:process";
 
 import { createBilanz, parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, oeffnePluginEinstellungen, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
 import { messeErreichbarkeit } from "../../tools/obsidian-cdp/pflichtpunkte.js";
 import { istZerstoerendJs } from "../../tools/obsidian-cdp/knoepfe.js";
 import { boxOf, capture, setWindowSize } from "../../tools/obsidian-cdp/shot.js";
@@ -47,7 +47,7 @@ const COMMAND_IDS = [
 const PUNKTE = [
   "0 Plugin geladen (Restricted-Mode-Guard)",
   "C Dreizehn Befehle mit Symbol in app.commands.commands",
-  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die dreizehn Zeilen in fester Reihenfolge (Hilfe zuerst), ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
   "ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)",
   "A API v1: version 1 und status().state not-set-up",
   "T transform ohne Einrichtung liefert { error: not-ready }",
@@ -758,11 +758,17 @@ async function main(): Promise<void> {
     console.log("\nES · Einstellungsseite");
     {
       const einstDir = mkdtempSync(join(tmpdir(), "pseu-einst-"));
-      const ZEILEN = ["Help", "Table", "Folder of the table", "Copying", "Copying gives", "Display", "Status bar", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses"];
+      // Die Seite liegt unter der Schwelle der Kit-Übersicht: alles auf einer Seite mit Abschnitten, Überschriften und Zeilen in einer Folge.
+      const ABSCHNITTE = ["Copying", "Detection rules", "Storage", "Appearance"];
+      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Storage", "Folder of the table", "Appearance", "Status bar"];
       const TAB = `app.setting.activeTab && app.setting.activeTab.id === ${q(PLUGIN_ID)} ? app.setting.activeTab.containerEl : null`;
       const NAMEN = `const c = ${TAB}; if (!c) return null; const n = Array.from(c.querySelectorAll(".setting-item-name, .setting-item-heading .setting-item-name")).filter((e, i, a) => a.indexOf(e) === i).map((e) => e.textContent.trim()); return n.length ? n : null;`;
+      let abschnitte: string[] = [];
       const oeffne = async (): Promise<string[] | null> => {
-        await cdp.evaluate(`app.setting.open(); await new Promise((r) => setTimeout(r, 500)); app.setting.openTabById(${q(PLUGIN_ID)}); return true;`);
+        const e = await oeffnePluginEinstellungen(cdp, PLUGIN_ID);
+        abschnitte = e.lage.bereiche.map((b) => b.name);
+        // Das Fenster bleibt offen (geschlossen wird mit `schliesseEinstellungen`); nur die zweite Verbindung zu einem eigenen Einstellungs-Fenster geht zu.
+        if (e.eigenesFenster) (e.sicht as Cdp).close();
         return pollUntil<string[]>(cdp, NAMEN, 6000, 200);
       };
       const namen = await oeffne();
@@ -832,10 +838,10 @@ async function main(): Promise<void> {
       record("ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)", drin && erreichbar?.urteil === "gruen",
         `Rahmen=${q(rahmenLage && [rahmenLage.l, rahmenLage.r])}, Knöpfe=${q(tasten.map((k) => [k.text, k.l, k.r]))}, Erreichbarkeit=${q(erreichbar && [erreichbar.urteil, erreichbar.detail])}`);
       const bildOk = bilder.length === 4 && bilder.every((p) => statSync(p).size > 5000);
-      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die dreizehn Zeilen in fester Reihenfolge (Hilfe zuerst), ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
-        q(namen) === q(ZEILEN) && q(zweit) === q(ZEILEN) && q(regel) === q([true, false, true]) && q(wege) === q(["placeholder", "as-shown", "placeholder"])
+      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+        q(abschnitte) === q(ABSCHNITTE) && q(namen) === q(ZEILEN) && q(zweit) === q(ZEILEN) && q(regel) === q([true, false, true]) && q(wege) === q(["placeholder", "as-shown", "placeholder"])
           && bildOk && telefon !== null && telefon.hoehen.length === 2 && telefon.hoehen.every((h) => h >= 44) && telefon.ueberlauf <= 1,
-        `Zeilen=${q(namen)}, nach Neuöffnen=${zweit ? zweit.length : "-"}, Schalter=${q(regel)}, Segment=${q(wege)}, Telefon=${q(telefon)}, Bilder=${bilder.join(" ")}`);
+        `Abschnitte=${q(abschnitte)}, Zeilen=${q(namen)}, nach Neuöffnen=${zweit ? zweit.length : "-"}, Schalter=${q(regel)}, Segment=${q(wege)}, Telefon=${q(telefon)}, Bilder=${bilder.join(" ")}`);
       await clearNotices(cdp);
     }
 
