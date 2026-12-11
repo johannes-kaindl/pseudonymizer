@@ -1,7 +1,5 @@
 # Pseudonymizer — documentation
 
-The plugin is under construction and not published yet. Guides arrive with the first release.
-
 ## Getting started
 
 The [README](../README.md) explains what the plugin protects and what it does not; read that first. Everything below is a command in the command palette, and every value in the examples is invented.
@@ -29,4 +27,4 @@ The messages below are the texts the plugin shows. Which one you see tells you w
 
 ## Getting help
 
-Something missing or wrong? Open an issue in this repository with the Obsidian version and your platform.
+Something missing or wrong? [Open an issue](https://github.com/johannes-kaindl/pseudonymizer/issues) with the Obsidian version and your platform.
