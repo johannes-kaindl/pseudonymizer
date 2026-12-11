@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/obsidian/table-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/table-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Gerätedateien öffnen, vereinigen und abbruchsicher schreiben (Bauplan Aufgabe 11; Spec 8.2, 8.3, 11.2).
 //
 // Dies ist die sicherheitstragende Schicht des Plugins. Sie verbindet vier Dinge, die sie nicht selbst können muss: die Ablage (Kit `device-files`: Bytes hinein und heraus,
@@ -36,6 +36,7 @@
 //
 // Kein Klartext in Meldungen: `FileProblem` trägt Art, Geräte-ID und Dateipfad (der Name der Datei ist die Geräte-ID), nie Inhalt, Namen oder Schlüsselmaterial.
 
+import { bytesToHex } from "../../../kit/bytes-hex";
 import type { DeviceFileEntry, DeviceFiles } from "../../../kit-obsidian/device-files";
 import { openEnvelope, readEnvelopeHeader, sealEnvelope } from "../../../kit/key-envelope";
 import type { RecoveryCodeContent } from "../../../kit/recovery-code";
@@ -169,8 +170,6 @@ export interface TableStore {
 }
 
 // ── Hilfen ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const toHex = (u: Uint8Array): string => Array.from(u, (b) => b.toString(16).padStart(2, "0")).join("");
 
 type ReadEntry = Extract<DeviceFileEntry, { bytes: Uint8Array }>;
 
@@ -309,7 +308,7 @@ export function createTableStore(o: TableStoreOptions): TableStore {
         continue;
       }
       headerIds.set(e.path, h.header.deviceId);
-      (closing ? closingHeads : heads).push({ entry: e, head: { deviceId: e.deviceId, chainId: toHex(h.header.chainId), stand: h.header.stand } });
+      (closing ? closingHeads : heads).push({ entry: e, head: { deviceId: e.deviceId, chainId: bytesToHex(h.header.chainId), stand: h.header.stand } });
     }
 
     // 2. Kein Schlüssel: nichts zu öffnen. Dateien ohne Schlüssel heißen `locked`, nie `not-set-up` (sonst baute ein Gerät mit älterer Fassung eine zweite Kette).
@@ -326,7 +325,7 @@ export function createTableStore(o: TableStoreOptions): TableStore {
     // 2b. Ein eingegebener Code, unter dessen Kette irgendeine Abschlussdatei im Ordner liegt (am Namen erkannt, auch wenn er sie nicht öffnen kann, etwa bei einem Stand über ihr): ersetzt, nichts gespeichert (N1).
     // Der Code selbst ist geprüft, eine gefälschte Abschlussdatei sperrt so nur das Eingeben dieses alten Codes, nie ein Gerät.
     if (adoptRun !== null) {
-      const suffix = `-${toHex(content.chainId)}`;
+      const suffix = `-${bytesToHex(content.chainId)}`;
       if (read.entries.some((e) => e.deviceId !== null && isClosingId(e.deviceId) && e.deviceId.endsWith(suffix))) return failAdopt("key-replaced");
     }
 
@@ -338,7 +337,7 @@ export function createTableStore(o: TableStoreOptions): TableStore {
         ? { chainId: Uint8Array.from(c.chainId), stand: c.stand, chainKey: Uint8Array.from(c.key) }
         : { chainId: c.chainId, stand: c.stand, chainKey: c.key };
       toWipe.push(baseState);
-      const mine = { chainId: toHex(c.chainId), stand: c.stand };
+      const mine = { chainId: bytesToHex(c.chainId), stand: c.stand };
       const wanted = new Set<number>([mine.stand]);
       for (const h of heads) {
         const cl = classifyFile(mine, h.head, ratchet.maxJump);
@@ -450,7 +449,7 @@ export function createTableStore(o: TableStoreOptions): TableStore {
     if (adoptRun !== null) {
       const old = keys.read();
       if (old !== null && !("error" in old)) {
-        if (toHex(old.chainId) !== own.chainId) {
+        if (bytesToHex(old.chainId) !== own.chainId) {
           chainChanged = true;
           carried = (await openWith(old, false, [])).opened;
         } else {
@@ -582,10 +581,10 @@ export function createTableStore(o: TableStoreOptions): TableStore {
           problems.push({ kind: "write-failed", deviceId: ownId, path: files.ownPath });
           return failAdopt("storage-failed");
         }
-        const id = closingDeviceId(ownId, toHex(oldState.chainId));
+        const id = closingDeviceId(ownId, bytesToHex(oldState.chainId));
         // Die Marke vor der Abschlussdatei: nur mit ihr heilt sich dieses Gerät, falls es dazwischen abbricht (W2 a).
         // Zurückgelesen (N5): schluckt der lokale Speicher das Schreiben, gäbe es nach einem Absturz keinen Ausweg mehr (keine Heilung ohne Marke). Dann wird vor der Abschlussdatei abgebrochen, nichts geschrieben.
-        const mark = toHex(oldState.chainId);
+        const mark = bytesToHex(oldState.chainId);
         o.replacePending.write(mark);
         if (o.replacePending.read() !== mark) {
           o.replacePending.write(null);

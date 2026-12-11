@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */
@@ -307,14 +307,14 @@ export const PSEUDONYMIZER_STRINGS = {
     "modal.review.quote.open": "\u201c",
     "modal.review.quote.close": "\u201d",
     "modal.review.new.one": "{0} new finding",
-    "modal.review.new.other": "{0} new findings",
+    "modal.review.new.many": "{0} new findings",
     "modal.review.known.one": "{0} known value is replaced",
-    "modal.review.known.other": "{0} known values are replaced",
+    "modal.review.known.many": "{0} known values are replaced",
     "modal.review.known.show": "Show the known values",
     "modal.review.known.hide": "Hide the known values",
     "modal.review.known.line": "{0} becomes {1}",
     "modal.review.places.one": "{0} place",
-    "modal.review.places.other": "{0} places",
+    "modal.review.places.many": "{0} places",
     "modal.review.showAll": "Show all",
     "modal.review.hideAll": "Hide",
     "modal.review.owner": "Belongs to",
@@ -679,14 +679,14 @@ export const PSEUDONYMIZER_STRINGS = {
     "modal.review.quote.open": "\u201e",
     "modal.review.quote.close": "\u201c",
     "modal.review.new.one": "{0} neue Fundstelle",
-    "modal.review.new.other": "{0} neue Fundstellen",
+    "modal.review.new.many": "{0} neue Fundstellen",
     "modal.review.known.one": "{0} bekannter Wert wird ersetzt",
-    "modal.review.known.other": "{0} bekannte Werte werden ersetzt",
+    "modal.review.known.many": "{0} bekannte Werte werden ersetzt",
     "modal.review.known.show": "Bekannte Werte zeigen",
     "modal.review.known.hide": "Bekannte Werte verbergen",
     "modal.review.known.line": "{0} wird zu {1}",
     "modal.review.places.one": "{0} Stelle",
-    "modal.review.places.other": "{0} Stellen",
+    "modal.review.places.many": "{0} Stellen",
     "modal.review.showAll": "Alle zeigen",
     "modal.review.hideAll": "Einklappen",
     "modal.review.owner": "Gehört zu",

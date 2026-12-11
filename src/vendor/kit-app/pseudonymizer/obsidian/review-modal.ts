@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";
 import type { App } from "obsidian";
 import {
@@ -17,7 +17,7 @@ import {
   type Way,
 } from "../core/review-model";
 import { candidateKey, type Candidate, type CandidateKind, type Mark } from "../core/transform";
-import { t } from "../../../kit/i18n";
+import { t, tn } from "../../../kit/i18n";
 import { buildReviewList, type ReviewCandidate, type ReviewListStrings } from "../../../kit-obsidian/review-list";
 import type { ReviewContext, ReviewFn, ReviewResult } from "./engine";
 
@@ -40,9 +40,6 @@ const WAY_KEY: Readonly<Record<Way, string>> = {
   "keep-always": "modal.review.way.keepAlways",
 };
 
-/** `.one` bei genau 1, sonst `.other` (Englisch und Deutsch haben beide diese zwei Formen). */
-const plural = (key: string, n: number): string => t(n === 1 ? `${key}.one` : `${key}.other`, n);
-
 /** Die Beschriftungen der Kandidatenkarte. Die übrigen Felder verlangt der Typ von `buildReviewList`, werden für Kandidaten aber nie angezeigt. */
 function listStrings(): ReviewListStrings {
   return {
@@ -50,7 +47,7 @@ function listStrings(): ReviewListStrings {
     openCount: () => "",
     kind: { insertion: "", deletion: "", substitution: "" },
     candidate: {
-      places: (n) => plural("modal.review.places", n),
+      places: (n) => tn("modal.review.places", n),
       showAll: t("modal.review.showAll"),
       hideAll: t("modal.review.hideAll"),
       owner: t("modal.review.owner"),
@@ -118,7 +115,7 @@ class ReviewModal extends Modal {
     const known = this.ctx.known;
     const head = contentEl.createDiv({ cls: "pseu-review-head" });
     // Die Kopfzeile zählt Werte: die offenen (eine Karte je Wert) und die bekannten (nur als Zahl, aufklappbar).
-    head.createSpan({ cls: "pseu-review-summary", text: `${plural("modal.review.new", this.cards.length)} · ${plural("modal.review.known", known.length)}` });
+    head.createSpan({ cls: "pseu-review-summary", text: `${tn("modal.review.new", this.cards.length)} · ${tn("modal.review.known", known.length)}` });
     if (known.length > 0) this.knownList(head);
 
     const scroll = contentEl.createDiv({ cls: "pseu-review-scroll" });
@@ -134,8 +131,8 @@ class ReviewModal extends Modal {
     this.updateApply();
 
     // Die Auswahl im Text merken, solange sie im Text des Fensters liegt (ein Tipp auf einen Knopf nimmt sie am Telefon sonst weg).
-    const doc = contentEl.ownerDocument as Document | undefined;
-    if (doc !== undefined) {
+    const doc = contentEl.ownerDocument as Document | null | undefined;
+    if (doc) {
       const onSelection = (): void => {
         const sel = doc.getSelection();
         const host = this.textHost;

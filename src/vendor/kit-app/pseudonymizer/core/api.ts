@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.145.0, src/apps/pseudonymizer/core/api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/core/api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../kit/is-record";
 import {
   PSEUDONYMIZER_API_VERSION,
@@ -55,7 +55,7 @@ function checkRequest(req: unknown): PseudonymizerApiError | null {
  *  verantwortet, wohin der Text danach geht. Mit dem optionalen Feld `skipAddressesAndCode: true` (Entscheidung Johannes 2026-11-20, additiv zu v1) setzt es nur dort zurück,
  *  wo `transform` ersetzen würde, also in denselben Bereichen wie die eigenen Flächen des Plugins (Lesesicht, Live Preview, Kopierwege; `core/restore-zones.ts`);
  *  Platzhalter außerhalb bleiben stehen und zählen weder in `unknown` noch in `forgotten`. */
-export function createApi(engine: () => Engine): PseudonymizerApi {
+export function createApi(engine: () => Engine, showPlaintext?: () => boolean): PseudonymizerApi {
   /** Zustand der Engine; wirft sie, gilt der Zustand als unbekannt (`null`). */
   const stateOf = (): PluginState | null => {
     try { return engine().state(); } catch { return null; }
@@ -64,7 +64,10 @@ export function createApi(engine: () => Engine): PseudonymizerApi {
     version: PSEUDONYMIZER_API_VERSION,
     status() {
       // Eine Engine, die beim Fragen wirft, lässt nichts hinaus: gesperrt ist die vorsichtige Antwort.
-      return { state: stateOf() ?? "locked" };
+      // `showPlaintext` für Plugins, die selbst rendern; wirft die Abfrage, gilt „nicht zeigen“.
+      let shown: boolean | undefined;
+      try { shown = showPlaintext?.(); } catch { shown = false; }
+      return { state: stateOf() ?? "locked", ...(shown === undefined ? {} : { showPlaintext: shown }) };
     },
     async transform(req: TransformRequest): Promise<TransformResult | PseudonymizerApiError> {
       const bad = checkRequest(req);

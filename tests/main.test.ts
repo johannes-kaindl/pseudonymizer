@@ -40,7 +40,7 @@ describe("Verdrahtung", () => {
     expect(mock.settingTabs).toHaveLength(1);
     const seam = plugin as unknown as PseudonymizerSeam;
     expect(isPseudonymizerApi(seam.api)).toBe(true);
-    expect(seam.api.status()).toEqual({ state: "not-set-up" });
+    expect(seam.api.status()).toEqual({ state: "not-set-up", showPlaintext: true });
     expect(seam.settings.folder).toBe("_pseudonymizer");
   });
 
