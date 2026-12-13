@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-13
+
 ### Added
 
 - Pseudonymize a whole folder or the vault: one review of all new findings, a preview, then writing, with a sealed run you can restore. New “Actions” tab in the Pseudonymizer view. A run that would rename files writes nothing unless Obsidian’s “Automatically update internal links” is on.
