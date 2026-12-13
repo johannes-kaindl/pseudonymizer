@@ -1,6 +1,6 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/core/note-parts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/pure/note-parts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Eine Notiz in die Teile für `transform` zerlegen und das Ergebnis zu EINEM neuen Gesamttext zusammensetzen (Bauplan Aufgabe 15; Spec 8.9 „Diese Notiz pseudonymisieren“).
-// Rein: kein `obsidian`-Import, kein Schreiben. Das Schreiben (ein `swapNote`) macht `src/obsidian/note-actions.ts`.
+// Rein: kein `obsidian`-Import, kein Schreiben. Das Schreiben (ein `swapNote`) macht der Aufrufer (App `pseudonymizer`: `obsidian/note-actions.ts`).
 //
 // Zerlegung: der Text hinter dem Frontmatter-Block ist ein Teil (`kind: "text"`, Id `text`); jede Text-Eigenschaft ist ein Teil (`kind: "line"`), eine Liste ein Teil je Eintrag.
 // Gelesen wird mit dem Kit-Leser `parseFrontmatter` (flache Skalare und einfache Listen); verschachtelte Werte, Blockskalare, Fortsetzungszeilen und Kommentare im Wert liest er nur teilweise, `patchFrontmatter`
@@ -15,11 +15,12 @@
 //
 // Zeilenenden und BOM: gearbeitet wird auf der Vergleichsform (ohne BOM, LF). `swapNote` des Kits schreibt in den Zeilenenden und mit dem BOM der Notiz zurück. Ein BOM vor dem ersten Zaun heißt für Obsidian
 // „kein Frontmatter-Block“ (Kit `frontmatter.ts`); dann ist die ganze Notiz Text.
-import { isRecord } from "../../../kit/is-record";
-import { locateFrontmatter, parseFrontmatter, type FmValue } from "../../../kit/frontmatter";
-import { patchFrontmatter } from "../../../kit/frontmatter-patch";
-import type { TransformPart } from "../../../kit/pseudonymizer-source";
-import { escapeRegExp } from "../../../kit/regexp-escape";
+import { isRecord } from "./is-record";
+import { locateFrontmatter, parseFrontmatter, type FmValue } from "./frontmatter";
+import { patchFrontmatter } from "./frontmatter-patch";
+import type { TransformPart, TransformRequest } from "./pseudonymizer-source";
+import { escapeRegExp } from "./regexp-escape";
+import { baseName } from "./rel-path";
 
 const BOM = "﻿";
 
@@ -33,8 +34,6 @@ export interface NoteSplit {
   hasFrontmatter: boolean;
   /** Der Text hinter dem Block (die ganze Notiz ohne Block). */
   body: string;
-  /** Die Notiz trägt `mail_id`: sie gehört mailstone und wird nicht angefasst. */
-  mailNote: boolean;
   parts: TransformPart[];
   targets: ReadonlyMap<string, PartTarget>;
   /** Namen der Eigenschaften, die ausgelassen wurden, weil der gelesene Wert nicht der ganze Wert ist (B1). Nie ein Wert. */
@@ -107,7 +106,7 @@ export function splitNote(text: string, reader: ((yaml: string) => unknown) | Re
     parts.push({ id: "text", kind: "text", value: body });
     targets.set("text", { kind: "text" });
   }
-  return { work, hasFrontmatter: span !== null, body, mailNote: span !== null && "mail_id" in fm.data, parts, targets, skipped, data: fm.data, blockLists };
+  return { work, hasFrontmatter: span !== null, body, parts, targets, skipped, data: fm.data, blockLists };
 }
 
 export type Rewritten = { ok: true; text: string } | { ok: false };
@@ -153,4 +152,55 @@ export function rewriteNote(split: NoteSplit, results: readonly { id: string; va
   const bodyFrom = split.hasFrontmatter ? (locateFrontmatter(text)?.bodyFrom ?? -1) : 0;
   if (bodyFrom < 0) return { ok: false };
   return { ok: true, text: text.slice(0, bodyFrom) + body };
+}
+
+/** Ab so vielen Ziffern kann eine Zahl eine Telefonnummer oder Kennung sein. */
+const LONG_NUMBER_DIGITS = 6;
+const KEY_LINE = /^[^\s#-][^:]*:(?:[ \t].*)?$/;
+const ITEM_LINE = /^[ \t]*-(?:[ \t].*)?$/;
+/** Ein Wert, der als Ganzes in Anführungszeichen steht: ein `#` darin ist Text, kein Kommentar. */
+const QUOTED_WHOLE = /^(?:[^\s#-][^:]*:|[ \t]*-)[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*')[ \t]*$/;
+const HASH_AFTER_BLANK = /(?:^|[ \t])#/;
+
+/** Ist der Frontmatter-Block einer zerlegten Notiz VOLLSTÄNDIG an den Pseudonymizer gegangen? `splitNote` sendet nur, was es sicher zurückschreiben kann; der Rest bliebe
+ *  im Klartext stehen. Wer „nichts Ungeprüftes schreiben“ zusagt, muss das vorher wissen. Geprüft wird gegen den YAML-Leser, nicht gegen den Kit-Leser allein: der übergeht zum Beispiel
+ *  Schlüssel mit Umlaut ganz, sie stünden dann weder in den Teilen noch in `skipped`. Im Zweifel `false`. Schlüsselnamen selbst werden nicht geprüft.
+ *
+ * `reader` ist Obsidians `parseYaml`.
+ *  @example frontmatterCovered(splitNote(text, parseYaml), parseYaml); // false bei verschachtelten Werten, Kommentaren, Fortsetzungszeilen */
+export function frontmatterCovered(split: NoteSplit, reader: (yaml: string) => unknown): boolean {
+  if (!split.hasFrontmatter) return true;
+  const raw = locateFrontmatter(split.work)?.raw;
+  if (raw === undefined) return false;
+  if (raw.trim() === "") return true;
+  for (const line of raw.split("\n")) {
+    if (line.trim() === "") continue;
+    if (!KEY_LINE.test(line) && !ITEM_LINE.test(line)) return false;
+    if (HASH_AFTER_BLANK.test(line) && !QUOTED_WHOLE.test(line)) return false;
+  }
+  let parsed: unknown;
+  try { parsed = reader(raw); } catch { return false; }
+  if (!isRecord(parsed)) return false;
+
+  const sent = new Map<string, string>();
+  for (const part of split.parts) {
+    const target = split.targets.get(part.id);
+    if (target?.kind === "property") sent.set(JSON.stringify([target.key, target.index]), part.value);
+  }
+  const covered = (value: unknown, key: string, index: number | null): boolean => {
+    if (value === null || value === undefined || typeof value === "boolean" || value instanceof Date) return true;
+    if (typeof value === "number") return String(value).replace(/\D/g, "").length < LONG_NUMBER_DIGITS;
+    if (typeof value !== "string") return false;
+    return !isText(value) || sent.get(JSON.stringify([key, index])) === value;
+  };
+  return Object.entries(parsed).every(([key, value]) => (Array.isArray(value) ? value.every((item, i) => covered(item, key, i)) : covered(value, key, null)));
+}
+
+/** Die Id des Teils mit dem Dateinamen; die Ids aus `splitNote` sind `text` und `p…`. */
+export const NOTE_NAME_PART_ID = "name";
+
+/** Die unbeaufsichtigte `transform`-Anfrage zu einer Notiz: Text, Text-Eigenschaften und Dateiname. Der Pfad ist der Dokument-Schlüssel; `caller` ist die Plugin-ID des Aufrufers. */
+export function noteTransformRequest(caller: string, path: string, split: NoteSplit): TransformRequest {
+  const name: TransformPart = { id: NOTE_NAME_PART_ID, kind: "filename", value: baseName(path) };
+  return { caller, documentKey: path, interactive: false, title: baseName(path), parts: [...split.parts, name] };
 }

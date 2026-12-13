@@ -1,13 +1,19 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
+import { ACTION_NOTICE_CSS } from "../../kit-obsidian/action-notice";
 import { HUB_CSS } from "../../kit-obsidian/hub";
+import { LINE_LIST_CSS } from "../../kit-obsidian/line-list-setting";
+import { PLAN_CARD_CSS } from "../../kit-obsidian/plan-card";
+import { SNAPSHOT_BROWSER_CSS } from "../../kit-obsidian/snapshot-browser";
 import { PROMPT_TEXT_CSS } from "../../kit-obsidian/prompt-text";
 import { REDLINE_CSS } from "../../kit-obsidian/redline";
 import { REVIEW_LIST_CSS } from "../../kit-obsidian/review-list";
 import { SEGMENTED_CONTROL_CSS } from "../../kit-obsidian/segmented-control";
 import { SETTINGS_OVERVIEW_CSS } from "../../kit-obsidian/settings-overview";
+import { SETTING_STATUS_CSS } from "../../kit-obsidian/setting-status";
+import { VERSION_LIST_CSS } from "../../kit-obsidian/version-list";
 import { STATUS_INDICATOR_CSS } from "../../kit-obsidian/status-indicator";
 import { TEXT_SWAP_CSS } from "../../kit-obsidian/text-swap";
 import { TEXT_SWAP_EDITOR_CSS } from "../../kit-obsidian/text-swap-editor";
@@ -37,7 +43,7 @@ const OWN_1 = `/* Eintrag in der Statusleiste: ein echter Knopf (Tastatur, Fokus
 }
 .pseu-empty-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
 /* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
-.is-mobile .pseu-empty-actions button { min-height: var(--size-4-11); }
+.is-mobile .pseu-empty-actions button { min-height: var(--size-4-12); }
 
 .pseu-note {
   color: var(--text-muted);
@@ -91,7 +97,12 @@ const OWN_1 = `/* Eintrag in der Statusleiste: ein echter Knopf (Tastatur, Fokus
 .pseu-devices-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
 .pseu-device-remove { align-self: flex-start; }
 /* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
-.is-mobile .pseu-devices-actions button, .is-mobile .pseu-device-remove { min-height: var(--size-4-11); }
+.is-mobile .pseu-devices-actions button, .is-mobile .pseu-device-remove { min-height: var(--size-4-12); }
+
+/* Reiter Aktionen: Knöpfe brechen um, die Zeilen der Läufe auch (schmale Seitenleiste); Tippfläche am Telefon (UI-STANDARD). */
+.pseu-actions-buttons { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
+.pseu-actions .setting-item { flex-wrap: wrap; gap: var(--size-4-2); }
+.is-mobile .pseu-actions button { min-height: var(--size-4-12); }
 
 /* Reiter Personen und Ausnahmen: Listen-Zeile vertikal (Name, Art und Zahl, aufgeklappt die Werte), Status und Zustand immer auch als Text. */
 .pseu-persons-panel, .pseu-exceptions-panel { display: flex; flex-direction: column; gap: var(--size-4-2); }
@@ -132,11 +143,9 @@ const OWN_1 = `/* Eintrag in der Statusleiste: ein echter Knopf (Tastatur, Fokus
 .pseu-exception-text { overflow-wrap: anywhere; }
 /* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
 .is-mobile .pseu-person-head, .is-mobile .pseu-person-actions button, .is-mobile .pseu-form-detach,
-.is-mobile .pseu-exception-remove, .is-mobile .pseu-exception-add, .is-mobile .pseu-search { min-height: var(--size-4-11); }
+.is-mobile .pseu-exception-remove, .is-mobile .pseu-exception-add, .is-mobile .pseu-search { min-height: var(--size-4-12); }
 
 /* Personenwahl beim Vergessen: Bezeichnung und, kleiner darunter, Art und Zahl der Werte. */
-.pseu-suggest-label { overflow-wrap: anywhere; }
-.pseu-suggest-meta { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 /* Platzhalter nachschlagen: Status als Symbol und Text, Platzhalter und Werte brechen um statt abzuschneiden. */
 .pseu-lookup-status { display: flex; align-items: center; gap: var(--size-4-2); margin-bottom: var(--size-4-3); font-weight: var(--font-semibold); }
@@ -177,7 +186,19 @@ const OWN_4 = `/* Prüffenster für neue Fundstellen (Spec 8.5): Kopfzeile, Kart
 .is-phone .pseu-review-modal.pseu-review-full .pseu-review { height: 100%; }
 .is-phone .pseu-review-modal.pseu-review-full .pseu-review-scroll { flex: 1 1 auto; max-height: none; }`;
 
-/** Nur die eigenen Regeln, ohne die Kit-Konstanten (Tests prüfen daran). */
-export const PSEUDONYMIZER_OWN_CSS = [OWN_0, OWN_1, OWN_2, OWN_3, OWN_4].join("\n\n");
+const OWN_5 = `/* Lauf über Ordner oder Vault: Leiste der Mehrfachauswahl und Unterschied-Ansicht. */
+.pseu-batch-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
+.pseu-batch-diff {
+  max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  padding: var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m);
+}
+/* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
+.is-mobile .pseu-batch-bulk button { min-height: var(--size-4-12); }
+/* In der Vorschau steht „Änderungen ansehen“ am Telefon immer in eigener Zeile, nicht je nach Pfadlänge daneben oder darunter. */
+.is-mobile .pseu-review-modal .okit-plan-row > .okit-plan-bar { flex: 1 1 100%; margin: 0; }
+.is-mobile .pseu-review-modal .okit-plan-row > .okit-plan-bar button { min-height: var(--size-4-12); }`;
 
-export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim()].join("\n\n") + "\n";
+/** Nur die eigenen Regeln, ohne die Kit-Konstanten (Tests prüfen daran). */
+export const PSEUDONYMIZER_OWN_CSS = [OWN_0, OWN_1, OWN_2, OWN_3, OWN_4, OWN_5].join("\n\n");
+
+export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim()].join("\n\n") + "\n";

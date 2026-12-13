@@ -1,7 +1,8 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
 import type { PseudonymizerApp } from "./app";
-import { RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
+import { loadSettings, RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
+import { lineListSettingDefinition } from "../../../kit-obsidian/line-list-setting";
 import { getLang, t } from "../../../kit/i18n";
 import { confirmAction, type ConfirmOptions } from "../../../kit-obsidian/confirm";
 import { FolderSuggest } from "../../../kit-obsidian/folder-suggest";
@@ -44,6 +45,22 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
         items: RULE_GROUPS.map((g): SettingDefinitionItem => ({
           name: t(`settings.rule.${g}`), desc: t(`settings.rule.${g}Desc`), control: { type: "toggle", key: RULE_PREFIX + g },
         })),
+      },
+      {
+        kind: "fach",
+        name: t("settings.group.batch"),
+        desc: t("settings.area.batchDesc"),
+        items: [lineListSettingDefinition({
+          name: t("settings.omit.name"),
+          desc: t("settings.omit.desc"),
+          lang: getLang() === "de" ? "de" : "en",
+          value: () => this.host.settings.omitFolders.join("\n"),
+          validate: (entry) => (loadSettings({ omitFolders: [entry] }).omitFolders.length === 0 ? t("settings.omit.invalid") : null),
+          onChange: async (_text, entries) => {
+            this.host.settings.omitFolders = loadSettings({ omitFolders: entries }).omitFolders;
+            await this.host.saveSettings();
+          },
+        })],
       },
       {
         kind: "storage",

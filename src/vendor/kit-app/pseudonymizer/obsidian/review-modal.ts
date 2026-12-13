@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";
 import type { App } from "obsidian";
 import {
@@ -25,7 +25,7 @@ import type { ReviewContext, ReviewFn, ReviewResult } from "./engine";
  *  Hülle nach `settings-assistant/src/obsidian/apply-modal.ts`: Ergebnis oder `null`, Escape und Abbrechen schreiben nichts; der Ablauf nach `filename-sanitizer/src/obsidian/view.ts`:
  *  die Karten setzen nur eine Auswahl, erst „übernehmen“ gibt sie zurück (die Engine legt alles in EINEM `persist` ab). Das Fenster schreibt selbst nichts. */
 
-const KIND_KEY: Readonly<Record<CandidateKind, string>> = {
+export const KIND_KEY: Readonly<Record<CandidateKind, string>> = {
   person: "modal.review.kind.person",
   organisation: "modal.review.kind.organisation",
   mail: "modal.review.kind.mail",
@@ -34,14 +34,14 @@ const KIND_KEY: Readonly<Record<CandidateKind, string>> = {
   iban: "modal.review.kind.iban",
 };
 const MARK_KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "phone", "address", "iban"];
-const WAY_KEY: Readonly<Record<Way, string>> = {
+export const WAY_KEY: Readonly<Record<Way, string>> = {
   replace: "modal.review.way.replace",
   "keep-here": "modal.review.way.keepHere",
   "keep-always": "modal.review.way.keepAlways",
 };
 
 /** Die Beschriftungen der Kandidatenkarte. Die übrigen Felder verlangt der Typ von `buildReviewList`, werden für Kandidaten aber nie angezeigt. */
-function listStrings(): ReviewListStrings {
+export function listStrings(): ReviewListStrings {
   return {
     accept: "", reject: "", comment: "", reply: "", resolve: "", reopen: "", acceptAll: "", rejectAll: "", empty: "", stale: "", orphan: "",
     openCount: () => "",
@@ -57,7 +57,7 @@ function listStrings(): ReviewListStrings {
   };
 }
 
-function ownerLabel(o: OwnerOption): string {
+export function ownerLabel(o: OwnerOption): string {
   switch (o.kind) {
     case "suggested": return t("modal.review.owner.suggested", o.text ?? "");
     case "nobody": return t("modal.review.owner.nobody");

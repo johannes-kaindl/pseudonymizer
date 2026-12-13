@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../kit/is-record";
 import { normalizeRelPath } from "../../../kit/rel-path";
 
@@ -13,6 +13,8 @@ export interface PseudonymizerSettings {
   /** Eintrag in der Statusleiste (Einstellungs-Angleichung D3: vorher `statusBar`; die Übernahme macht `adoptRenamedKey` beim Laden in `app.ts`). */
   showStatusBar: boolean;
   rules: Record<RuleGroup, boolean>;
+  /** „Auslassen“: Ordner, die kein Lauf über Ordner oder Vault anfasst (relativ zum Vault). */
+  omitFolders: string[];
 }
 
 export const RULE_GROUPS: readonly RuleGroup[] = ["patterns", "salutation", "signature", "header-lines", "postal-address"];
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: PseudonymizerSettings = {
   copyMode: "placeholder",
   showStatusBar: true,
   rules: { patterns: true, salutation: true, signature: true, "header-lines": true, "postal-address": true },
+  omitFolders: [],
 };
 
 const bool = (x: unknown, d: boolean): boolean => (typeof x === "boolean" ? x : d);
@@ -48,6 +51,7 @@ export function loadSettings(raw: unknown): PseudonymizerSettings {
     copyMode: r.copyMode === "placeholder" || r.copyMode === "as-shown" ? r.copyMode : d.copyMode,
     showStatusBar: bool(r.showStatusBar, d.showStatusBar),
     rules,
+    omitFolders: Array.isArray(r.omitFolders) ? r.omitFolders.flatMap((f) => (typeof f === "string" ? (checkFolder(f) ?? []) : [])) : [],
   };
 }
 

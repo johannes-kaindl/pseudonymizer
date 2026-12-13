@@ -1,10 +1,11 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { MarkdownView, SuggestModal, parseYaml } from "obsidian";
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { MarkdownView, parseYaml } from "obsidian";
 import type { App } from "obsidian";
 import { filterPersons, type PersonOption } from "../core/forget-plan";
 import type { CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
 import { askChoice } from "../../../kit-obsidian/choice-modal";
+import { pickItem } from "../../../kit-obsidian/pick-note";
 import { obsidianWritePorts } from "../../../kit-obsidian/write-ports";
 import { noticeNotify, type NoteHost, type NoteUi, type OwnerPick, type SelectionInfo } from "./note-actions";
 
@@ -24,44 +25,18 @@ const NEW_KEY: Record<CandidateKind, string> = {
   iban: "modal.selection.owner.nobody",
 };
 
-/** Vorschlagsdialog nach dem Muster von „Person vergessen“ (`key-actions-ui.ts`): die erste Zeile ist immer „neu“, danach die vorhandenen Einträge, gefiltert nach dem Suchtext.
- *  `onChooseSuggestion` kommt in Obsidian NACH `onClose`: Abbrechen wird deshalb erst danach gemeldet. */
-class OwnerModal extends SuggestModal<OwnerRow> {
-  private done: ((pick: OwnerPick | null) => void) | null;
-
-  constructor(app: App, private readonly kind: CandidateKind, private readonly options: readonly PersonOption[], done: (pick: OwnerPick | null) => void) {
-    super(app);
-    this.done = done;
-    this.setPlaceholder(t("modal.selection.owner.placeholder"));
-    this.emptyStateText = t("modal.selection.owner.empty");
-    this.setInstructions([{ command: "↵", purpose: t("modal.selection.owner.select") }]);
-  }
-
-  getSuggestions(query: string): OwnerRow[] {
-    return [{ kind: "new", label: t(NEW_KEY[this.kind]) }, ...filterPersons(this.options, query).map((option): OwnerRow => ({ kind: "entry", option }))];
-  }
-
-  renderSuggestion(row: OwnerRow, el: HTMLElement): void {
-    if (row.kind === "new") { el.createDiv({ cls: "pseu-suggest-label", text: row.label }); return; }
-    el.createDiv({ cls: "pseu-suggest-label", text: row.option.label });
-    el.createDiv({ cls: "pseu-suggest-meta", text: t("modal.selection.owner.values", row.option.values.length) });
-  }
-
-  onChooseSuggestion(row: OwnerRow): void {
-    this.finish(row.kind === "new" ? { kind: "new" } : { kind: "entry", id: row.option.id });
-  }
-
-  onClose(): void {
-    super.onClose();
-    queueMicrotask(() => { this.finish(null); });
-  }
-
-  private finish(pick: OwnerPick | null): void {
-    if (!this.done) return;
-    const cb = this.done;
-    this.done = null;
-    cb(pick);
-  }
+/** Die Wahl „Gehört zu“: die erste Zeile ist immer „neu“, danach die vorhandenen Einträge, gefiltert nach dem Suchtext (eigener Filter, deshalb `items` als Funktion). */
+async function pickOwner(app: App, kind: CandidateKind, options: readonly PersonOption[]): Promise<OwnerPick | null> {
+  const row = await pickItem<OwnerRow>(app, {
+    items: (query) => [{ kind: "new", label: t(NEW_KEY[kind]) }, ...filterPersons(options, query).map((option): OwnerRow => ({ kind: "entry", option }))],
+    itemText: (r) => (r.kind === "new" ? r.label : r.option.label),
+    detail: (r) => (r.kind === "new" ? undefined : t("modal.selection.owner.values", r.option.values.length)),
+    placeholder: t("modal.selection.owner.placeholder"),
+    emptyText: t("modal.selection.owner.empty"),
+    instructions: [{ command: "↵", purpose: t("modal.selection.owner.select") }],
+  });
+  if (row === null) return null;
+  return row.kind === "new" ? { kind: "new" } : { kind: "entry", id: row.option.id };
 }
 
 export function createNoteUi(app: App): NoteUi {
@@ -72,7 +47,7 @@ export function createNoteUi(app: App): NoteUi {
       options: KINDS.map((k, i) => ({ value: k, label: t(`modal.review.kind.${k}`), ...(i === 0 ? { cta: true } : {}) })),
       cancelLabel: t("modal.cancel"),
     }),
-    chooseOwner: (kind, options) => new Promise((resolve) => { new OwnerModal(app, kind, options, resolve).open(); }),
+    chooseOwner: (kind, options) => pickOwner(app, kind, options),
     notify: noticeNotify,
   };
 }

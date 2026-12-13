@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.149.0"
+      "ref": "0.154.0"
     },
     "code-kit": {
-      "ref": "0.123.0"
+      "ref": "0.124.0"
     }
   },
   "targets": [
@@ -39,7 +39,21 @@
         "secrets",
         "text-window",
         "fence-body",
-        "settings"
+        "settings",
+        "cooperative-yield",
+        "file-filter",
+        "filename-policy",
+        "filename-template",
+        "folder-scope",
+        "iso-date",
+        "sha256",
+        "word-diff",
+        "crop",
+        "fnv1a",
+        "format-bytes",
+        "run-manifest",
+        "run-state",
+        "split-list"
       ]
     },
     {
@@ -49,7 +63,8 @@
       "modules": [
         "clipboard",
         "key-envelope",
-        "key-ratchet"
+        "key-ratchet",
+        "macrotask-pause"
       ],
       "rewrite": [
         [
@@ -69,7 +84,22 @@
         "note-edit",
         "plugin-id",
         "pseudonymizer-source",
-        "vault-path"
+        "vault-path",
+        "held-places",
+        "link-retarget",
+        "link-sources",
+        "note-parts",
+        "output-target",
+        "placeholder-moves",
+        "shared-settings",
+        "describe-provider",
+        "drawpad-provider",
+        "image-gen-provider",
+        "image-generation-api",
+        "ocr-provider",
+        "tasknotes-source",
+        "vault-crews-source",
+        "vault-write-guard"
       ],
       "rewrite": [
         [
@@ -107,7 +137,31 @@
         "write-ports",
         "setting-body-host",
         "settings-overview",
-        "settings_walker"
+        "settings_walker",
+        "action-notice",
+        "capability-apis",
+        "export-progress",
+        "expose-seam",
+        "file-snapshot",
+        "line-list-setting",
+        "link-update-setting",
+        "non-utf8-linkers",
+        "open-documents",
+        "path-reservation",
+        "pick-note",
+        "plan-card",
+        "plugin-api",
+        "pseudonymizer-batch",
+        "pseudonymizer-call",
+        "pseudonymizer-call-strings",
+        "run-restore-modal",
+        "run-snapshot",
+        "setting-status",
+        "shared-settings",
+        "sidebar-view",
+        "snapshot-browser",
+        "snapshot-strings",
+        "version-list"
       ],
       "rewrite": [
         [

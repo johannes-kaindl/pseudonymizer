@@ -1,4 +1,4 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.149.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.154.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 /* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
 .okit-segmented {
@@ -156,7 +156,7 @@ button.okit-hub-more.is-hidden { display: none; }
 }
 .pseu-empty-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
 /* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
-.is-mobile .pseu-empty-actions button { min-height: var(--size-4-11); }
+.is-mobile .pseu-empty-actions button { min-height: var(--size-4-12); }
 
 .pseu-note {
   color: var(--text-muted);
@@ -210,7 +210,12 @@ button.okit-hub-more.is-hidden { display: none; }
 .pseu-devices-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
 .pseu-device-remove { align-self: flex-start; }
 /* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
-.is-mobile .pseu-devices-actions button, .is-mobile .pseu-device-remove { min-height: var(--size-4-11); }
+.is-mobile .pseu-devices-actions button, .is-mobile .pseu-device-remove { min-height: var(--size-4-12); }
+
+/* Reiter Aktionen: Knöpfe brechen um, die Zeilen der Läufe auch (schmale Seitenleiste); Tippfläche am Telefon (UI-STANDARD). */
+.pseu-actions-buttons { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
+.pseu-actions .setting-item { flex-wrap: wrap; gap: var(--size-4-2); }
+.is-mobile .pseu-actions button { min-height: var(--size-4-12); }
 
 /* Reiter Personen und Ausnahmen: Listen-Zeile vertikal (Name, Art und Zahl, aufgeklappt die Werte), Status und Zustand immer auch als Text. */
 .pseu-persons-panel, .pseu-exceptions-panel { display: flex; flex-direction: column; gap: var(--size-4-2); }
@@ -251,11 +256,9 @@ button.okit-hub-more.is-hidden { display: none; }
 .pseu-exception-text { overflow-wrap: anywhere; }
 /* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
 .is-mobile .pseu-person-head, .is-mobile .pseu-person-actions button, .is-mobile .pseu-form-detach,
-.is-mobile .pseu-exception-remove, .is-mobile .pseu-exception-add, .is-mobile .pseu-search { min-height: var(--size-4-11); }
+.is-mobile .pseu-exception-remove, .is-mobile .pseu-exception-add, .is-mobile .pseu-search { min-height: var(--size-4-12); }
 
 /* Personenwahl beim Vergessen: Bezeichnung und, kleiner darunter, Art und Zahl der Werte. */
-.pseu-suggest-label { overflow-wrap: anywhere; }
-.pseu-suggest-meta { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 /* Platzhalter nachschlagen: Status als Symbol und Text, Platzhalter und Werte brechen um statt abzuschneiden. */
 .pseu-lookup-status { display: flex; align-items: center; gap: var(--size-4-2); margin-bottom: var(--size-4-3); font-weight: var(--font-semibold); }
@@ -518,6 +521,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
   gap: var(--size-4-2);
 }
 
+.okit-review-select { display: flex; align-items: center; gap: var(--size-4-2); min-height: var(--size-4-12); }
 .okit-review-owner-select {
   flex: 1 1 auto;
   min-height: calc(var(--size-4-10) + var(--size-4-1));
@@ -624,6 +628,203 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .is-phone .pseu-review-modal.pseu-review-full .pseu-review { height: 100%; }
 .is-phone .pseu-review-modal.pseu-review-full .pseu-review-scroll { flex: 1 1 auto; max-height: none; }
 
+/* Lauf über Ordner oder Vault: Leiste der Mehrfachauswahl und Unterschied-Ansicht. */
+.pseu-batch-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
+.pseu-batch-diff {
+  max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  padding: var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m);
+}
+/* Tippfläche mindestens 44 px am Telefon (UI-STANDARD). */
+.is-mobile .pseu-batch-bulk button { min-height: var(--size-4-12); }
+/* In der Vorschau steht „Änderungen ansehen“ am Telefon immer in eigener Zeile, nicht je nach Pfadlänge daneben oder darunter. */
+.is-mobile .pseu-review-modal .okit-plan-row > .okit-plan-bar { flex: 1 1 100%; margin: 0; }
+.is-mobile .pseu-review-modal .okit-plan-row > .okit-plan-bar button { min-height: var(--size-4-12); }
+
+.okit-plan {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: var(--size-4-3);
+  margin-bottom: var(--size-4-3);
+}
+.okit-plan-heading { margin: 0 0 var(--size-4-2); font-size: var(--font-ui-medium); }
+.okit-plan-reason { color: var(--text-normal); font-size: var(--font-ui-small); margin-bottom: var(--size-4-1); }
+.okit-plan-note { color: var(--text-muted); font-size: var(--font-ui-small); margin-bottom: var(--size-4-1); }
+/* Gruppen: natives details */
+.okit-plan-group { border-top: 1px solid var(--background-modifier-border); padding: var(--size-4-1) 0; }
+.okit-plan-group:first-of-type { margin-top: var(--size-4-2); }
+.okit-plan-group.is-separate { margin-top: var(--size-4-3); border-top-style: dashed; }
+.okit-plan-summary { cursor: pointer; padding: var(--size-4-1) 0; font-size: var(--font-ui-small); }
+.okit-plan-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); margin: var(--size-4-1) 0; }
+.okit-plan-bar { display: flex; gap: var(--size-4-2); margin: var(--size-4-1) 0; }
+.okit-plan-rows { display: flex; flex-direction: column; gap: var(--size-4-1); }
+.okit-plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1) var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+}
+.okit-plan-row .okit-plan-check { margin: 0; }
+.okit-plan-label { overflow-wrap: anywhere; }
+.okit-plan-row-note { flex: 1 1 100%; min-width: 0; color: var(--text-muted); }
+/* Steht die Notiz unter einem Kästchen, beginnt sie unter dem Text statt unter dem Kästchen. */
+.okit-plan-check ~ .okit-plan-row-note { margin-left: calc(var(--checkbox-size) + var(--size-4-2)); }
+.okit-plan-more { color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: var(--size-4-1); }
+
+.okit-snap-modal {
+  width: min(720px, 92vw);
+}
+
+.okit-snap-path {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow-wrap: anywhere;
+  margin-bottom: var(--size-4-3);
+}
+
+.okit-snap-back {
+  margin-bottom: var(--size-4-2);
+}
+
+.okit-snap-heading {
+  font-weight: var(--font-semibold);
+  margin-bottom: var(--size-4-2);
+}
+
+.okit-snap-note,
+.okit-snap-legend,
+.okit-snap-large,
+.okit-snap-loading,
+.okit-snap-empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin-bottom: var(--size-4-2);
+}
+
+.okit-snap-error {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+.okit-snap-files {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  overflow-wrap: anywhere;
+  margin-bottom: var(--size-4-2);
+}
+
+.okit-snap-text {
+  max-height: 45vh;
+  overflow: auto;
+  padding: var(--size-4-2);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  user-select: text;
+}
+
+.okit-snap-gap {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  padding: var(--size-4-1) 0;
+}
+
+.okit-snap-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--size-4-3);
+}
+
+.okit-vlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  margin-bottom: var(--size-4-2);
+}
+
+.okit-vlist-heading,
+.okit-vlist-group {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.okit-vlist-group {
+  margin-top: var(--size-4-1);
+  color: var(--text-faint);
+}
+
+.okit-vlist-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-1);
+}
+
+.okit-vlist-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-1);
+  width: 100%;
+  text-align: left;
+  padding: var(--size-2-2) var(--size-4-1);
+  background-color: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.okit-vlist-row:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.okit-vlist-row:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.okit-vlist-row.is-active {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.okit-vlist-no {
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+/* Schmale Seitenleiste (Befund Diachronic, 2026-10-22): die Meta-Spalte war starr und verdrängte das Label. Jetzt ist die Meta auf 45 %
+   der Zeile gedeckelt und wird mit einer Ellipse gekürzt (der volle Text steht im title); das Label darf unter seinen Inhalt schrumpfen
+   (min-width: 0), sonst ließe die automatische Mindestgröße von Flex-Items die Zeile überlaufen.
+   Farbe --text-muted: --text-faint war auf der grauen Hover-Zeile hell und dunkel kaum lesbar (vault-crews, Obsidian 1.15.1). */
+.okit-vlist-meta {
+  color: var(--text-muted);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.okit-vlist-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.okit-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+.okit-line-list { flex-wrap: wrap; }
+.okit-line-list > .setting-item-info { flex: 1 1 100%; }
+.okit-line-list > .setting-item-control { flex: 1 1 100%; justify-content: flex-start; margin-top: var(--size-4-2); }
+.okit-line-list-textarea { width: 100%; min-height: 6em; resize: vertical; font-family: var(--font-monospace); }
+
 /* Der Wirt steht in der Kartengruppe wie eine Zeile: seitlicher Abstand und Trennlinie wie bei den Nachbarn. flow-root hält die Abstände der Kinder im Wirt. */
 .setting-group .okit-setting-body:not(.setting-item) { display: flow-root; position: relative; padding-inline: var(--setting-items-padding-x); }
 .setting-group .okit-setting-body:not(.setting-item):not(:first-child)::before {
@@ -644,3 +845,19 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .setting-group .okit-setting-body:not(.setting-item) > .okit-collapsible.is-collapsed:last-child > .okit-collapsible-header { border-bottom: 0; }
 
 .okit-overview-warning .okit-status { font-size: var(--font-ui-medium); color: var(--text-normal); }
+.okit-overview-jump { cursor: var(--cursor-link); }
+.okit-overview-jump:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); border-radius: var(--radius-s); }
+.okit-overview-jump .setting-item-control { flex: 0 0 auto; gap: var(--size-4-2); }
+.okit-overview-value { color: var(--text-muted); font-size: var(--font-ui-small); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.okit-overview-chevron { display: flex; color: var(--text-muted); }
+.okit-overview-jump .okit-status-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; white-space: nowrap; }
+.setting-item.okit-overview-jump { align-items: center; }
+.is-phone .modal .setting-item.okit-overview-jump { flex-direction: row; align-items: center; }
+.is-phone .modal .setting-item.okit-overview-jump .setting-item-info { flex: 1 1 0; min-width: 0; }
+.is-phone .modal .setting-item.okit-overview-jump .setting-item-control { width: auto; justify-content: flex-end; }
+
+.okit-setting-status-host { flex-wrap: wrap; }
+.okit-setting-status-host > .setting-item-info { flex: 1 1 0; }
+.okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
+.okit-setting-status:empty { display: none; }
+.okit-setting-status .okit-status-label { overflow-wrap: anywhere; }

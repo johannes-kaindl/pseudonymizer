@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { MarkdownView, Notice } from "obsidian";
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { MarkdownView, Notice, TFolder } from "obsidian";
 import type { App, Command, Plugin } from "obsidian";
 import { COMMANDS, commandGate, type CommandGate, type CommandId, type CommandSpec, type ViewTab } from "../core/commands";
 import type { MemoryTable } from "../core/memory-table";
@@ -32,6 +32,10 @@ export interface CommandHost {
   /** Auswahl und Notiz pseudonymisieren (`note-actions.ts`); sie melden dem Nutzer selbst, was geschah. */
   runPseudonymizeSelection(): Promise<void>;
   runPseudonymizeNote(): Promise<void>;
+  /** Lauf über einen Ordner (ohne Angabe: erst wählen) oder den Vault, und die Liste der Läufe (`batch-flow.ts`). */
+  runPseudonymizeFolder(folder?: string): Promise<void>;
+  runPseudonymizeVault(): Promise<void>;
+  runRestoreRun(): Promise<void>;
   /** Sagt Statusleiste und Ansicht, dass sich etwas geändert hat. */
   emitChange(): void;
 }
@@ -51,6 +55,9 @@ const HANDLERS: Record<CommandId, (host: CommandHost) => void> = {
   "enter-recovery-code": (h) => { void h.runEnterCode(); },
   "replace-key": (h) => { void h.runReplaceKey(); },
   "set-up": (h) => { void h.runSetUp(); },
+  "pseudonymize-folder": (h) => { void h.runPseudonymizeFolder(); },
+  "pseudonymize-vault": (h) => { void h.runPseudonymizeVault(); },
+  "restore-run": (h) => { void h.runRestoreRun(); },
 };
 
 function gateOf(host: CommandHost, spec: CommandSpec): CommandGate {
@@ -60,12 +67,32 @@ function gateOf(host: CommandHost, spec: CommandSpec): CommandGate {
 
 /** Führt einen Befehl aus, wenn sein Tor offen ist; sonst sagt eine Notice den Grund. Statusleiste, Ansicht und Palette gehen alle hierdurch. */
 export function runCommand(host: CommandHost, id: CommandId): void {
+  if (openGate(host, id)) HANDLERS[id](host);
+}
+
+/** `true`, wenn der Befehl laufen darf; sonst sagt eine Notice den Grund (auch für Wege außerhalb der Palette, etwa das Datei-Menü). */
+function openGate(host: CommandHost, id: CommandId): boolean {
   const spec = COMMANDS.find((c) => c.id === id);
-  if (!spec) return;
+  if (!spec) return false;
   const gate = gateOf(host, spec);
   if (gate === "locked") new Notice(t("notice.locked"));
   else if (gate === "not-set-up") new Notice(t("notice.notSetUp"));
-  else if (gate === "run") HANDLERS[id](host);
+  return gate === "run";
+}
+
+/** Der Eintrag im Datei-Menü eines Ordners; an der Wurzel heißt er „Ganzen Vault …“. */
+export function registerFolderMenu(plugin: Pick<Plugin, "registerEvent">, host: CommandHost): void {
+  plugin.registerEvent(host.app.workspace.on("file-menu", (menu, file) => {
+    if (!(file instanceof TFolder)) return;
+    const id: CommandId = file.isRoot() ? "pseudonymize-vault" : "pseudonymize-folder";
+    const spec = COMMANDS.find((c) => c.id === id);
+    if (!spec) return;
+    menu.addItem((item) => item.setTitle(t(spec.nameKey)).setIcon(spec.icon).onClick(() => {
+      if (!openGate(host, id)) return;
+      if (file.isRoot()) void host.runPseudonymizeVault();
+      else void host.runPseudonymizeFolder(file.path);
+    }));
+  }));
 }
 
 /** Gemeinsamer Teil jedes Befehls: Symbol (damit er am Telefon erreichbar ist) und Tor. Die Palette versteckt nur, was nicht anwendbar ist (`hide`). */
@@ -83,7 +110,7 @@ function common(host: CommandHost, id: CommandId): Pick<Command, "icon" | "check
   };
 }
 
-/** Legt alle dreizehn Befehle an. Id und Namensschlüssel stehen je Befehl als Literal da, damit `tools/befehle_check.py` sie zählen kann;
+/** Legt alle sechzehn Befehle an. Id und Namensschlüssel stehen je Befehl als Literal da, damit `tools/befehle_check.py` sie zählen kann;
  *  `tests/commands.test.ts` prüft, dass sie zu `COMMANDS` passen (Symbol und Tor kommen von dort). */
 export function registerCommands(plugin: Pick<Plugin, "addCommand">, host: CommandHost): void {
   plugin.addCommand({ id: "toggle-plaintext", name: t("command.toggle-plaintext"), ...common(host, "toggle-plaintext") });
@@ -99,4 +126,7 @@ export function registerCommands(plugin: Pick<Plugin, "addCommand">, host: Comma
   plugin.addCommand({ id: "replace-key", name: t("command.replace-key"), ...common(host, "replace-key") });
   plugin.addCommand({ id: "open-view", name: t("command.open-view"), ...common(host, "open-view") });
   plugin.addCommand({ id: "set-up", name: t("command.set-up"), ...common(host, "set-up") });
+  plugin.addCommand({ id: "pseudonymize-folder", name: t("command.pseudonymize-folder"), ...common(host, "pseudonymize-folder") });
+  plugin.addCommand({ id: "pseudonymize-vault", name: t("command.pseudonymize-vault"), ...common(host, "pseudonymize-vault") });
+  plugin.addCommand({ id: "restore-run", name: t("command.restore-run"), ...common(host, "restore-run") });
 }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`pseudonymizer:<name>`), under the contract of the kit (`cli-actions`).
 // The plain text the plugin protects counts as a secret: no parameter carries it, and no answer, error or status holds a value
 // from a note or from the table, a placeholder, a mapping between the two or a key. Nothing of a caught exception leaves, because
@@ -10,7 +10,7 @@ import type { TFile } from "obsidian";
 import { savedCode, type DevicesModel } from "../core/devices-view";
 import type { PseudonymizerSettings } from "../core/settings";
 import type { CliAction, CliCall } from "../../../kit-obsidian/cli-actions";
-import { CliActionError, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
+import { CliActionError, cliSealed, cliSealedSync, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
 import { readNoteText } from "../../../kit/note-edit";
 import { PSEUDONYMIZER_API_VERSION } from "../../../kit/pseudonymizer-source";
 import type { NoteHost } from "./note-actions";
@@ -60,13 +60,7 @@ export function cliState(i: CliStateInput): Record<string, unknown> {
 /** The state callback of the status command. Whatever reading or building the state throws is replaced as a whole, as in the actions:
  *  the kit would answer with the message, and that message could carry plain text. */
 export function cliStateWithoutLeaks(read: () => CliStateInput): () => Record<string, unknown> {
-  return () => {
-    try {
-      return cliState(read());
-    } catch {
-      throw new CliActionError("failed", "the state of the plugin could not be read", "Reload the plugin in Obsidian.");
-    }
-  };
+  return () => cliSealedSync(() => cliState(read()), "the state of the plugin could not be read", "Reload the plugin in Obsidian.");
 }
 
 function targetNote(call: CliCall): TFile {
@@ -77,12 +71,7 @@ function targetNote(call: CliCall): TFile {
 
 /** Whatever else is thrown below an action is replaced as a whole: its message could carry text of the note. */
 async function withoutLeaks(run: () => Promise<CliOutcome>): Promise<CliOutcome> {
-  try {
-    return await run();
-  } catch (e) {
-    if (e instanceof CliActionError) throw e;
-    throw new CliActionError("failed", "the note could not be read", "Open it in Obsidian.");
-  }
+  return cliSealed(run, "the note could not be read", "Open it in Obsidian.");
 }
 
 async function containsPlaceholder(host: CliHost, call: CliCall): Promise<CliOutcome> {

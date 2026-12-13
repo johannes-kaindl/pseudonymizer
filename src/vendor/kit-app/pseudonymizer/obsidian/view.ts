@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ItemView } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import { VIEW_TABS, VIEW_TYPE_PSEUDONYMIZER, stateIndicator, type CommandId, type ViewTab } from "../core/commands";
@@ -7,6 +7,7 @@ import type { LockReason, PluginState } from "../core/status";
 import { t } from "../../../kit/i18n";
 import { buildHubInto, type HubController, type HubPanel } from "../../../kit-obsidian/hub";
 import { buildStatus, paintStatus } from "../../../kit-obsidian/status-indicator";
+import type { RunListHandle } from "../../../kit-obsidian/snapshot-browser";
 import { renderDeviceFiles, renderDevices } from "./devices-panel";
 import { renderExceptions } from "./exceptions-panel";
 import type { PersonsApi } from "./persons-actions";
@@ -29,6 +30,8 @@ export interface ViewHost {
   removeDevice(deviceId: string): void;
   /** Die Handlungen und der Stand der Reiter Personen und Ausnahmen (Aufgabe 18). */
   persons: PersonsApi;
+  /** Die Liste der Läufe (Zurückholen, Verwerfen) für den Reiter „Aktionen“. */
+  mountRuns(parent: HTMLElement): RunListHandle;
 }
 
 const LOCK_REASONS: readonly LockReason[] = ["no-key", "table-missing", "foreign-chain", "key-opens-nothing", "unreadable", "key-corrupt", "storage-failed", "key-replaced"];
@@ -45,6 +48,8 @@ class TabPanel implements HubPanel<ViewTab> {
   private pending = false;
   /** Suche und aufgeklappter Eintrag des Reiters Personen überleben das Neuzeichnen. */
   private readonly personsState: PersonsPanelState = { query: "", selected: null };
+  /** Die Liste der Läufe wird einmal gebaut und beim Neuzeichnen wieder eingehängt. */
+  private runs: RunListHandle | null = null;
   constructor(private readonly tab: (typeof VIEW_TABS)[number], private readonly host: ViewHost) {}
 
   get id(): ViewTab { return this.tab.id; }
@@ -62,7 +67,7 @@ class TabPanel implements HubPanel<ViewTab> {
 
   onShow(): void { this.render(); }
 
-  destroy(): void { this.unsubscribe?.(); this.unsubscribe = null; }
+  destroy(): void { this.unsubscribe?.(); this.unsubscribe = null; this.runs?.destroy(); this.runs = null; }
 
   private render(): void {
     const c = this.container;
@@ -84,7 +89,8 @@ class TabPanel implements HubPanel<ViewTab> {
         else if (this.pressed) this.pending = true;
         else this.render();
       };
-      if (this.tab.id === "devices") renderDevices(c, this.host, editing);
+      if (this.tab.id === "actions") this.renderActions(c);
+      else if (this.tab.id === "devices") renderDevices(c, this.host, editing);
       else if (this.tab.id === "persons") renderPersons(c, this.host.persons, this.personsState);
       else renderExceptions(c, this.host.persons);
       return;
@@ -107,13 +113,28 @@ class TabPanel implements HubPanel<ViewTab> {
     this.button(box, t("view.action.enterCode"), "enter-recovery-code");
   }
 
+  /** Nur Zugänge: die Knöpfe rufen dieselben Befehle wie Palette und Datei-Menü, die Liste ist die von „Lauf zurückholen“. */
+  private renderActions(c: HTMLElement): void {
+    const root = c.createDiv({ cls: "pseu-actions" });
+    const bar = root.createDiv({ cls: "pseu-actions-buttons" });
+    this.button(bar, t("view.actions.folder"), "pseudonymize-folder");
+    this.button(bar, t("view.actions.vault"), "pseudonymize-vault");
+    root.createEl("h4", { text: t("view.actions.runs") });
+    if (this.runs === null) {
+      this.runs = this.host.mountRuns(root);
+    } else {
+      root.appendChild(this.runs.el);
+      void this.runs.refresh();
+    }
+  }
+
   private button(parent: HTMLElement, text: string, id: CommandId): void {
     const b = parent.createEl("button", { text, attr: { type: "button" } });
     b.addEventListener("click", () => { this.host.run(id); });
   }
 }
 
-/** Genau eine Ansicht mit drei Reitern über die Hub-Tab-Leiste des Kits (Spec 8.9). */
+/** Genau eine Ansicht mit vier Reitern über die Hub-Tab-Leiste des Kits (Spec 8.9). */
 export class PseudonymizerView extends ItemView {
   private hub: HubController<ViewTab> | null = null;
 

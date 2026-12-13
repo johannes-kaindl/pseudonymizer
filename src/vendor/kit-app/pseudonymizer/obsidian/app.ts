@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 import { Notice } from "obsidian";
@@ -18,12 +18,21 @@ import { pickLang, t } from "../../../kit/i18n";
 import { readObsidianLanguage } from "../../../kit-obsidian/plugin-language";
 import { createDeviceFiles, defaultDeviceFilePorts, loadOrCreateDeviceId } from "../../../kit-obsidian/device-files";
 import { obsidianSecretStore } from "../../../kit-obsidian/secrets";
+import { openMainView } from "../../../kit-obsidian/sidebar-view";
 import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import { PseudonymizerEngine } from "./engine";
 import { createReviewFn } from "./review-modal";
+import { obsidianBatchPorts } from "./batch-ports";
+import type { BatchHost } from "./batch-run";
+import { createRunSeal, type RunStore } from "./batch-undo";
+import { pseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
+import { pickFolder } from "../../../kit-obsidian/pick-note";
+import { mountRunList, openRunList, type RunListHandle, type RunListOptions } from "../../../kit-obsidian/snapshot-browser";
+import { linksFollowMoves } from "../../../kit-obsidian/link-update-setting";
+import { obsidianBatchUi, runBatchFlow, type BatchUi } from "./batch-flow";
 import { cliStateWithoutLeaks, pseudonymizerCliActions } from "./cli";
 import { registerCliActions } from "../../../kit-obsidian/cli-actions";
-import { registerCommands, runCommand } from "./commands";
+import { registerCommands, registerFolderMenu, runCommand } from "./commands";
 import { createDeviceState, type DeviceState } from "./device";
 import { createKeyStore, type KeyStore } from "./key-store";
 import { runForget } from "./forget";
@@ -107,8 +116,10 @@ export class PseudonymizerApp {
       setDeviceName: (name) => { this.setDeviceName(name); },
       removeDevice: (deviceId) => { void this.runRemoveDevice(deviceId); },
       persons: this.persons(),
+      mountRuns: (parent) => this.mountRuns(parent),
     }));
     registerCommands(this.plugin, this);
+    registerFolderMenu(this.plugin, this);
     this.registerCli();
     // Einblenden in der Lesesicht und Kopieren (Spec 8.6): ein Postprozessor, ein Kopier-Handler je Fenster, Auffrischen bei jeder Änderung von Schalter, Zustand und Tabelle.
     const swap = swapOptions(this.memory, () => this.device.showPlaintext);
@@ -182,14 +193,8 @@ export class PseudonymizerApp {
 
   /** Öffnet die eine Ansicht (legt sie an, wenn es sie noch nicht gibt) und wählt den Reiter. */
   async openView(tab: ViewTab = "persons"): Promise<void> {
-    const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(VIEW_TYPE_PSEUDONYMIZER)[0];
-    if (!leaf) {
-      leaf = workspace.getLeaf("tab");
-      await leaf.setViewState({ type: VIEW_TYPE_PSEUDONYMIZER, active: true });
-    }
-    await workspace.revealLeaf(leaf);
-    if (leaf.view instanceof PseudonymizerView) leaf.view.showTab(tab);
+    const leaf = await openMainView(this.app.workspace, VIEW_TYPE_PSEUDONYMIZER);
+    if (leaf?.view instanceof PseudonymizerView) leaf.view.showTab(tab);
   }
 
   /** Legt den Baustein der Gerätedateien für den Ordner aus den Einstellungen an und liest zum ersten Mal. Ein Ordner, der nicht passt, ist kein Fehler: dann ist die Tabelle dort nicht da (`locked`/`table-missing`). */
@@ -311,6 +316,80 @@ export class PseudonymizerApp {
       changed: () => { this.emitChange(); },
       ...noteHostPorts(this.app),
     };
+  }
+
+  /** Die versiegelten Läufe dieses Geräts (Liste, Zurückholen, Verwerfen; `batch-undo.ts`). */
+  runStore(): RunStore {
+    return { app: this.app, pluginId: this.plugin.manifest.id, seal: createRunSeal({ memory: this.memory, keys: this.keys, deviceId: () => this.deviceId }) };
+  }
+
+  /** Was ein Ordner- oder Vault-Lauf braucht (`batch-run.ts`). */
+  batchHost(): BatchHost {
+    return {
+      ...this.runStore(),
+      memory: this.memory,
+      port: pseudonymizePort(this.app, "required"),
+      persist: (change) => this.tableStore?.persist(change) ?? Promise.resolve({ error: "not-ready" }),
+      rules: () => this.settings.rules,
+      sources: () => ({ tableFolder: this.settings.folder, configDir: this.app.vault.configDir, omitFolders: this.settings.omitFolders }),
+      ports: obsidianBatchPorts(this.app),
+      changed: () => { this.emitChange(); },
+    };
+  }
+
+  /** Ein Lauf zur Zeit: ein zweiter Aufruf während eines Laufs (auch während seiner Fenster) sagt das und tut nichts. */
+  private batchBusy = false;
+  /** Die Fenster und Meldungen des Laufs; nur für Tests austauschbar. */
+  batchUi: BatchUi | null = null;
+
+  private async runBatch(folder: string): Promise<void> {
+    if (this.batchBusy) { new Notice(t("batch.busy")); return; }
+    this.batchBusy = true;
+    try {
+      const ui = this.batchUi ?? obsidianBatchUi(this.app);
+      const filter = await ui.filter(folder);
+      if (filter !== null) await runBatchFlow(this.batchHost(), filter, ui, () => { void this.runRestoreRun(); });
+    } finally {
+      this.batchBusy = false;
+    }
+  }
+
+  async runPseudonymizeFolder(folder?: string): Promise<void> {
+    const path = folder ?? (await pickFolder(this.app, { strings: { lang: pickLang(readObsidianLanguage()) } }))?.path;
+    if (path !== undefined) await this.runBatch(path);
+  }
+
+  async runPseudonymizeVault(): Promise<void> { await this.runBatch(""); }
+
+  /** Was Fenster und Reiter an der Liste der Läufe gemeinsam haben. */
+  private runListOptions(): RunListOptions {
+    const store = this.runStore();
+    const lang = pickLang(readObsidianLanguage());
+    return {
+      pluginId: store.pluginId,
+      seal: store.seal,
+      discardable: true,
+      runLabel: () => t("modal.runs.origin"),
+      strings: { lang, allRuns: t("modal.runs.title"), sealedRun: t("modal.runs.rotated"), sealedUnavailableRun: t("modal.runs.locked"), noRuns: t("modal.runs.none") },
+      onRestored: () => { this.emitChange(); },
+    };
+  }
+
+  /** Zurückbenennen fragt ohne die Einstellung je Datei; das ist lästig, aber kein Klartext-Weg, darum nur ein Hinweis. */
+  private warnLinksOff(): void {
+    if (!linksFollowMoves(this.app)) new Notice(t("modal.runs.linksOff"), 10000);
+  }
+
+  /** Die Läufe dieses Geräts: Zurückholen (mit Sicherungslauf davor), Verwerfen einzeln oder alle. */
+  async runRestoreRun(): Promise<void> {
+    this.warnLinksOff();
+    openRunList(this.app, this.runListOptions());
+    await Promise.resolve();
+  }
+
+  /** Dieselbe Liste im Reiter „Aktionen“. */
+  mountRuns(parent: HTMLElement): RunListHandle {
+    return mountRunList(this.app, parent, { ...this.runListOptions(), onRestoreStart: () => { this.warnLinksOff(); } });
   }
 
   async runPseudonymizeSelection(): Promise<void> { await pseudonymizeSelection(this.noteHost()); }

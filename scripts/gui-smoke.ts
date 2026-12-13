@@ -38,20 +38,21 @@ const PLUGIN_ID = "pseudonymizer";
 const REPO_ROOT = cwd();
 const FIXTURE_DIR = join(REPO_ROOT, "fixtures/vault");
 
-/** Die dreizehn Befehle, unabhängig von `core/commands.ts` der App aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
+/** Die sechzehn Befehle, unabhängig von `core/commands.ts` der App aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
 const COMMAND_IDS = [
   "toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders",
   "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up",
+  "pseudonymize-folder", "pseudonymize-vault", "restore-run",
 ] as const;
 
 const PUNKTE = [
   "0 Plugin geladen (Restricted-Mode-Guard)",
-  "C Dreizehn Befehle mit Symbol in app.commands.commands",
-  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+  "C Sechzehn Befehle mit Symbol in app.commands.commands",
+  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
   "ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)",
   "A API v1: version 1 und status().state not-set-up",
   "T transform ohne Einrichtung liefert { error: not-ready }",
-  "V Die Ansicht öffnet mit drei Reitern",
+  "V Die Ansicht öffnet mit vier Reitern",
   "S Statusleisten-Knopf: ohne aria-pressed im Zustand not-set-up, ein Klick öffnet den Einrichten-Dialog (Sync-Hinweis, Sprachwahl), Abbrechen ändert nichts",
   "E Einrichten, Abbruch vor dem Kontrollkästchen: weder Gerätedatei noch Schlüssel, Zustand bleibt not-set-up",
   "R Einrichten bis ready: Weiter erst nach dem Kontrollkästchen, gezeigter Code ist der gespeicherte Schlüssel (Stand 0), eigene Datei und Schlüssel stehen",
@@ -101,6 +102,8 @@ const PUNKTE = [
   "AP5 Vergessen aus dem Reiter: derselbe Warndialog wie der Befehl, ohne Personenwahl; der abgehängte Wert fehlt in der Liste der Werte und bleibt nach dem Vergessen lesbar, die zusammengeführten IDs sind beide vergessen, die Gerätedatei trägt nur noch den abgehängten Wert",
   "AP6 Reiter Ausnahmen: Leerzustand mit „Ausnahme hinzufügen“, Eingabe im Dialog, die Liste zeigt den Text, die Gerätedatei trägt ihn und data.json nicht; Entfernen leert die Liste wieder",
   "AP7 Bilder der Reiter Personen und Ausnahmen (Desktop) und Tippflächen von mindestens 44 px am Telefon (nachgestellt über die Körperklasse is-mobile); die Bilder sind selbst anzusehen",
+  "AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen",
+  "BV Lauf über einen Ordner: Eingrenzen, Gesamtprüfung, Vorschau (ändert noch nichts), Schreiben ersetzt den Fund, die Liste führt den Lauf und Zurückholen stellt die Notiz byte-gleich her; Bild der Vorschau selbst anzusehen",
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -750,7 +753,7 @@ async function main(): Promise<void> {
         unbekannt: eigene.filter((id) => !soll.includes(id)),
       };
     `);
-    record("C Dreizehn Befehle mit Symbol in app.commands.commands",
+    record("C Sechzehn Befehle mit Symbol in app.commands.commands",
       cmds.gesamt === COMMAND_IDS.length && cmds.fehlt.length === 0 && cmds.ohneSymbol.length === 0 && cmds.unbekannt.length === 0,
       `Befehle mit Präfix=${cmds.gesamt} von ${COMMAND_IDS.length}, fehlen=${q(cmds.fehlt)}, ohne Symbol=${q(cmds.ohneSymbol)}, unbekannt=${q(cmds.unbekannt)}`);
 
@@ -759,8 +762,8 @@ async function main(): Promise<void> {
     {
       const einstDir = mkdtempSync(join(tmpdir(), "pseu-einst-"));
       // Die Seite liegt unter der Schwelle der Kit-Übersicht: alles auf einer Seite mit Abschnitten, Überschriften und Zeilen in einer Folge.
-      const ABSCHNITTE = ["Copying", "Detection rules", "Storage", "Appearance"];
-      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Storage", "Folder of the table", "Appearance", "Status bar"];
+      const ABSCHNITTE = ["Copying", "Detection rules", "Runs over folders", "Storage", "Appearance"];
+      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Runs over folders", "Leave out", "Storage", "Folder of the table", "Appearance", "Status bar"];
       const TAB = `app.setting.activeTab && app.setting.activeTab.id === ${q(PLUGIN_ID)} ? app.setting.activeTab.containerEl : null`;
       const NAMEN = `const c = ${TAB}; if (!c) return null; const n = Array.from(c.querySelectorAll(".setting-item-name, .setting-item-heading .setting-item-name")).filter((e, i, a) => a.indexOf(e) === i).map((e) => e.textContent.trim()); return n.length ? n : null;`;
       let abschnitte: string[] = [];
@@ -838,7 +841,7 @@ async function main(): Promise<void> {
       record("ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)", drin && erreichbar?.urteil === "gruen",
         `Rahmen=${q(rahmenLage && [rahmenLage.l, rahmenLage.r])}, Knöpfe=${q(tasten.map((k) => [k.text, k.l, k.r]))}, Erreichbarkeit=${q(erreichbar && [erreichbar.urteil, erreichbar.detail])}`);
       const bildOk = bilder.length === 4 && bilder.every((p) => statSync(p).size > 5000);
-      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
         q(abschnitte) === q(ABSCHNITTE) && q(namen) === q(ZEILEN) && q(zweit) === q(ZEILEN) && q(regel) === q([true, false, true]) && q(wege) === q(["placeholder", "as-shown", "placeholder"])
           && bildOk && telefon !== null && telefon.hoehen.length === 2 && telefon.hoehen.every((h) => h >= 44) && telefon.ueberlauf <= 1,
         `Abschnitte=${q(abschnitte)}, Zeilen=${q(namen)}, nach Neuöffnen=${zweit ? zweit.length : "-"}, Schalter=${q(regel)}, Segment=${q(wege)}, Telefon=${q(telefon)}, Bilder=${bilder.join(" ")}`);
@@ -880,8 +883,8 @@ async function main(): Promise<void> {
       const tabs = Array.from(root.querySelectorAll('.okit-hub-tabs [role="tab"]')).map((b) => b.getAttribute("data-tab"));
       return tabs.length ? { tabs, ansichten: app.workspace.getLeavesOfType("pseudonymizer-view").length } : null;
     `, 8000, 300);
-    const erwartet = ["persons", "exceptions", "devices"];
-    record("V Die Ansicht öffnet mit drei Reitern", Boolean(reiter) && reiter!.ansichten === 1 && q(reiter!.tabs) === q(erwartet),
+    const erwartet = ["persons", "exceptions", "devices", "actions"];
+    record("V Die Ansicht öffnet mit vier Reitern", Boolean(reiter) && reiter!.ansichten === 1 && q(reiter!.tabs) === q(erwartet),
       `Befehl ausgeführt=${ausgefuehrt}, Reiter=${q(reiter?.tabs ?? null)}, Ansichten=${reiter?.ansichten ?? 0}`);
     await cdp.evaluate(`for (const l of app.workspace.getLeavesOfType("pseudonymizer-view")) l.detach(); return true;`);
 
@@ -2192,6 +2195,63 @@ async function main(): Promise<void> {
         && !nachD.dateien.includes(`${FREMD_GERAET}.pseudo`) && nachD.dateien.includes(`${eigeneId}.pseudo`),
       `Knopf da=${Boolean(dKnopf)}, Knopf an der eigenen Zeile=${dEigene}, Dialog=${q(dFrage ? dFrage.titel : null)} Warnung ok=${dFrageOk}, bestätigt=${dBestaetigt}, Zeile weg=${Boolean(dWeg)}, Dateien=${q(nachD.dateien)}`);
     await clearNotices(cdp);
+
+    // --- AK / BV ---
+    console.log("\nAK/BV · Reiter Aktionen und Lauf über einen Ordner");
+    {
+      const bildDir = mkdtempSync(join(tmpdir(), "pseu-lauf-"));
+      const vorher = "Hallo, schreib an carla.neu@example.org wegen des Termins.\n";
+      const pfad = join(info.basePath, "Stapel", "Lauf-Notiz.md");
+      await cdp.evaluate(`if (!app.vault.getAbstractFileByPath("Stapel")) await app.vault.createFolder("Stapel"); await app.vault.create("Stapel/Lauf-Notiz.md", ${q(vorher)}); return true;`);
+      const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
+      const LETZTER_KNOPF = (re: string): string => `(Array.from(document.querySelectorAll(".modal button")).find((b) => ${re}.test(b.textContent.trim())) || null)`;
+      const AKT = `document.querySelector(".pseu-root .pseu-actions")`;
+      const zeigeAktionen = `app.commands.executeCommandById(${q(`${PLUGIN_ID}:open-view`)}); await new Promise((r) => setTimeout(r, 600)); const l = app.workspace.getLeavesOfType("pseudonymizer-view")[0]; if (l && l.view.showTab) l.view.showTab("actions"); await new Promise((r) => setTimeout(r, 500)); return true;`;
+      await cdp.evaluate(zeigeAktionen);
+      const knoepfe = await pollUntil<string[]>(cdp, `const a = ${AKT}; if (!a) return null; const b = Array.from(a.querySelectorAll(".pseu-actions-buttons button")).map((x) => x.textContent.trim()); return b.length ? b : null;`, 8000, 250);
+      const ordnerKlick = knoepfe ? await clickReal(cdp, `(${AKT}.querySelector(".pseu-actions-buttons button") || null)`) : false;
+      // Der Ordner-Befehl fragt zuerst nach dem Ordner, danach nach der Eingrenzung (vorausgefüllt).
+      const ORDNER_ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((e) => e.textContent.trim() === "Stapel") || null)`;
+      const wahlOrdner = ordnerKlick ? await pollUntil<boolean>(cdp, `return ${ORDNER_ZEILE} ? true : null;`, 8000, 200) : null;
+      const gewaehlt = wahlOrdner ? await clickReal(cdp, ORDNER_ZEILE) : false;
+      const filter = gewaehlt ? await pollUntil<string>(cdp, TITEL("Narrow the run"), 8000, 200) : null;
+      const geprueft = filter ? await klickeKnopf(cdp, "Check") : false;
+      const pruefung = geprueft ? await pollUntil<string>(cdp, TITEL("Decide the new findings"), 10_000, 250) : null;
+      const weiter = pruefung ? await clickReal(cdp, LETZTER_KNOPF("/continue$|^Continue$/i")) : false;
+      const vorschau = weiter ? await pollUntil<string>(cdp, TITEL("Preview of the run"), 10_000, 250) : null;
+      let bildVorschau = "";
+      if (vorschau) {
+        await new Promise((r) => setTimeout(r, 500));
+        bildVorschau = join(bildDir, "vorschau.png");
+        writeFileSync(bildVorschau, await capture(cdp, undefined, 1));
+      }
+      const unberuehrt = readFileSync(pfad, "utf8") === vorher;
+      const geschrieben = vorschau ? await clickReal(cdp, LETZTER_KNOPF("/^Write \\d+ notes?$/")) : false;
+      let nachher = readFileSync(pfad, "utf8");
+      for (let i = 0; i < 40 && geschrieben && nachher === vorher; i++) { await new Promise((r) => setTimeout(r, 250)); nachher = readFileSync(pfad, "utf8"); }
+      const ersetzt = nachher !== vorher && !nachher.includes("carla.neu@example.org") && /\bMail_[0-9a-z]{10}\b/.test(nachher);
+      await clearNotices(cdp);
+      await cdp.evaluate(zeigeAktionen);
+      const ZEILE_KNOPF = `(Array.from((${AKT} || document.createElement("div")).querySelectorAll("button")).find((b) => /^Restore/.test(b.textContent.trim())) || null)`;
+      const zeile = await pollUntil<string>(cdp, `return ${ZEILE_KNOPF} ? ${AKT}.textContent : null;`, 8000, 250);
+      let bildAktionen = "";
+      if (knoepfe) {
+        const box = await boxOf(cdp, ".pseu-root", 8);
+        bildAktionen = join(bildDir, "aktionen.png");
+        writeFileSync(bildAktionen, await capture(cdp, box ?? undefined, 1));
+      }
+      record("AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen", q(knoepfe) === q(["Pseudonymize folder …", "Pseudonymize vault …"]) && zeile !== null && bildAktionen !== "",
+        `Knöpfe=${q(knoepfe)}, Liste=${q(zeile ? zeile.slice(0, 200) : null)}, Bild=${bildAktionen}`);
+      const zurueck = zeile ? await clickReal(cdp, ZEILE_KNOPF) : false;
+      const frage = zurueck ? await pollUntil<string[]>(cdp, `const b = Array.from(document.querySelectorAll(".modal button")).map((x) => x.textContent.trim()); return b.some((x) => /^Restore/.test(x)) ? b : null;`, 8000, 250) : null;
+      const bestaetigt = frage ? await clickReal(cdp, LETZTER_KNOPF("/^Restore/")) : false;
+      let danach = readFileSync(pfad, "utf8");
+      for (let i = 0; i < 40 && bestaetigt && danach !== vorher; i++) { await new Promise((r) => setTimeout(r, 250)); danach = readFileSync(pfad, "utf8"); }
+      record("BV Lauf über einen Ordner: Eingrenzen, Gesamtprüfung, Vorschau (ändert noch nichts), Schreiben ersetzt den Fund, die Liste führt den Lauf und Zurückholen stellt die Notiz byte-gleich her; Bild der Vorschau selbst anzusehen", geprueft && Boolean(pruefung) && Boolean(vorschau) && unberuehrt && ersetzt && bestaetigt && danach === vorher,
+        `Eingrenzen=${q(Boolean(filter))}, Prüfung=${q(Boolean(pruefung))}, Vorschau=${q(vorschau ? vorschau.slice(0, 200) : null)}, unberührt vor Schreiben=${unberuehrt}, geschrieben=${geschrieben}, nachher=${q(nachher)}, ersetzt=${ersetzt}, Zurückholen-Knöpfe=${q(frage)}, byte-gleich=${danach === vorher}, Bild=${bildVorschau}`);
+      await schliesseDialog(cdp);
+      await clearNotices(cdp);
+    }
   } finally {
     await zustand.schliesse();
     if (istAbgebrochen()) return;

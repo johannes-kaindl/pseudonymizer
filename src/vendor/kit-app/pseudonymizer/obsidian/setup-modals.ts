@@ -1,9 +1,9 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/setup-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/setup-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal } from "obsidian";
 import type { App } from "obsidian";
 import type { PlaceholderLanguage } from "../core/payload";
 import { t } from "../../../kit/i18n";
-import { applyDestructive } from "../../../kit-obsidian/confirm";
+import { askChoice } from "../../../kit-obsidian/choice-modal";
 import { buildSegmentedControl } from "../../../kit-obsidian/segmented-control";
 
 /** Die zwei Fenster des Einrichtens (Spec 8.3, Plan Aufgabe 12). Beide speichern nichts; sie antworten nur, was gewählt wurde. */
@@ -30,21 +30,6 @@ abstract class AnswerModal<A> extends Modal {
   onClose(): void {
     this.finish(null);
     this.contentEl.empty();
-  }
-}
-
-class ExistingFilesModal extends AnswerModal<Choice> {
-  constructor(app: App, private readonly folder: string, done: (answer: Choice | null) => void) { super(app, done); }
-
-  onOpen(): void {
-    this.titleEl.setText(t("modal.setup.exists.title"));
-    this.contentEl.createEl("p", { text: t("modal.setup.exists.message", this.folder) });
-    this.contentEl.createEl("p", { text: t("modal.setup.exists.hint") });
-    const btns = this.contentEl.createDiv({ cls: "modal-button-container" });
-    new ButtonComponent(btns).setButtonText(t("modal.cancel")).onClick(() => { this.finish(null); });
-    // Gleichwertig (Spec 9): kein Knopf trägt die Hervorhebung für „weiter“; der zerstörerische trägt die Warnfarbe UND den Wortlaut „trotzdem“.
-    new ButtonComponent(btns).setButtonText(t("modal.setup.exists.enterCode")).onClick(() => { this.finish("enter-code"); });
-    applyDestructive(new ButtonComponent(btns).setButtonText(t("modal.setup.exists.setUpAnyway")).onClick(() => { this.finish("set-up-anyway"); }));
   }
 }
 
@@ -75,9 +60,17 @@ class SetUpModal extends AnswerModal<PlaceholderLanguage> {
   }
 }
 
-/** Warnung „hier liegen schon Gerätedateien“; `null` heißt Abbrechen. */
+/** Warnung „hier liegen schon Gerätedateien“; `null` heißt Abbrechen. Die zwei Wege sind gleichwertig (Spec 9): keiner trägt die Hervorhebung; der zerstörerische ist als solcher markiert UND heißt „trotzdem“. */
 export function askExistingFiles(app: App, folder: string): Promise<Choice | null> {
-  return new Promise((resolve) => { new ExistingFilesModal(app, folder, resolve).open(); });
+  return askChoice<Choice>(app, {
+    title: t("modal.setup.exists.title"),
+    message: [t("modal.setup.exists.message", folder), t("modal.setup.exists.hint")],
+    cancelLabel: t("modal.cancel"),
+    options: [
+      { value: "enter-code", label: t("modal.setup.exists.enterCode") },
+      { value: "set-up-anyway", label: t("modal.setup.exists.setUpAnyway"), destructive: true },
+    ],
+  });
 }
 
 /** Sprache der Platzhalter und Sync-Voraussetzung; `null` heißt Abbrechen. */

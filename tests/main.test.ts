@@ -10,10 +10,11 @@ import { isPseudonymizerApi } from "../src/vendor/kit/pseudonymizer-source";
 import { findVendoredCss, missingKitCss } from "./vendor/kit/kit-css";
 
 const MANIFEST = { id: "pseudonymizer", name: "Pseudonymizer", version: "0.0.0" };
-const COMMANDS = ["toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders", "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up"];
+const COMMANDS = ["toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders", "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up", "pseudonymize-folder", "pseudonymize-vault", "restore-run"];
 
 beforeEach(() => {
   vi.stubGlobal("window", { setInterval: () => 1, clearInterval: () => undefined });
+  vi.stubGlobal("activeDocument", { body: { querySelectorAll: () => [] } });
 });
 
 function fakeApp(): unknown {
@@ -30,7 +31,7 @@ function fakeApp(): unknown {
 }
 
 describe("Verdrahtung", () => {
-  it("montiert die Kit-App beim Laden: dreizehn Befehle, Ansicht, CLI, Einstellungs-Tab und Plugin-API v1 am Plugin-Objekt", async () => {
+  it("montiert die Kit-App beim Laden: sechzehn Befehle, Ansicht, CLI, Einstellungs-Tab und Plugin-API v1 am Plugin-Objekt", async () => {
     const plugin = new PseudonymizerPlugin(fakeApp() as never, MANIFEST as never);
     const mock = plugin as unknown as { commands: { id: string }[]; views: Record<string, unknown>; cliHandlers: Record<string, unknown>; settingTabs: unknown[] };
     await plugin.onload();

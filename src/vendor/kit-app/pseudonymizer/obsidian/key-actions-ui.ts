@@ -1,10 +1,11 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/key-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { Notice, SuggestModal } from "obsidian";
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/key-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { filterPersons, type ForgetPlan, type PersonOption } from "../core/forget-plan";
 import type { EntryKind } from "../../../kit/placeholder-table";
 import { t } from "../../../kit/i18n";
 import { confirmAction } from "../../../kit-obsidian/confirm";
+import { pickItem } from "../../../kit-obsidian/pick-note";
 import { showRecoveryCode } from "./code-modals";
 import type { KeyActionsUi } from "./key-actions";
 
@@ -16,48 +17,17 @@ const KIND_KEY: Record<EntryKind, string> = {
   none: "modal.lookup.kind.none",
 };
 
-/** Vorschlagsdialog zur Wahl des Eintrags. `onChooseSuggestion` kommt in Obsidian NACH `onClose` (die Wahl schließt den Dialog zuerst): Abbrechen wird deshalb erst danach gemeldet. */
-class PersonModal extends SuggestModal<PersonOption> {
-  private done: ((id: string | null) => void) | null;
-
-  constructor(app: App, private readonly options: readonly PersonOption[], done: (id: string | null) => void, purposeKey: string) {
-    super(app);
-    this.done = done;
-    this.setPlaceholder(t("modal.forget.pick.placeholder"));
-    this.emptyStateText = t("modal.forget.pick.empty");
-    this.setInstructions([{ command: "↵", purpose: t(purposeKey) }]);
-  }
-
-  getSuggestions(query: string): PersonOption[] {
-    return filterPersons(this.options, query);
-  }
-
-  renderSuggestion(option: PersonOption, el: HTMLElement): void {
-    el.createDiv({ cls: "pseu-suggest-label", text: option.label });
-    el.createDiv({ cls: "pseu-suggest-meta", text: `${t(KIND_KEY[option.kind])} · ${t("modal.forget.pick.values", option.values.length)}` });
-  }
-
-  onChooseSuggestion(option: PersonOption): void {
-    this.finish(option.id);
-  }
-
-  onClose(): void {
-    super.onClose();
-    // Nach einer Wahl läuft `onChooseSuggestion` unmittelbar nach `onClose`; erst danach darf „Abbrechen“ gelten.
-    queueMicrotask(() => { this.finish(null); });
-  }
-
-  private finish(id: string | null): void {
-    if (!this.done) return;
-    const cb = this.done;
-    this.done = null;
-    cb(id);
-  }
-}
-
 /** Die Personenwahl als Versprechen: die ID des gewählten Eintrags, `null` heißt Abbrechen. `purposeKey` ist der Textschlüssel für den Satz unter dem Feld („zum Vergessen“, „zum Zusammenführen“). */
-export function pickPerson(app: App, options: readonly PersonOption[], purposeKey = "modal.forget.pick.select"): Promise<string | null> {
-  return new Promise((resolve) => { new PersonModal(app, options, resolve, purposeKey).open(); });
+export async function pickPerson(app: App, options: readonly PersonOption[], purposeKey = "modal.forget.pick.select"): Promise<string | null> {
+  const picked = await pickItem<PersonOption>(app, {
+    items: (query) => filterPersons(options, query),
+    itemText: (o) => o.label,
+    detail: (o) => `${t(KIND_KEY[o.kind])} · ${t("modal.forget.pick.values", o.values.length)}`,
+    placeholder: t("modal.forget.pick.placeholder"),
+    emptyText: t("modal.forget.pick.empty"),
+    instructions: [{ command: "↵", purpose: t(purposeKey) }],
+  });
+  return picked?.id ?? null;
 }
 
 /** Die Zeilen des Warndialogs „Person vergessen“ (Spec 8.3): unumkehrbar, die Werte, Abhängen, Geräte ohne lesbare Fassung, Ausnahmeliste, wann vollständig vergessen ist, Rest des alten Schlüssels. */
@@ -70,7 +40,7 @@ export function forgetDialogLines(plan: ForgetPlan): string[] {
   }
   if (plan.unreadableDevices.length > 0) lines.push(t("modal.forget.devices", plan.unreadableDevices.join(", ")));
   if (plan.exceptionListed) lines.push(t("modal.forget.exception"));
-  lines.push(t("modal.forget.complete"), t("modal.forget.keyLeft"));
+  lines.push(t("modal.forget.runs"), t("modal.forget.complete"), t("modal.forget.keyLeft"));
   return lines;
 }
 

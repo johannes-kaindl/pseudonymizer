@@ -1,8 +1,8 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import { listPersons, type PersonOption } from "../core/forget-plan";
 import type { MemoryTable } from "../core/memory-table";
-import { rewriteNote, splitNote } from "../core/note-parts";
+import { rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
 import { applyPlan, planSelection, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
 import { editAtomic, readNoteText, swapNote } from "../../../kit/note-edit";
@@ -62,10 +62,13 @@ const WORD = /[\p{L}\p{N}_]/u;
 type Spot = { from: number; to: number; value: string };
 type SpotCheck = "ok" | "moved" | "boundary" | "mail";
 
+/** Eine Notiz mit `mail_id` im Frontmatter gehört mailstone und wird nicht angefasst. */
+export const isMailNote = (split: NoteSplit): boolean => split.hasFrontmatter && "mail_id" in split.data;
+
 /** Steht der Wert noch an seiner Stelle, und grenzt er außen an kein Wortzeichen? (Ein Platzhalter, der an Buchstaben klebt, würde vom Rückweg nicht gefunden.) */
 function checkSpot(text: string, spot: Spot): SpotCheck {
   // Eine Notiz mit `mail_id` gehört mailstone (Spec 8.9): die Nachrichtenzone wäre sonst ein Konflikt für mailstone (K4b).
-  if (splitNote(text, null).mailNote) return "mail";
+  if (isMailNote(splitNote(text, null))) return "mail";
   if (text.slice(spot.from, spot.to) !== spot.value) return "moved";
   const before = [...text.slice(Math.max(0, spot.from - 2), spot.from)].pop();
   const after = spot.to < text.length ? String.fromCodePoint(text.codePointAt(spot.to) ?? 0) : undefined;
@@ -162,7 +165,7 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     const before = await readNoteText(ports, note.path);
     const split = splitNote(before, (yaml) => h.parseYaml(yaml));
     const skippedNote = (): void => { if (split.skipped.length > 0) h.ui.notify("notice.note.skipped", split.skipped.join(", ")); };
-    if (split.mailNote) { h.ui.notify("notice.note.mailstone"); return; }
+    if (isMailNote(split)) { h.ui.notify("notice.note.mailstone"); return; }
     if (split.parts.length === 0) { h.ui.notify("notice.note.empty"); skippedNote(); return; }
 
     const result = await h.api.transform({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: note.path, interactive: true, title: note.name, parts: split.parts });

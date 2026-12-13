@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/copy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/copy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import { restoreInZones } from "../core/restore-zones";
@@ -7,7 +7,7 @@ import { t } from "../../../kit/i18n";
 import { PSEUDONYMIZER_PLUGIN_ID, type PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import { copyToClipboard } from "../../../kit-obsidian/clipboard";
 import { textSwapCopyHandler, type SwapFassung, type TextSwapOptions } from "../../../kit-obsidian/text-swap";
-import { openDocuments } from "./windows";
+import { openDocuments } from "../../../kit-obsidian/open-documents";
 
 /** Die Fassung, die ein gewöhnliches Kopieren in der Lesesicht liefert (Spec 8.6, Review Runde 1 B1): Vorgabe Platzhalter; die Einstellung „Kopieren liefert, was ich sehe“ koppelt an den Umschalter,
  *  die Fassung `plain` gilt also nur, solange der Klartext auch gezeigt wird. Bei ausgeblendetem Klartext liefert das Kopieren Platzhalter, in beiden Einstellungen. */

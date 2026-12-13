@@ -1,20 +1,21 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/core/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/core/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { CopyMode } from "./settings";
 import type { PluginState } from "./status";
 
 export type CommandId =
   | "toggle-plaintext" | "pseudonymize-selection" | "pseudonymize-note" | "search-plaintext"
   | "lookup-placeholder" | "copy-plaintext" | "copy-placeholders" | "forget-person"
-  | "show-recovery-code" | "enter-recovery-code" | "replace-key" | "open-view" | "set-up";
+  | "show-recovery-code" | "enter-recovery-code" | "replace-key" | "open-view" | "set-up"
+  | "pseudonymize-folder" | "pseudonymize-vault" | "restore-run";
 
 /** Was ein Befehl voraussetzt: `ready` einen lesbaren Zustand, `editor` zusätzlich einen offenen Editor, `locked-or-ready` eine eingerichtete Tabelle
  *  (gesperrt oder bereit), `any` nichts. */
 export interface CommandSpec { id: CommandId; nameKey: string; icon: string; needs: "ready" | "editor" | "any" | "locked-or-ready" }
 
 export const VIEW_TYPE_PSEUDONYMIZER = "pseudonymizer-view";
-export type ViewTab = "persons" | "exceptions" | "devices";
+export type ViewTab = "persons" | "exceptions" | "devices" | "actions";
 
-/** Die elf Befehle aus Spec 8.9, dazu `copy-placeholders` (Spec 8.6) und `set-up` (am Telefon gibt es keine Statusleiste). Symbole sind Lucide-Namen, gemessen im Bundle von Obsidian 1.14. */
+/** Die elf Befehle aus Spec 8.9, dazu `copy-placeholders` (Spec 8.6), `set-up` (am Telefon gibt es keine Statusleiste) und die drei Befehle des Laufs über Ordner und Vault. Symbole sind Lucide-Namen, gemessen im Bundle von Obsidian 1.14. */
 export const COMMANDS: readonly CommandSpec[] = [
   { id: "toggle-plaintext", nameKey: "command.toggle-plaintext", icon: "eye", needs: "any" },
   { id: "pseudonymize-selection", nameKey: "command.pseudonymize-selection", icon: "replace", needs: "editor" },
@@ -29,12 +30,16 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: "replace-key", nameKey: "command.replace-key", icon: "refresh-cw", needs: "locked-or-ready" },
   { id: "open-view", nameKey: "command.open-view", icon: "users", needs: "any" },
   { id: "set-up", nameKey: "command.set-up", icon: "shield-plus", needs: "any" },
+  { id: "pseudonymize-folder", nameKey: "command.pseudonymize-folder", icon: "folder-lock", needs: "ready" },
+  { id: "pseudonymize-vault", nameKey: "command.pseudonymize-vault", icon: "vault", needs: "ready" },
+  { id: "restore-run", nameKey: "command.restore-run", icon: "history", needs: "locked-or-ready" },
 ];
 
 export const VIEW_TABS: readonly { id: ViewTab; icon: string; labelKey: string }[] = [
   { id: "persons", icon: "users", labelKey: "view.tab.persons" },
   { id: "exceptions", icon: "list-x", labelKey: "view.tab.exceptions" },
   { id: "devices", icon: "monitor-smartphone", labelKey: "view.tab.devices" },
+  { id: "actions", icon: "play", labelKey: "view.tab.actions" },
 ];
 
 export type CommandGate = "run" | "hide" | "locked" | "not-set-up";

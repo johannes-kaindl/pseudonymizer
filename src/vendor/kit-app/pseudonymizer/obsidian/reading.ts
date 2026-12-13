@@ -1,11 +1,11 @@
-// vendored from obsidian-kit@0.149.0, src/apps/pseudonymizer/obsidian/reading.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/reading.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import type { MemoryTable } from "../core/memory-table";
 import { t } from "../../../kit/i18n";
 import { lookupTablePlaceholder } from "../../../kit/placeholder-table";
 import { refreshTextSwap, textSwapPostProcessor, type SwapResolver, type TextSwapOptions } from "../../../kit-obsidian/text-swap";
-import { openDocuments } from "./windows";
+import { openDocuments } from "../../../kit-obsidian/open-documents";
 
 /** Die Auflösung für den Textersatz (Spec 8.6), gelesen aus der Tabelle im Arbeitsspeicher bei jeder Frage (die Tabelle wechselt zur Laufzeit: Sperren, Entsperren, Sync):
  *  bekannt, vergessen; gesperrt, ein Wert, der auf diesem Gerät noch fehlt (Eintrag da, Platz leer: ein anderes Gerät hat noch nicht nachgezogen) und ein Konflikt sind „nicht lesbar“
