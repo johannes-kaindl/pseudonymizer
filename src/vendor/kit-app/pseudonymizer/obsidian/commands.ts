@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { MarkdownView, Notice, TFolder } from "obsidian";
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { MarkdownView, Notice, Platform, TFolder } from "obsidian";
 import type { App, Command, Plugin } from "obsidian";
 import { COMMANDS, commandGate, type CommandGate, type CommandId, type CommandSpec, type ViewTab } from "../core/commands";
 import type { MemoryTable } from "../core/memory-table";
@@ -35,7 +35,12 @@ export interface CommandHost {
   /** Lauf über einen Ordner (ohne Angabe: erst wählen) oder den Vault, und die Liste der Läufe (`batch-flow.ts`). */
   runPseudonymizeFolder(folder?: string): Promise<void>;
   runPseudonymizeVault(): Promise<void>;
+  /** „Nur Kennnummern“: dieselben Läufe, ohne Prüffenster; nur IBAN, Steuer-ID und Rentenversicherungsnummer werden ersetzt. */
+  runReplaceIdsFolder(folder?: string): Promise<void>;
+  runReplaceIdsVault(): Promise<void>;
   runRestoreRun(): Promise<void>;
+  /** Import aus einem Ordner außerhalb des Vaults; ohne Namen erst das Profil wählen (`import-flow.ts`). */
+  runImport(profile?: string): Promise<void>;
   /** Sagt Statusleiste und Ansicht, dass sich etwas geändert hat. */
   emitChange(): void;
 }
@@ -57,12 +62,15 @@ const HANDLERS: Record<CommandId, (host: CommandHost) => void> = {
   "set-up": (h) => { void h.runSetUp(); },
   "pseudonymize-folder": (h) => { void h.runPseudonymizeFolder(); },
   "pseudonymize-vault": (h) => { void h.runPseudonymizeVault(); },
+  "replace-ids-folder": (h) => { void h.runReplaceIdsFolder(); },
+  "replace-ids-vault": (h) => { void h.runReplaceIdsVault(); },
   "restore-run": (h) => { void h.runRestoreRun(); },
+  "import-files": (h) => { void h.runImport(); },
 };
 
 function gateOf(host: CommandHost, spec: CommandSpec): CommandGate {
   const hasEditor = spec.needs === "editor" && host.app.workspace.getActiveViewOfType(MarkdownView)?.editor !== undefined;
-  return commandGate(spec, { state: host.state(), hasEditor, copyMode: host.settings.copyMode });
+  return commandGate(spec, { state: host.state(), hasEditor, copyMode: host.settings.copyMode, desktop: Platform.isDesktopApp });
 }
 
 /** Führt einen Befehl aus, wenn sein Tor offen ist; sonst sagt eine Notice den Grund. Statusleiste, Ansicht und Palette gehen alle hierdurch. */
@@ -110,7 +118,7 @@ function common(host: CommandHost, id: CommandId): Pick<Command, "icon" | "check
   };
 }
 
-/** Legt alle sechzehn Befehle an. Id und Namensschlüssel stehen je Befehl als Literal da, damit `tools/befehle_check.py` sie zählen kann;
+/** Legt alle siebzehn Befehle an. Id und Namensschlüssel stehen je Befehl als Literal da, damit `tools/befehle_check.py` sie zählen kann;
  *  `tests/commands.test.ts` prüft, dass sie zu `COMMANDS` passen (Symbol und Tor kommen von dort). */
 export function registerCommands(plugin: Pick<Plugin, "addCommand">, host: CommandHost): void {
   plugin.addCommand({ id: "toggle-plaintext", name: t("command.toggle-plaintext"), ...common(host, "toggle-plaintext") });
@@ -128,5 +136,8 @@ export function registerCommands(plugin: Pick<Plugin, "addCommand">, host: Comma
   plugin.addCommand({ id: "set-up", name: t("command.set-up"), ...common(host, "set-up") });
   plugin.addCommand({ id: "pseudonymize-folder", name: t("command.pseudonymize-folder"), ...common(host, "pseudonymize-folder") });
   plugin.addCommand({ id: "pseudonymize-vault", name: t("command.pseudonymize-vault"), ...common(host, "pseudonymize-vault") });
+  plugin.addCommand({ id: "replace-ids-folder", name: t("command.replace-ids-folder"), ...common(host, "replace-ids-folder") });
+  plugin.addCommand({ id: "replace-ids-vault", name: t("command.replace-ids-vault"), ...common(host, "replace-ids-vault") });
   plugin.addCommand({ id: "restore-run", name: t("command.restore-run"), ...common(host, "restore-run") });
+  plugin.addCommand({ id: "import-files", name: t("command.import-files"), ...common(host, "import-files") });
 }

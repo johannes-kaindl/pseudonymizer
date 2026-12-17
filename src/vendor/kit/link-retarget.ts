@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/pure/link-retarget.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/pure/link-retarget.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: obsidian-kit selbst (Welle 42, vault-crews). Träger: `obsidian/run-snapshot` (Zurückholen eines Zugs) und `apps/vault-crews/core/orchestrator` (Stand eines Laufs nach `note.move`).
 //
 // ## Wofür
@@ -52,7 +52,7 @@ function mask(text: string, names: ReadonlySet<string>): { text: string; targets
 }
 
 /** `text`, wie ihn der Link-Nachzug der Züge hinterlässt, soweit es um den Dateinamen geht: in jedem Verweis auf eine verschobene Datei steht ihr neuer Name; Ordner, Anker und Anzeigetext bleiben.
- *  Für eine Prüfung vor dem Umbenennen, nicht zum Schreiben. */
+ *  Für eine Prüfung vor dem Umbenennen und für Links zwischen Texten, die gerade erst entstehen (Import des pseudonymizer); am Bestand im Vault zieht Obsidian die Links selbst nach. */
 export function withMovedNames(text: string, moves: readonly (readonly [from: string, to: string])[]): string {
   const names = new Map<string, string>();
   for (const [from, to] of moves) {
@@ -63,7 +63,12 @@ export function withMovedNames(text: string, moves: readonly (readonly [from: st
     const open = g[0] ?? g[2] ?? g[4] ?? "";
     const target = g[1] ?? g[3] ?? g[5] ?? "";
     const name = target === "" ? undefined : names.get(plain(target));
-    return name === undefined ? whole : `${open}${target.slice(0, target.lastIndexOf("/") + 1)}${name}`;
+    if (name === undefined) return whole;
+    const dir = target.slice(0, target.lastIndexOf("/") + 1);
+    if (g[0] !== undefined) return `${open}${dir}${name}`;
+    // Ein Markdown-Link behält seine Endung; ohne spitze Klammern steht ein Leerzeichen als `%20`.
+    const full = /\.md$/i.test(target) ? `${name}.md` : name;
+    return `${open}${dir}${g[2] !== undefined ? full : full.replace(/ /g, "%20")}`;
   });
 }
 

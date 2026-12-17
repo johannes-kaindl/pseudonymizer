@@ -10,7 +10,7 @@ import { isPseudonymizerApi } from "../src/vendor/kit/pseudonymizer-source";
 import { findVendoredCss, missingKitCss } from "./vendor/kit/kit-css";
 
 const MANIFEST = { id: "pseudonymizer", name: "Pseudonymizer", version: "0.0.0" };
-const COMMANDS = ["toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders", "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up", "pseudonymize-folder", "pseudonymize-vault", "restore-run"];
+const COMMANDS = ["toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders", "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up", "pseudonymize-folder", "pseudonymize-vault", "restore-run", "import-files", "replace-ids-folder", "replace-ids-vault"];
 
 beforeEach(() => {
   vi.stubGlobal("window", { setInterval: () => 1, clearInterval: () => undefined });
@@ -31,13 +31,13 @@ function fakeApp(): unknown {
 }
 
 describe("Verdrahtung", () => {
-  it("montiert die Kit-App beim Laden: sechzehn Befehle, Ansicht, CLI, Einstellungs-Tab und Plugin-API v1 am Plugin-Objekt", async () => {
+  it("montiert die Kit-App beim Laden: neunzehn Befehle, Ansicht, CLI, Einstellungs-Tab und Plugin-API v1 am Plugin-Objekt", async () => {
     const plugin = new PseudonymizerPlugin(fakeApp() as never, MANIFEST as never);
     const mock = plugin as unknown as { commands: { id: string }[]; views: Record<string, unknown>; cliHandlers: Record<string, unknown>; settingTabs: unknown[] };
     await plugin.onload();
     expect(mock.commands.map((c) => c.id).sort()).toEqual([...COMMANDS].sort());
     expect(Object.keys(mock.views)).toEqual(["pseudonymizer-view"]);
-    expect(Object.keys(mock.cliHandlers).sort()).toEqual(["contains-placeholder", "status"].map((n) => `${MANIFEST.id}:${n}`));
+    expect(Object.keys(mock.cliHandlers).sort()).toEqual(["contains-placeholder", "import", "status"].map((n) => `${MANIFEST.id}:${n}`));
     expect(mock.settingTabs).toHaveLength(1);
     const seam = plugin as unknown as PseudonymizerSeam;
     expect(isPseudonymizerApi(seam.api)).toBe(true);

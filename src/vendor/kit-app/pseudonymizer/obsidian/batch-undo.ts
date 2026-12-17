@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/batch-undo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/batch-undo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Versiegeln, Listen, Zurückholen und Verwerfen der Läufe (Spec pseudonymisierung-im-stapel §5). Versiegelt wird mit dem Umschlag aus code-kit unter dem Schlüssel des AKTUELLEN Stands:
 // nach „Person vergessen“ oder „Schlüssel ersetzen“ ist ein älterer Lauf nicht mehr zu öffnen (gewollt). Keine Meldung trägt Pfad oder Inhalt.
 import type { App } from "obsidian";
@@ -7,7 +7,7 @@ import { openEnvelope, readEnvelopeHeader, sealEnvelope } from "../../../kit/key
 import { advanceTo, encryptionKey, wipe, type ChainState } from "../../../kit/key-ratchet";
 import { bytesToHex } from "../../../kit/bytes-hex";
 import type { MemoryTable } from "../core/memory-table";
-import type { KeyStore } from "./key-store";
+import type { KeyStore } from "../../../kit/key-store";
 
 export interface RunSealHost {
   memory: MemoryTable;
@@ -66,7 +66,10 @@ export function createRunSeal(h: RunSealHost): RunSeal {
 
 /** `ok`: zurückholbar. `rotated`: nicht mehr lesbar (Schlüssel vorgedreht oder beschädigt), nur noch Verwerfen. `locked`: erst entsperren, NICHT verwerfen. */
 export type BatchRunState = "ok" | "rotated" | "locked";
-export interface BatchRun { id: string; time: number; state: BatchRunState; /** Zahl der Notizen; `null`, solange der Lauf nicht offen ist. */ files: number | null }
+/** Das Protokoll eines Imports (Spec §6, A5): Zahlen je Art und die geschriebenen Ziel-Notizen (Namen nach der Ersetzung), nie ein Original. Liegt versiegelt im Lauf. */
+export interface ImportProtocol { profile: string; files: number; kinds: Record<string, number>; targets: string[] }
+
+export interface BatchRun { id: string; time: number; state: BatchRunState; /** Zahl der Notizen; `null`, solange der Lauf nicht offen ist. */ files: number | null; /** Nur bei einem offenen Import-Lauf. */ protocol?: ImportProtocol }
 
 export interface RunStore { app: App; pluginId: string; seal: RunSeal }
 
@@ -75,7 +78,8 @@ export async function listBatchRuns(s: RunStore): Promise<BatchRun[]> {
   const { runs } = await listRuns(s.app, { pluginId: s.pluginId, seal: s.seal });
   return runs.map((r): BatchRun => {
     const state: BatchRunState = r.sealed !== true ? "ok" : r.unavailable === true ? "locked" : "rotated";
-    return { id: r.id, time: r.time, state, files: state === "ok" ? r.manifest.entries.length : null };
+    const protocol = state === "ok" ? (r.manifest.meta?.import as ImportProtocol | undefined) : undefined;
+    return { id: r.id, time: r.time, state, files: state === "ok" ? r.manifest.entries.length : null, ...(protocol === undefined ? {} : { protocol }) };
   });
 }
 

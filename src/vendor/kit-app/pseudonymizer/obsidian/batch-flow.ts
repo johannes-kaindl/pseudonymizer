@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/batch-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/batch-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Lauf über Ordner oder Vault mit seinen Fenstern (Spec pseudonymisierung-im-stapel §4): sammeln, Gesamtprüfung, Vorschau, schreiben, Ergebnis. Der Lauf selbst steht in `batch-run.ts`; hier sind Fortschritt, Fenster und Meldungen.
 // Keine Meldung trägt Pfad, Name oder Inhalt: nur Zahlen und Gründe.
 import { Notice } from "obsidian";
@@ -91,13 +91,14 @@ async function withProgress<T>(ui: BatchUi, key: string, work: (p: RunProgress) 
 const ctl = (p: RunProgress): { signal: AbortSignal; onProgress(done: number, total: number): void } => ({ signal: p.signal, onProgress: (done, total) => { p.report(done, total); } });
 
 /** Der ganze Lauf. `undo` öffnet die Liste der Läufe. Wirft nicht. */
-export async function runBatchFlow(host: BatchHost, filter: FileFilter, ui: BatchUi, undo: () => void): Promise<void> {
+export async function runBatchFlow(host: BatchHost, filter: FileFilter, ui: BatchUi, undo: () => void, idsOnly = false): Promise<void> {
   try {
     const collected = await withProgress(ui, "batch.progress.collect", (p) => collectRun(host, filter, ctl(p)));
     if (collected.kind === "no-table") { ui.report(t(collected.reason === "locked" ? "notice.locked" : "notice.notSetUp")); return; }
     if (collected.kind === "cancelled") { ui.report(t("batch.cancelled")); return; }
     const scan = collected.scan;
-    if (scan.open.length > 0) {
+    // „Nur Kennnummern“ fragt nichts: was offen bleibt, wird nicht angefasst (der Host ersetzt nur Kennnummern).
+    if (!idsOnly && scan.open.length > 0) {
       const table = host.memory.table();
       if (table === null) { ui.report(t("notice.locked")); return; }
       const answers = await ui.review(scan.open, table, host.memory.language());
@@ -107,7 +108,7 @@ export async function runBatchFlow(host: BatchHost, filter: FileFilter, ui: Batc
     }
     const preview = await withProgress(ui, "batch.progress.preview", (p) => previewRun(host, scan, ctl(p)));
     if (preview.stopped === "aborted") { ui.report(t("batch.cancelled")); return; }
-    const go = await ui.preview(preview, (path) => previewNote(host, path), scan.open.length > 0);
+    const go = await ui.preview(preview, (path) => previewNote(host, path), idsOnly || scan.open.length > 0);
     if (!go) { if (preview.changes.length > 0) ui.report(t("batch.cancelled")); return; }
     const outcome = await withProgress(ui, "batch.progress.write", (p) => writeRun(host, preview, ctl(p)));
     ui.report(resultText(outcome), outcome.runId === undefined ? undefined : undo);

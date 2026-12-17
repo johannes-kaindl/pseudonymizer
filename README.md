@@ -75,6 +75,18 @@ Everything below is a command in the command palette. Commands carry an icon, so
 
 **A whole folder or the vault.** The **Actions** tab of the Pseudonymizer view starts a run over a folder or the whole vault: you review all new findings once, see a preview and then write. The run is saved sealed, so you can restore it afterwards. A run that would rename files writes nothing unless Obsidian's **Automatically update internal links** (Settings → Files and links) is on.
 
+## Import files from outside the vault
+
+Desktop only. Transcripts and other Markdown files can enter the vault already pseudonymized, so their plain text never lands in the vault, in file recovery or in the sync history. Add a profile under *Settings → Pseudonymizer → Import profiles*: a source folder outside the vault (only files directly in it are read, and they are never changed), a file pattern, and whether each file becomes a new note or is appended to an existing note found by date and time. Start it with *Import files from a folder* or on the **Actions** tab. You review the findings, can mark further names in the preview (person, organisation, mail address, postal address) and nothing is written before you confirm. The result can be restored like any run.
+
+**For an agent.** Put the files into the source folder of a profile, then run `obsidian vault=<vault> pseudonymizer:import profile=<name>`. The command never writes: it answers `needs-review` and shows a notice in Obsidian, where you open the review. The answer holds no file name, no text and no count.
+
+Two limits: a companion file that was imported earlier gets no link in the link property when its summary arrives later (the import does not say so). And "the text is already in the note" compares whole lines across the whole note, so a very short text can be taken as present and left out; the source file stays untouched.
+
+## Identification numbers
+
+IBAN, German tax ID and pension insurance number with a valid check digit are recognized. The setting *Replace identification numbers without asking* (off by default) replaces them without the review window. *Replace identification numbers in a folder* and *… in the whole vault* replace only these numbers. A run of numbers that happens to have a valid check digit is replaced too; restore the run to undo it.
+
 ## Command line
 
 The plugin adds commands to Obsidian's command line interface (switch it on in Obsidian's general settings). The commands need Obsidian 1.12.2 or newer, and this plugin needs 1.15.1 anyway. They run against the running desktop app, answer in English, and with `format=json` as one JSON envelope with an `ok` field. In a vault that is not the default vault only `vault=<name>` **as the first argument** reaches them; without it the CLI answers `Error: Command … not found`. The exit code of the CLI is 0 also on errors and stderr stays empty; `obsidian-shell run` turns such an answer into exit code 20.
@@ -83,6 +95,7 @@ The plugin adds commands to Obsidian's command line interface (switch it on in O
 |---|---|---|
 | `pseudonymizer:status` | | Lists the commands and shows the state (ready, locked with the reason, not set up), the switches and settings, and counts of device files and, while ready, of entries |
 | `pseudonymizer:contains-placeholder` | `path=` or `file=` | Reads: whether the note holds text in the form of a placeholder. Judges the form alone and reads no table |
+| `pseudonymizer:import` | `profile=` | Prepares the import of a profile and asks for your review in Obsidian; never writes |
 
 `path=` is an exact path from the vault root, `file=` is resolved like a wikilink.
 
@@ -105,6 +118,7 @@ obsidian vault=<vault> pseudonymizer:contains-placeholder file=plain format=json
 **It does not protect against:**
 
 - Someone at your unlocked Obsidian: the display shows the plain text and the commands can hand it out.
+- Obsidian's window snapshot. Obsidian keeps a copy of the visible window in its profile folder on your computer (outside the vault). If the tab *Persons* is open when you quit, the names and values shown there are in that file in plain text. Close the view before you quit.
 - Other plugins in the same Obsidian. The secret storage is shared between plugins, and rendered plain text is in the page.
 - An agent that remote-controls the running Obsidian and reads the screen or the page.
 - Linking by placeholder: the same person carries the same placeholder everywhere, so how often someone appears and who appears together stays visible. The data of a person carry the identifier of the person, so anyone who sees only the files can tell without the table which address, number and mail address belong together. That is intended, and it is a side channel.

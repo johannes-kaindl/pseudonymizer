@@ -1,4 +1,4 @@
-// vendored from code-kit@0.124.0, src/ts/pure/placeholder-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.129.2, src/ts/pure/placeholder-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 36, kp2c, order 5 of the pseudonymizer design, spec sections 8.1 to 8.3, released by Johannes 2026-11-18 22:44). Builds on
 // `placeholder.ts` (the grammar, `PlaceholderParts`, `PlaceholderResolution`, `restorePlaceholders`); it is the table behind the placeholders: who an ID
 // belongs to, which values and spellings it stands for, what was forgotten.
@@ -174,8 +174,8 @@ export interface EntryView {
   readonly values: readonly { readonly value: TableValue; readonly placeholder: PlaceholderParts; /** the slot holds two values: the placeholder resolves to neither */ readonly conflict: boolean }[];
 }
 
-const FIELDS: readonly PlaceholderField[] = ["mail", "phone", "address", "iban"];
-const FIELD_ORDER = new Map<string, number>([["", 0], ["mail", 1], ["phone", 2], ["address", 3], ["iban", 4]]);
+const FIELDS: readonly PlaceholderField[] = ["mail", "phone", "address", "iban", "number"];
+const FIELD_ORDER = new Map<string, number>([["", 0], ["mail", 1], ["phone", 2], ["address", 3], ["iban", 4], ["number", 5]]);
 const KIND_RANK: Readonly<Record<EntryKind, number>> = { none: 0, organisation: 1, person: 2 };
 const FORMAT = "placeholder-table";
 const VERSION = 2; // 1 (code-kit 0.82.0): decisions with an anchor each, no binds; read as "version", never half
@@ -187,13 +187,14 @@ const BLANKS = /\s+/gu;
 
 /** The form in which two spellings of one value are the same value, per field (spec 8.1 "Schreibweisen"; look-ups go through it):
  *  name and address: case-folded (NFC), runs of white space become one blank, trimmed; mail: trimmed and case-folded; phone: `normalizePhone`
- *  (`+49…`), or, below six digits, the digits and plus signs behind a `~`; IBAN: no white space, upper case. `""` when nothing is left (such a value
+ *  (`+49…`), or, below six digits, the digits and plus signs behind a `~`; IBAN: no white space, upper case; number: like a name. `""` when nothing is left (such a value
  *  is refused). Linear. */
 export function normalizeTableValue(field: PlaceholderField | null, text: string): string {
   if (typeof text !== "string") return "";
   switch (field) {
     case null:
     case "address":
+    case "number": // like a name: nothing is joined that was written apart, `KD 1` and `KD1` stay two values
       return foldCase(text).replace(BLANKS, " ").trim();
     case "mail":
       return foldCase(text).trim();

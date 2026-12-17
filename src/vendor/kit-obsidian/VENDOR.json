@@ -1,7 +1,7 @@
 {
   "source": "obsidian-kit",
-  "version": "0.154.0",
-  "sha": "126d7bf",
-  "vendored": "choice-modal.ts, cli-actions.ts, clipboard.ts, confirm.ts, device-files.ts, device-store.ts, folder-suggest.ts, help-setting.ts, hub.ts, plugin-language.ts, prompt-text.ts, redline.ts, redline-strings.ts, replace-file-safely.ts, review-list.ts, secrets.ts, segmented-control.ts, status-bar-item.ts, status-indicator.ts, text-swap.ts, text-swap-editor.ts, write-ports.ts, setting-body-host.ts, settings-overview.ts, settings_walker.ts, action-notice.ts, capability-apis.ts, export-progress.ts, expose-seam.ts, file-snapshot.ts, line-list-setting.ts, link-update-setting.ts, non-utf8-linkers.ts, open-documents.ts, path-reservation.ts, pick-note.ts, plan-card.ts, plugin-api.ts, pseudonymizer-batch.ts, pseudonymizer-call.ts, pseudonymizer-call-strings.ts, run-restore-modal.ts, run-snapshot.ts, setting-status.ts, shared-settings.ts, sidebar-view.ts, snapshot-browser.ts, snapshot-strings.ts, version-list.ts",
+  "version": "0.159.4",
+  "sha": "2bf061e",
+  "vendored": "choice-modal.ts, cli-actions.ts, clipboard.ts, confirm.ts, device-files.ts, device-store.ts, folder-suggest.ts, help-setting.ts, hub.ts, plugin-language.ts, prompt-text.ts, redline.ts, redline-strings.ts, replace-file-safely.ts, review-list.ts, secrets.ts, segmented-control.ts, status-bar-item.ts, status-indicator.ts, text-swap.ts, text-swap-editor.ts, write-ports.ts, setting-body-host.ts, settings-overview.ts, settings_walker.ts, action-notice.ts, capability-apis.ts, export-progress.ts, expose-seam.ts, file-snapshot.ts, line-list-setting.ts, link-update-setting.ts, non-utf8-linkers.ts, open-documents.ts, path-reservation.ts, pick-note.ts, plan-card.ts, plugin-api.ts, pseudonymizer-batch.ts, pseudonymizer-call.ts, pseudonymizer-call-strings.ts, run-restore-modal.ts, run-snapshot.ts, setting-status.ts, shared-settings.ts, sidebar-view.ts, snapshot-browser.ts, snapshot-strings.ts, version-list.ts, code-modals.ts, create-note.ts, desktop-require.ts, folder-read-port.ts, global-search.ts, named-list-settings.ts, safe-file-name.ts",
   "license": "AGPL-3.0-or-later"
 }

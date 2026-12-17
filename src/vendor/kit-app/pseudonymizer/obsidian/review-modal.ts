@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";
 import type { App } from "obsidian";
 import {
@@ -31,9 +31,9 @@ export const KIND_KEY: Readonly<Record<CandidateKind, string>> = {
   mail: "modal.review.kind.mail",
   phone: "modal.review.kind.phone",
   address: "modal.review.kind.address",
-  iban: "modal.review.kind.iban",
+  iban: "modal.review.kind.iban", number: "modal.review.kind.number",
 };
-const MARK_KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "phone", "address", "iban"];
+const MARK_KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "phone", "address", "iban", "number"];
 export const WAY_KEY: Readonly<Record<Way, string>> = {
   replace: "modal.review.way.replace",
   "keep-here": "modal.review.way.keepHere",

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/setup.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/setup.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Einrichten, weiteres Gerät (Code eingeben) und Code anzeigen als Abläufe (Bauplan Aufgabe 12; Spec 8.3).
 //
 // Dieser Baustein entscheidet nur die REIHENFOLGE der Fragen und der Schreibvorgänge; öffnen, vordrehen und schreiben tut `table-store.ts`, die Fenster kommen als `SetupUi` herein (so prüfen
@@ -16,7 +16,7 @@ import { newChain } from "../../../kit/key-ratchet";
 import type { RecoveryCodeContent } from "../../../kit/recovery-code";
 import type { MemoryTable } from "../core/memory-table";
 import type { PlaceholderLanguage } from "../core/payload";
-import type { KeyStore } from "./key-store";
+import type { KeyStore } from "../../../kit/key-store";
 import type { TableStore } from "./table-store";
 
 /** Die Fenster, die die Abläufe brauchen. Der Obsidian-Anschluss steht in `setup-ui.ts`. */

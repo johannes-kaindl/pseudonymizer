@@ -1,11 +1,11 @@
-// vendored from code-kit@0.124.0, src/ts/pure/pii-detect.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.129.2, src/ts/pure/pii-detect.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 36, kp2d, order 9 of the pseudonymizer design, spec sections 7.3 row 7 and 8.4). Nothing like it existed: measured 2026-11-19,
 // `naehte_suche.py anrede gruss signatur postadresse` found 0 hits in the libraries and the plugins. The shapes for e-mail, IBAN and phone are those of
 // `redact.ts` (`PII_PATTERNS`, shared by an additive export, not copied); the IBAN is read through `checkIban` (check digits, so an order number in IBAN
 // form is not reported), the phone number through `normalizePhone` (fewer than six digits is not a number). `applyEdits` of `placeholder.ts` resolves overlaps.
 //
 // WHAT A DETECTOR IS. A function `(text) => Finding[]`. It DECIDES nothing, it only reports: where (`start`/`end` into the text it was given), what kind
-// (`person`, `email`, `phone`, `iban`, `address`), by which rule, and how sure (`high`, `medium`, `low`). The list {@link DEFAULT_DETECTORS} is open: the model
+// (`person`, `email`, `phone`, `iban`, `address`, `number` for a tax ID or pension insurance number), by which rule, and how sure (`high`, `medium`, `low`). The list {@link DEFAULT_DETECTORS} is open: the model
 // stage of the design appends a detector with the same signature and nothing else changes. {@link detectPersonalData} runs a list and resolves the overlaps.
 //
 // WHAT A FINDING COVERS. The thing to replace and nothing around it: in "Frau Dr. Schmidt" the name "Schmidt", not the title; in "Hallo Max," the "Max", not the
@@ -38,6 +38,8 @@
 // Nothing throws on any input; a non-string gives no findings.
 
 import { checkIban, IBAN_LENGTHS } from "./iban";
+import { checkPensionId } from "./pension-id";
+import { checkTaxId } from "./tax-id";
 import { normalizePhone } from "./phone";
 import { applyEdits, type Edit } from "./placeholder";
 import { PII_PATTERNS } from "./redact";
@@ -45,10 +47,10 @@ import { PII_PATTERNS } from "./redact";
 // ---- types ----------------------------------------------------------------------------------
 
 /** What was found. `person` is a name (of a person); organisations are not recognised in version 1. */
-export type FindingKind = "person" | "email" | "phone" | "iban" | "address";
+export type FindingKind = "person" | "email" | "phone" | "iban" | "address" | "number";
 
 /** Which rule found it. */
-export type FindingRule = "email" | "phone" | "iban" | "salutation" | "greeting" | "closing" | "signature" | "header" | "postal-address";
+export type FindingRule = "email" | "phone" | "iban" | "tax-id" | "pension-id" | "salutation" | "greeting" | "closing" | "signature" | "header" | "postal-address";
 
 /** How sure the rule is. When findings overlap and are equally long, the surer one wins. */
 export type FindingConfidence = "high" | "medium" | "low";
@@ -219,6 +221,12 @@ function patternOf(label: "EMAIL" | "IBAN" | "PHONE"): RegExp {
 
 const EMAIL_RE = patternOf("EMAIL");
 const IBAN_RE = patternOf("IBAN");
+/** The IBAN shape for a country written in lower or mixed case ("de89 3704 …") and for groups apart by a line break, a no-break space or a narrow no-break space (a copied mail or PDF): the shape of `redact.ts`
+ *  reads capitals and plain spaces only. The lead is stricter than there (no letter, no digit in front), because a lowercase start behind a letter is more likely the tail of a word. The check digits still decide. */
+// Limit: a line break in the middle of a group of four ("DE89370400\n440532013000") is not read; groups apart are.
+const IBAN_SEP = "(?:\\r?\\n|[ \\u00a0\\u202f])";
+const IBAN_ANYCASE_RE = new RegExp(`(^|[^A-Za-z0-9])([A-Za-z]{2}\\d{2}(?:${IBAN_SEP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_SEP}?[A-Za-z0-9]{1,4})?\\b)`, "g");
+const isIbanSep = (ch: string | undefined): boolean => ch === " " || ch === "\u00a0" || ch === "\u202f" || ch === "\n" || ch === "\r";
 const PHONE_RE = patternOf("PHONE");
 
 const ALNUM_RE = new RegExp(`[0-9${LETTER}_]`);
@@ -232,23 +240,29 @@ function emailHits(s: string): Span[] {
  *  when the check digits are right. */
 function ibanHits(s: string): Span[] {
   const out: Span[] = [];
-  for (const hit of leadHits(IBAN_RE, s)) {
+  const seen = new Set<number>();
+  for (const hit of [...leadHits(IBAN_RE, s), ...leadHits(IBAN_ANYCASE_RE, s)]) {
+    if (seen.has(hit.start)) continue;
     const raw = s.slice(hit.start, hit.end);
     const want = IBAN_LENGTHS[raw.slice(0, 2).toUpperCase()];
     if (want === undefined) continue;
     let count = 0;
     let end = -1;
     for (let i = 0; i < raw.length; i++) {
-      if (!isSpace(raw.charAt(i))) count++;
+      if (!isIbanSep(raw.charAt(i))) count++;
       if (count === want) {
         end = i + 1;
         break;
       }
     }
     if (end < 0) continue;
-    if (checkIban(raw.slice(0, end)).valid) out.push({ start: hit.start, end: hit.start + end });
+    // The start is remembered only for a valid hit: the capital pattern may read a short form ("DE89 3704 0044") that the check digits refuse, and the other pattern the whole IBAN from the same start.
+    if (checkIban(raw.slice(0, end).replace(/[\n\r\u202f]/g, "")).valid) {
+      seen.add(hit.start);
+      out.push({ start: hit.start, end: hit.start + end });
+    }
   }
-  return out;
+  return out.sort((a, b) => a.start - b.start);
 }
 
 /** A phone hit the normalisation accepts and that does not sit inside a longer word or number ("ID1234567", "1234567abc"). */
@@ -286,6 +300,28 @@ export const detectIban: Detector = (text) => {
 export const detectPhone: Detector = (text) => {
   if (typeof text !== "string") return [];
   return phoneHits(text).map((h) => make(text, h.span.start, h.span.end, "phone", "phone", h.sure ? "medium" : "low"));
+};
+
+// ---- identification numbers: tax ID, pension insurance number ----------------------------------
+
+/** Separators between the groups of an identification number as typesetting tools write them: space, no-break space, narrow no-break space (U+202F, macOS), thin space, hyphen; up to two in a row.
+ *  The detectors take any mix of them and strip them before the strict check (`checkTaxId`, `checkPensionId`), so "65 929970489" and "65 929 970 489" with U+202F are read like the plain form. */
+const SEP = "[ \\u00a0\\u202f\\u2009-]";
+const TAX_ID_RE = new RegExp(`(^|[^0-9${LETTER}_])([0-9]{2}${SEP}{0,2}[0-9]{3}${SEP}{0,2}[0-9]{3}${SEP}{0,2}[0-9]{3})(?![0-9${LETTER}_])`, "g");
+const PENSION_ID_RE = new RegExp(`(^|[^0-9${LETTER}_])([0-9]{2}${SEP}{0,2}(?:[0-9]{2}${SEP}{0,2}){3}[A-Za-z]${SEP}{0,2}[0-9]{2}${SEP}{0,2}[0-9])(?![0-9${LETTER}_])`, "g");
+const SEP_RE = new RegExp(SEP, "g");
+
+/** `tax-id`: eleven digits (or the groups 2-3-3-3) whose first digit, digit distribution and check digit are those of a Steuer-ID (`checkTaxId`). `number`, certainty high. A line of digits that
+ *  merely has eleven places is not reported: about one in fifty passes, so a bare eleven-digit run is a candidate only because the rule is strict. */
+export const detectTaxId: Detector = (text) => {
+  if (typeof text !== "string") return [];
+  return leadHits(TAX_ID_RE, text).filter((h) => checkTaxId(text.slice(h.start, h.end).replace(SEP_RE, "")).valid).map((h) => make(text, h.start, h.end, "number", "tax-id", "high"));
+};
+
+/** `pension-id`: twelve characters in the shape of a Rentenversicherungsnummer with a plausible date of birth and the right check digit (`checkPensionId`). `number`, certainty high. */
+export const detectPensionId: Detector = (text) => {
+  if (typeof text !== "string") return [];
+  return leadHits(PENSION_ID_RE, text).filter((h) => checkPensionId(text.slice(h.start, h.end).replace(SEP_RE, "")).valid).map((h) => make(text, h.start, h.end, "number", "pension-id", "high"));
 };
 
 // ---- salutation ---------------------------------------------------------------------------------
@@ -643,6 +679,8 @@ export const detectPostalAddress: Detector = (text) => {
 export const DEFAULT_DETECTORS: readonly Detector[] = [
   detectEmail,
   detectIban,
+  detectTaxId,
+  detectPensionId,
   detectPhone,
   detectHeader,
   detectGreeting,

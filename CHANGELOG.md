@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Import files from outside the vault with import profiles, reviewed before anything is written. New names can still be marked in the preview.
+- IBAN, German tax ID and pension insurance number are recognized. A setting replaces them without asking, and two commands replace only these numbers in a folder or the vault.
+
+### Changed
+
+- New import profiles start with neutral English defaults; an empty heading appends the text to the end of the note.
+
 ## [0.5.0] — 2026-12-13
 
 ### Added

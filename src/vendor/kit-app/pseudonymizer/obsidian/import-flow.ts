@@ -1,0 +1,121 @@
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// Ein Import mit seinen Fenstern (Spec pseudonymisierung-im-stapel §6): sammeln, Gesamtprüfung, Ziel-Wahl, Vorschau, schreiben, Ergebnis. Der Import selbst steht in `import-run.ts`.
+// Keine Meldung trägt Pfad, Dateiname oder Inhalt: nur Zahlen und Gründe.
+import { Notice } from "obsidian";
+import type { App } from "obsidian";
+import { t } from "../../../kit/i18n";
+import { startRunProgress, type BatchUi, type RunProgress } from "./batch-flow";
+import { openBatchReview } from "./batch-review-modal";
+import { applyDecisions } from "./batch-run";
+import { choosableFiles, openImportMark, openImportPreview, openImportTargets, type FindMark, type ImportChoices } from "./import-modals";
+import { collectImport, findImportMarks, previewImport, writeImport, type ImportFile, type ImportHost, type ImportOutcome, type ImportPreview } from "./import-run";
+import type { ImportProfile } from "../core/settings";
+import type { OpenValue } from "../core/batch-scan";
+import { actionNotice } from "../../../kit-obsidian/action-notice";
+
+export interface ImportUi {
+  progress(label: string): RunProgress;
+  review: BatchUi["review"];
+  targets(files: readonly ImportFile[]): Promise<ImportChoices | null>;
+  /** `true`: schreiben; `"mark"`: „Weitere Namen markieren“, danach kommt eine neue Vorschau. */
+  preview(preview: ImportPreview, decided: boolean): Promise<boolean | "mark">;
+  /** Das Fenster zum Nachmarkieren: die offenen Werte der Markierungen, oder `null` bei Abbruch. */
+  mark(find: FindMark): Promise<OpenValue[] | null>;
+  /** Eine Meldung; `undo` fügt den Knopf zum Zurückholen an. */
+  report: BatchUi["report"];
+}
+
+export function obsidianImportUi(app: App): ImportUi {
+  return {
+    progress: (label) => startRunProgress(label),
+    review: (open, table, lang) => openBatchReview(app, open, table, lang),
+    targets: (files) => openImportTargets(app, files),
+    preview: (preview, decided) => openImportPreview(app, preview, decided),
+    mark: (find) => openImportMark(app, find),
+    report: (text, undo) => {
+      if (undo === undefined) new Notice(text, 10_000);
+      else actionNotice(text, [{ label: t("batch.result.undo"), run: undo }]);
+    },
+  };
+}
+
+/** Die Zeilen des Ergebnisses: Zahlen und Gründe. */
+export function importResultText(o: ImportOutcome): string {
+  if (o.stopped === "snapshot-failed") return t("batch.stopped.snapshot-failed");
+  const lines = [t("import.result.summary", o.created, o.appended)];
+  if (o.unremembered > 0) lines.push(t("import.result.unremembered", o.unremembered));
+  if (o.skipped > 0) lines.push(t("import.result.skipped", o.skipped));
+  if (o.held > 0) lines.push(t("import.result.held", o.held));
+  if (o.waiting > 0) lines.push(t("batch.result.waiting", o.waiting));
+  if (o.errors > 0) lines.push(t("batch.result.errors", o.errors));
+  if (o.stopped !== undefined) lines.push(`${t("import.result.stopped")} ${t(`batch.stopped.${o.stopped}`)}`);
+  if (o.snapshotIncomplete === true) lines.push(t("import.result.incomplete"));
+  return lines.join("\n");
+}
+
+async function withProgress<T>(ui: ImportUi, key: string, work: (p: RunProgress) => Promise<T>): Promise<T> {
+  const p = ui.progress(t(key));
+  try {
+    return await work(p);
+  } finally {
+    p.close();
+  }
+}
+
+const ctl = (p: RunProgress): { signal: AbortSignal; onProgress(done: number, total: number): void } => ({ signal: p.signal, onProgress: (done, total) => { p.report(done, total); } });
+
+/** Der ganze Import eines Profils. `undo` öffnet die Liste der Läufe. Wirft nicht. */
+export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui: ImportUi, undo: () => void): Promise<void> {
+  try {
+    const collected = await withProgress(ui, "import.progress.collect", (p) => collectImport(host, profile, ctl(p)));
+    if (collected.kind === "no-table") { ui.report(t(collected.reason === "locked" ? "notice.locked" : "notice.notSetUp")); return; }
+    if (collected.kind === "source-error") { ui.report(t(`import.source.${collected.reason}`)); return; }
+    if (collected.kind === "cancelled") { ui.report(t("import.cancelled")); return; }
+    const scan = collected.scan;
+    if (scan.files.length === 0 && scan.skipped.length === 0 && scan.known.length === 0 && scan.repeated.length === 0) { ui.report(t("import.nothing")); return; }
+    if (scan.open.length > 0) {
+      const table = host.memory.table();
+      if (table === null) { ui.report(t("notice.locked")); return; }
+      const answers = await ui.review(scan.open, table, host.memory.language());
+      if (answers === null) { ui.report(t("import.cancelled")); return; }
+      const decided = await applyDecisions(host, scan.open, answers);
+      if (!decided.ok) { ui.report(t(`batch.decide.${decided.reason}`)); return; }
+    }
+    let choices: ImportChoices = { targets: new Map(), again: new Set() };
+    const choosable = choosableFiles(scan.files);
+    if (choosable.length > 0) {
+      const picked = await ui.targets(choosable);
+      if (picked === null) { ui.report(t("import.cancelled")); return; }
+      choices = picked;
+    }
+    // Die Vorschau zeigt, was in den Vault käme. Steht dort noch ein Name, den die Tabelle nicht kennt, markiert der Mensch ihn nach; dann entsteht die Vorschau neu (eine bleibende Antwort trägt die Tabelle).
+    let decided = scan.open.length > 0;
+    let preview: ImportPreview;
+    for (;;) {
+      preview = await withProgress(ui, "import.progress.preview", (p) => previewImport(host, scan, choices.targets, ctl(p), choices.again));
+      if (preview.stopped === "aborted") { ui.report(t("import.cancelled")); return; }
+      const go = await ui.preview(preview, decided);
+      if (go !== "mark") {
+        // Eine angehaltene Vorschau ist unvollständig und wird nie geschrieben.
+        if (!go || preview.stopped !== undefined) { if (preview.changes.length > 0) ui.report(t("import.cancelled")); return; }
+        break;
+      }
+      const marked = await ui.mark((mark) => findImportMarks(host, scan, [mark], choices.again));
+      if (marked === null) continue;
+      if (marked.length > 0) {
+        const table = host.memory.table();
+        if (table === null) { ui.report(t("notice.locked")); return; }
+        const answers = await ui.review(marked, table, host.memory.language());
+        if (answers === null) continue;
+        const done = await applyDecisions(host, marked, answers);
+        if (!done.ok) { ui.report(t(`batch.decide.${done.reason}`)); return; }
+        decided = true;
+      }
+    }
+    const outcome = await withProgress(ui, "import.progress.write", (p) => writeImport(host, preview, ctl(p)));
+    ui.report(importResultText(outcome), outcome.runId === undefined ? undefined : undo);
+  } catch {
+    // Die Meldung eines Fehlers kann Pfade oder Dateinamen nennen: nur der feste Satz.
+    ui.report(t("notice.failed"));
+  }
+}

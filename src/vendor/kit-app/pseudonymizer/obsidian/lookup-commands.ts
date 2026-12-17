@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/lookup-commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/lookup-commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, Notice } from "obsidian";
 import type { App, Editor } from "obsidian";
 import { lookupOutcome, searchPlan, type LookupOutcome } from "../core/lookup";
@@ -6,7 +6,7 @@ import type { MemoryTable } from "../core/memory-table";
 import { findPlaceholders, parsePlaceholder } from "../../../kit/placeholder";
 import { t } from "../../../kit/i18n";
 import { promptText, type PromptTextOptions } from "../../../kit-obsidian/prompt-text";
-import { openGlobalSearch } from "./global-search";
+import { openGlobalSearch } from "../../../kit-obsidian/global-search";
 import { LookupModal } from "./lookup-modal";
 
 /** Was die beiden Befehle vom Plugin brauchen. */

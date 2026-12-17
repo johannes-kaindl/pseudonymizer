@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/lookup-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/lookup-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, setIcon } from "obsidian";
 import type { App } from "obsidian";
 import type { LookupForm, LookupOutcome } from "../core/lookup";
@@ -17,6 +17,7 @@ const FIELD_KEY: Record<PlaceholderField, string> = {
   phone: "modal.lookup.field.phone",
   address: "modal.lookup.field.address",
   iban: "modal.lookup.field.iban",
+  number: "modal.lookup.field.number",
 };
 const fieldKey = (field: PlaceholderField | null): string => (field === null ? "modal.lookup.field.name" : FIELD_KEY[field]);
 

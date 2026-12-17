@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Vorschau eines Laufs (Spec pseudonymisierung-im-stapel §4 Schritt 4): Plan-Karte mit Gruppen (Kit `plan-card`), der Pflichttext zu Klartext-Resten, je Notiz auf Wunsch der Unterschied (nur Anzeige).
 // Pfade sind hier Daten für das Fenster; sie gehen in keine Meldung. Das Fenster schreibt nichts.
 import { ButtonComponent, Modal, Notice } from "obsidian";
@@ -16,13 +16,13 @@ export type NoteDiff = (path: string) => Promise<{ before: string; after: string
 const DIFF_MAX_CHARS = 200_000;
 
 class DiffModal extends Modal {
-  constructor(app: App, private readonly path: string, private readonly diff: { before: string; after: string; newName: string | null }) { super(app); }
+  constructor(app: App, private readonly path: string, private readonly diff: { before: string; after: string; newName: string | null }, private readonly nameKey: string) { super(app); }
 
   onOpen(): void {
     this.modalEl.addClass("pseu-review-modal");
     this.titleEl.setText(this.path);
     const { before, after, newName } = this.diff;
-    if (newName !== null) this.contentEl.createDiv({ cls: "pseu-note", text: t("modal.preview.newName", newName) });
+    if (newName !== null) this.contentEl.createDiv({ cls: "pseu-note", text: t(this.nameKey, newName) });
     const box = this.contentEl.createDiv({ cls: "pseu-batch-diff" });
     if (before.length > DIFF_MAX_CHARS || after.length > DIFF_MAX_CHARS) box.setText(t("modal.preview.tooLarge"));
     else renderRedline(box, wordDiffSegments(before, after, diffWords(before, after).changes), { labels: { del: t("modal.preview.removed"), ins: t("modal.preview.added") } });
@@ -61,74 +61,116 @@ export function openBatchRemaining(app: App, remaining: readonly Remaining[]): v
   new RemainingModal(app, remaining).open();
 }
 
-class BatchPreviewModal extends Modal {
-  private done: ((go: boolean) => void) | null;
+/** Was eine Vorschau zeigt; der Lauf über Ordner und der Import (`import-modals.ts`) teilen das Fenster. */
+export interface PreviewCard {
+  title: string;
+  heading: string;
+  reasons: string[];
+  notes: string[];
+  /** `showDiff(path)` öffnet den Unterschied zu einer Zeile. */
+  groups(showDiff: (path: string) => void): PlanCardGroup[];
+  diff: NoteDiff;
+  /** Der Name, unter dem der Unterschied steht, und wie das Fenster ihn nennt. */
+  diffName(path: string): { key: string; value: string | null };
+  /** Der Knopf zum Schreiben; `null`: es gibt nichts zu schreiben, nur „Schließen“. */
+  write: { label: string; disabled: boolean } | null;
+  /** Ein Knopf neben „Abbrechen“, der die Vorschau schließt und `"more"` meldet (der Import: „Weitere Namen markieren“); nur gesetzt, wo es ihn gibt. */
+  more?: { label: string; title: string };
+}
 
-  constructor(app: App, private readonly preview: RunPreview, private readonly diff: NoteDiff, private readonly decided: boolean, done: (go: boolean) => void) {
+/** Was das Fenster meldet: schreiben, nichts tun oder der Knopf `more`. */
+export type PreviewChoice = "write" | "cancel" | "more";
+
+class PreviewCardModal extends Modal {
+  private done: ((choice: PreviewChoice) => void) | null;
+
+  constructor(app: App, private readonly card: PreviewCard, done: (choice: PreviewChoice) => void) {
     super(app);
     this.done = done;
   }
 
   onOpen(): void {
     this.modalEl.addClass("pseu-review-modal");
-    this.titleEl.setText(t("modal.preview.title"));
-    const p = this.preview;
-    const reasons = [...(p.linksOff === true ? [t("batch.stopped.links-off")] : []), t("modal.preview.traces"), t("modal.preview.recent")];
-    const notes = this.decided ? [t("modal.preview.entries")] : [];
-    if (p.stopped !== undefined) notes.unshift(t(`batch.stopped.${p.stopped}`));
-    renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: tn("modal.preview.heading", p.changes.length), reasons, notes, groups: this.groups() }, { moreText: (rest) => t("modal.preview.more", rest) });
+    const card = this.card;
+    this.titleEl.setText(card.title);
+    const groups = card.groups((path) => { void this.showDiff(path); });
+    renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: card.heading, reasons: card.reasons, notes: card.notes, groups }, { moreText: (rest) => t("modal.preview.more", rest) });
 
     const btns = this.contentEl.createDiv({ cls: "modal-button-container" });
-    const write = p.changes.length > 0 && p.stopped === undefined;
-    new ButtonComponent(btns).setButtonText(write ? t("modal.cancel") : t("modal.preview.close")).onClick(() => { this.finish(false); });
-    if (write) new ButtonComponent(btns).setCta().setButtonText(tn("modal.preview.write", p.changes.length)).setDisabled(p.linksOff === true).onClick(() => { this.finish(true); });
+    const write = card.write;
+    new ButtonComponent(btns).setButtonText(write !== null ? t("modal.cancel") : t("modal.preview.close")).onClick(() => { this.finish("cancel"); });
+    if (card.more !== undefined) new ButtonComponent(btns).setButtonText(card.more.label).setTooltip(card.more.title).onClick(() => { this.finish("more"); });
+    if (write !== null) new ButtonComponent(btns).setCta().setButtonText(write.label).setDisabled(write.disabled).onClick(() => { this.finish("write"); });
   }
 
   onClose(): void {
-    this.finish(false);
+    this.finish("cancel");
     this.contentEl.empty();
   }
 
-  private finish(go: boolean): void {
+  private finish(choice: PreviewChoice): void {
     if (!this.done) return;
     const cb = this.done;
     this.done = null;
-    cb(go);
+    cb(choice);
     this.close();
   }
 
-  private groups(): PlanCardGroup[] {
-    const p = this.preview;
-    const plain = (prefix: string, paths: readonly string[]): PlanCardRow[] => paths.map((path) => ({ key: `${prefix}:${path}`, label: path }));
-    const withDiff = (key: string, path: string, label: string): PlanCardRow => ({
-      key, label, action: { label: t("modal.preview.diff"), ariaLabel: t("modal.preview.diffLabel", path), run: () => { void this.showDiff(path); } },
-    });
-    const group = (id: string, rows: PlanCardRow[], extra: { open?: boolean; separate?: boolean; hint?: string } = {}): PlanCardGroup[] =>
-      (rows.length === 0 ? [] : [{ id, label: t(`modal.preview.group.${id}`, rows.length), rows, ...extra }]);
-    return [
-      ...group("change", p.changes.filter((c) => c.content).map((c) => withDiff(`change:${c.path}`, c.path, c.path)), { open: true }),
-      ...group("rename", p.changes.filter((c) => c.newName !== null).map((c) => withDiff(`rename:${c.path}`, c.path, `${c.path} → ${c.newName ?? ""}`)), { open: true }),
-      ...group("linkOnly", plain("linkOnly", p.linkOnly), { open: true, hint: t("modal.preview.group.linkOnlyHint") }),
-      ...group("linkBlocked", plain("linkBlocked", p.linkBlocked), { open: true }),
-      ...remainingGroup(p.remaining),
-      ...group("errors", plain("errors", p.errors), { open: true }),
-      ...group("waiting", plain("waiting", p.waiting), { open: true }),
-      ...group("partial", plain("partial", p.partial), { hint: t("modal.preview.group.partialHint") }),
-      ...group("unchanged", plain("unchanged", p.unchanged)),
-      ...group("skipped", p.skipped.map((s) => ({ key: `skipped:${s.path}`, label: s.path, note: t(`modal.preview.skip.${s.reason}`) })), { separate: true }),
-      ...group("uncovered", plain("uncovered", p.uncovered), { separate: true, hint: t("modal.preview.group.uncoveredHint") }),
-    ];
-  }
-
   private async showDiff(path: string): Promise<void> {
-    const diff = await this.diff(path).catch(() => null);
+    const diff = await this.card.diff(path).catch(() => null);
     if (diff === null) { new Notice(t("modal.preview.diffGone")); return; }
-    // Der Name aus der Vorschau, mit aufgelöster Namenskollision: `previewNote` kennt die anderen Notizen des Laufs nicht.
-    new DiffModal(this.app, path, { ...diff, newName: this.preview.changes.find((c) => c.path === path)?.newName ?? null }).open();
+    const name = this.card.diffName(path);
+    new DiffModal(this.app, path, { ...diff, newName: name.value }, name.key).open();
   }
+}
+
+/** Die Wahl im Fenster. */
+export function openPreviewChoice(app: App, card: PreviewCard): Promise<PreviewChoice> {
+  return new Promise((resolve) => { new PreviewCardModal(app, card, resolve).open(); });
+}
+
+/** `true`: schreiben. */
+export async function openPreviewCard(app: App, card: PreviewCard): Promise<boolean> {
+  return (await openPreviewChoice(app, card)) === "write";
+}
+
+/** Die Zeile mit „Änderungen ansehen“. */
+export function diffRow(key: string, path: string, label: string, showDiff: (path: string) => void): PlanCardRow {
+  return { key, label, action: { label: t("modal.preview.diff"), ariaLabel: t("modal.preview.diffLabel", path), run: () => { showDiff(path); } } };
+}
+
+function runGroups(p: RunPreview, showDiff: (path: string) => void): PlanCardGroup[] {
+  const plain = (prefix: string, paths: readonly string[]): PlanCardRow[] => paths.map((path) => ({ key: `${prefix}:${path}`, label: path }));
+  const withDiff = (key: string, path: string, label: string): PlanCardRow => diffRow(key, path, label, showDiff);
+  const group = (id: string, rows: PlanCardRow[], extra: { open?: boolean; separate?: boolean; hint?: string } = {}): PlanCardGroup[] =>
+    (rows.length === 0 ? [] : [{ id, label: t(`modal.preview.group.${id}`, rows.length), rows, ...extra }]);
+  return [
+    ...group("change", p.changes.filter((c) => c.content).map((c) => withDiff(`change:${c.path}`, c.path, c.path)), { open: true }),
+    ...group("rename", p.changes.filter((c) => c.newName !== null).map((c) => withDiff(`rename:${c.path}`, c.path, `${c.path} → ${c.newName ?? ""}`)), { open: true }),
+    ...group("linkOnly", plain("linkOnly", p.linkOnly), { open: true, hint: t("modal.preview.group.linkOnlyHint") }),
+    ...group("linkBlocked", plain("linkBlocked", p.linkBlocked), { open: true }),
+    ...remainingGroup(p.remaining),
+    ...group("errors", plain("errors", p.errors), { open: true }),
+    ...group("waiting", plain("waiting", p.waiting), { open: true }),
+    ...group("partial", plain("partial", p.partial), { hint: t("modal.preview.group.partialHint") }),
+    ...group("unchanged", plain("unchanged", p.unchanged)),
+    ...group("skipped", p.skipped.map((s) => ({ key: `skipped:${s.path}`, label: s.path, note: t(`modal.preview.skip.${s.reason}`) })), { separate: true }),
+    ...group("uncovered", plain("uncovered", p.uncovered), { separate: true, hint: t("modal.preview.group.uncoveredHint") }),
+  ];
 }
 
 /** `true`: schreiben. `decided`: die Gesamtprüfung hat schon Einträge in die Tabelle gelegt. */
 export function openBatchPreview(app: App, preview: RunPreview, diff: NoteDiff, decided: boolean): Promise<boolean> {
-  return new Promise((resolve) => { new BatchPreviewModal(app, preview, diff, decided, resolve).open(); });
+  const p = preview;
+  const reasons = [...(p.linksOff === true ? [t("batch.stopped.links-off")] : []), t("modal.preview.traces"), t("modal.preview.recent")];
+  const notes = decided ? [t("modal.preview.entries")] : [];
+  if (p.stopped !== undefined) notes.unshift(t(`batch.stopped.${p.stopped}`));
+  const write = p.changes.length > 0 && p.stopped === undefined;
+  return openPreviewCard(app, {
+    title: t("modal.preview.title"), heading: tn("modal.preview.heading", p.changes.length), reasons, notes, diff,
+    groups: (showDiff) => runGroups(p, showDiff),
+    // Der Name aus der Vorschau, mit aufgelöster Namenskollision: `previewNote` kennt die anderen Notizen des Laufs nicht.
+    diffName: (path) => ({ key: "modal.preview.newName", value: p.changes.find((c) => c.path === path)?.newName ?? null }),
+    write: write ? { label: tn("modal.preview.write", p.changes.length), disabled: p.linksOff === true } : null,
+  });
 }

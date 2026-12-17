@@ -1,11 +1,15 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { Platform, PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
+import { visibleVaultFile } from "../../../kit/visible-path";
 import type { PseudonymizerApp } from "./app";
-import { loadSettings, RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
+import { importProfileProblems, loadSettings, RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
+import { importMemoryRows, importProfilesDefinition, type ImportSettingsHost } from "./import-settings";
+import type { PatternSet } from "../core/patterns";
 import { lineListSettingDefinition } from "../../../kit-obsidian/line-list-setting";
 import { getLang, t } from "../../../kit/i18n";
 import { confirmAction, type ConfirmOptions } from "../../../kit-obsidian/confirm";
 import { FolderSuggest } from "../../../kit-obsidian/folder-suggest";
+import { refreshSettingsTab } from "../../../kit-obsidian/settings_walker";
 import { installSettingsOverviewRefresh, settingsOverviewDefinitions, type SettingsArea } from "../../../kit-obsidian/settings-overview";
 import { buildSegmentedControl } from "../../../kit-obsidian/segmented-control";
 import { statusBarSettingDefinition } from "../../../kit-obsidian/status-bar-item";
@@ -13,10 +17,21 @@ import { statusBarSettingDefinition } from "../../../kit-obsidian/status-bar-ite
 const RULE_PREFIX = "rules.";
 const isRuleGroup = (x: string): x is RuleGroup => (RULE_GROUPS as readonly string[]).includes(x);
 
+/** Was die Einstellungen über die Muster-Datei sagen: Zahl der laufenden Muster, je abgelehntem der Grund, je laufendem der Hinweis. */
+export function patternStatusLines(set: PatternSet | null): { text: string; warning: boolean }[] {
+  if (set === null) return [];
+  if (set.fileError !== null) return [{ text: t(`settings.patterns.file.${set.fileError}`), warning: true }];
+  return [
+    { text: t("settings.patterns.active", set.rules.length), warning: false },
+    ...set.rejected.map((r) => ({ text: t("settings.patterns.rejected", r.name, t(`settings.patterns.reason.${r.reason}`)), warning: true })),
+    ...set.rules.filter((r) => r.nearlyBroad.length > 0).map((r) => ({ text: t("settings.patterns.nearlyBroad", r.name), warning: false })),
+  ];
+}
+
 export type FolderResult = { ok: true } | { ok: false; reason: "invalid" | "declined" };
 
 /** Was der Tab von der App braucht (`PseudonymizerApp` erfüllt es). */
-export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveSettings" | "folderLocked">;
+export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveSettings" | "folderLocked" | "patterns">;
 
 export class PseudonymizerSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly host: SettingsHost, private readonly confirm: (opts: ConfirmOptions) => Promise<boolean> = (opts) => confirmAction(app, opts)) {
@@ -42,9 +57,13 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
         kind: "fach",
         name: t("settings.group.rules"),
         desc: t("settings.area.rulesDesc"),
-        items: RULE_GROUPS.map((g): SettingDefinitionItem => ({
-          name: t(`settings.rule.${g}`), desc: t(`settings.rule.${g}Desc`), control: { type: "toggle", key: RULE_PREFIX + g },
-        })),
+        items: [
+          ...RULE_GROUPS.map((g): SettingDefinitionItem => ({
+            name: t(`settings.rule.${g}`), desc: t(`settings.rule.${g}Desc`), control: { type: "toggle", key: RULE_PREFIX + g },
+          })),
+          { name: t("settings.ids.name"), desc: t("settings.ids.desc"), control: { type: "toggle", key: "replaceIds" } },
+          { name: t("settings.patterns.name"), desc: t("settings.patterns.desc"), render: (s) => { this.renderPatternFile(s); } },
+        ],
       },
       {
         kind: "fach",
@@ -62,6 +81,8 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
           },
         })],
       },
+      // Der Import liest Ordner außerhalb des Vaults: am Telefon gibt es ihn nicht, also auch keine Profile.
+      ...(Platform.isDesktopApp ? [this.importArea()] : []),
       {
         kind: "storage",
         items: [{ name: t("settings.folder.name"), desc: t("settings.folder.desc"), render: (s) => { this.renderFolder(s); } }],
@@ -79,6 +100,23 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
     ];
   }
 
+  private importArea(): SettingsArea {
+    const s = this.host.settings;
+    const host: ImportSettingsHost = {
+      app: this.app,
+      profiles: () => s.importProfiles,
+      tableFolder: () => s.folder,
+      save: async (profiles) => { s.importProfiles = profiles; await this.host.saveSettings(); },
+      update: () => { refreshSettingsTab(this); },
+    };
+    return {
+      kind: "fach",
+      name: t("settings.group.import"),
+      status: () => (s.importProfiles.some((p) => importProfileProblems(p, s.folder).length > 0) ? "warning" : null),
+      items: [{ name: t("settings.import.intro"), desc: t("settings.import.introDesc") }, importProfilesDefinition(host), ...importMemoryRows(host)],
+    };
+  }
+
   /** Host-Vertrag der deklarativen Controls (nativ ab 1.13 und im Kit-Walker). */
   getControlValue(key: string): unknown {
     const s = this.host.settings;
@@ -88,6 +126,7 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
     }
     switch (key) {
       case "showStatusBar": return s.showStatusBar;
+      case "replaceIds": return s.replaceIds;
       case "copyMode": return s.copyMode;
       case "folder": return s.folder;
       default: return undefined;
@@ -102,6 +141,8 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
       s.rules[g] = Boolean(value);
     } else if (key === "showStatusBar") {
       s.showStatusBar = Boolean(value);
+    } else if (key === "replaceIds") {
+      s.replaceIds = Boolean(value);
     } else if (key === "copyMode") {
       if (value !== "placeholder" && value !== "as-shown") return;
       s.copyMode = value;
@@ -145,6 +186,33 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
         });
       });
     });
+  }
+
+  private renderPatternFile(setting: Setting): void {
+    setting.setName(t("settings.patterns.name")).setDesc(t("settings.patterns.desc"));
+    const status = setting.descEl.createDiv({ cls: "pseu-note" });
+    const show = async (): Promise<void> => {
+      const lines = patternStatusLines(await this.host.patterns());
+      status.empty();
+      for (const line of lines) status.createDiv({ text: line.text, cls: line.warning ? "pseu-warning" : "" });
+    };
+    setting.addText((tx) => {
+      tx.setValue(this.host.settings.patternFile);
+      tx.inputEl.setAttribute("aria-label", t("settings.patterns.name"));
+      tx.inputEl.addEventListener("blur", () => {
+        const raw = tx.getValue().trim();
+        if (raw === this.host.settings.patternFile) { void show(); return; }
+        const next = raw === "" ? "" : visibleVaultFile(raw, ".json");
+        if (next === null) {
+          status.setText(t("settings.patterns.invalidPath"));
+          tx.setValue(this.host.settings.patternFile);
+          return;
+        }
+        this.host.settings.patternFile = next;
+        void this.host.saveSettings().then(show);
+      });
+    });
+    void show();
   }
 
   private renderCopyMode(setting: Setting): void {

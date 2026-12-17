@@ -1,8 +1,9 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import { listPersons, type PersonOption } from "../core/forget-plan";
 import type { MemoryTable } from "../core/memory-table";
 import { rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
+import { UNCHECKED_MESSAGE } from "../core/patterns";
 import { applyPlan, planSelection, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
 import { editAtomic, readNoteText, swapNote } from "../../../kit/note-edit";
@@ -175,7 +176,7 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
         case "not-ready": h.ui.notify("notice.notSetUp"); break;
         case "locked": h.ui.notify("notice.locked"); break;
         case "cancelled": h.ui.notify("notice.note.cancelled"); break;
-        case "deferred": h.ui.notify("notice.note.deferred"); break;
+        case "deferred": h.ui.notify(result.message === UNCHECKED_MESSAGE ? "notice.note.unchecked" : "notice.note.deferred"); break;
         case "storage-failed": h.ui.notify("notice.note.storage"); break;
         default: h.ui.notify("notice.failed");
       }

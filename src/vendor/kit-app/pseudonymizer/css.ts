@@ -1,13 +1,15 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
 import { ACTION_NOTICE_CSS } from "../../kit-obsidian/action-notice";
 import { HUB_CSS } from "../../kit-obsidian/hub";
 import { LINE_LIST_CSS } from "../../kit-obsidian/line-list-setting";
+import { NAMED_LIST_SETTINGS_CSS } from "../../kit-obsidian/named-list-settings";
 import { PLAN_CARD_CSS } from "../../kit-obsidian/plan-card";
 import { SNAPSHOT_BROWSER_CSS } from "../../kit-obsidian/snapshot-browser";
 import { PROMPT_TEXT_CSS } from "../../kit-obsidian/prompt-text";
+import { RECOVERY_CODE_MODAL_CSS } from "../../kit-obsidian/code-modals";
 import { REDLINE_CSS } from "../../kit-obsidian/redline";
 import { REVIEW_LIST_CSS } from "../../kit-obsidian/review-list";
 import { SEGMENTED_CONTROL_CSS } from "../../kit-obsidian/segmented-control";
@@ -55,30 +57,6 @@ const OWN_1 = `/* Eintrag in der Statusleiste: ein echter Knopf (Tastatur, Fokus
 }
 
 /* Wiederherstellungs-Code: Gruppen, die am Zeilenende umbrechen. */
-.pseu-code {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--size-2-2) var(--size-4-1);
-  margin: var(--size-4-3) 0;
-  padding: var(--size-4-3);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  font-family: var(--font-monospace);
-  font-size: var(--font-ui-medium);
-  user-select: text;
-}
-.pseu-code-sep { color: var(--text-faint); }
-.pseu-code-actions { margin-bottom: var(--size-4-2); }
-.pseu-code-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
-.pseu-code-confirm {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  margin: var(--size-4-3) 0;
-}
-/* Tippfläche am Telefon (UI-STANDARD). */
-.is-mobile .pseu-code-confirm, .is-mobile .pseu-code-copy { min-height: var(--size-4-12); }
 
 /* Einrichten-Fenster und Reiter „Geräte und Schlüssel“. */
 .pseu-field-label { margin-bottom: var(--size-2-1); font-weight: var(--font-semibold); }
@@ -167,6 +145,7 @@ const OWN_4 = `/* Prüffenster für neue Fundstellen (Spec 8.5): Kopfzeile, Kart
 .pseu-review { display: flex; flex-direction: column; gap: var(--size-4-3); min-height: 0; }
 .pseu-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
 .pseu-review-summary { color: var(--text-muted); font-size: var(--font-ui-small); }
+.pseu-review-summary + .pseu-review-scroll { margin-top: var(--size-4-3); }
 .pseu-review-known-list { flex: 1 0 100%; margin: 0; padding-inline-start: var(--size-4-5); color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .pseu-review-scroll { display: flex; flex-direction: column; gap: var(--size-4-3); max-height: 60vh; overflow-y: auto; }
 .pseu-review-toggle { align-self: flex-start; min-height: calc(var(--size-4-10) + var(--size-4-1)); }
@@ -201,4 +180,4 @@ const OWN_5 = `/* Lauf über Ordner oder Vault: Leiste der Mehrfachauswahl und U
 /** Nur die eigenen Regeln, ohne die Kit-Konstanten (Tests prüfen daran). */
 export const PSEUDONYMIZER_OWN_CSS = [OWN_0, OWN_1, OWN_2, OWN_3, OWN_4, OWN_5].join("\n\n");
 
-export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim()].join("\n\n") + "\n";
+export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), RECOVERY_CODE_MODAL_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), NAMED_LIST_SETTINGS_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim()].join("\n\n") + "\n";

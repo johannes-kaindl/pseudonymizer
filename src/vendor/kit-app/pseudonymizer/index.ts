@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer als App im Kit (Welle 42): ersetzt personenbezogene Daten durch stabile Platzhalter, hält die Zuordnung verschlüsselt in einer Gerätedatei je Gerät und setzt den Klartext beim Anzeigen und Kopieren
  *  wieder ein; Befehle, Ansicht, Einstellungs-Tab, Statusleiste, Obsidian-CLI und die Plugin-API v1 (Vertrag `pure/pseudonymizer-source`). Das Plugin trägt nur noch Manifest, `main.ts`
  *  (`extends Plugin`, ruft `mountPseudonymizer`), `styles.css` (Kopie von `PSEUDONYMIZER_CSS` aus `./css`, nicht aus diesem Index) und Doku; vendort wird `src/apps/pseudonymizer/` über `tools/kit-sync` nach
@@ -20,7 +20,7 @@ const FIELDS = ["settings", "device", "api", "memory", "engine", "tableStore", "
 /** … und Methoden; `exposeSeam` bindet sie an die App. */
 const METHODS = [
   "state", "run", "onChange", "emitChange", "openView", "refreshTables", "saveSettings", "folderLocked", "devicesModel",
-  "runPseudonymizeSelection", "runPseudonymizeNote", "runPseudonymizeFolder", "runPseudonymizeVault", "runRestoreRun", "runForget", "runReplaceKey", "runRemoveDevice", "runSetUp", "runEnterCode", "runShowCode",
+  "runPseudonymizeSelection", "runPseudonymizeNote", "runPseudonymizeFolder", "runPseudonymizeVault", "runReplaceIdsFolder", "runReplaceIdsVault", "runRestoreRun", "runForget", "runReplaceKey", "runRemoveDevice", "runSetUp", "runEnterCode", "runShowCode",
 ] as const;
 
 /** Was am Plugin-Objekt liegt (`deviceId` dazu, es ist privat an der App). */

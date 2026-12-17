@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/obsidian/snapshot-browser.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/obsidian/snapshot-browser.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // „Stände dieser Datei“ (Welle 42, K-A, Design Runde A, F2 und F3): jedes schreibende Plugin zeigt die Stände, die es selbst gesichert hat, und holt sie ohne Dateimanager zurück.
 //
 // - **Liste:** die Stände je Datei (`listFileSnapshots`) als `version-list` im Modus `action` mit den Gruppen Heute / Tage / Wochen / Monate, darunter die Läufe aus `listRuns`, die den Pfad berühren (`runTouches`).
@@ -45,8 +45,8 @@ export interface SnapshotBrowserOptions {
   now?: () => Date;
   /** Wie `RunSnapshotOptions.bareBinaryMoves`: gilt für das Zurückholen eines Laufs. */
   bareBinaryMoves?: boolean;
-  /** Nach jedem Zurückholen, damit das Plugin seine Ansicht neu liest. Beim Zurückholen eines Laufs mit dessen Kennung (`RunInfo.id`), bei einem einzelnen Stand ohne. */
-  onRestored?: (runId?: string) => void;
+  /** Nach jedem Zurückholen, damit das Plugin seine Ansicht neu liest. Beim Zurückholen eines Laufs mit dessen Kennung (`RunInfo.id`) und den zurückgeholten Pfaden, bei einem einzelnen Stand ohne beides. */
+  onRestored?: (runId?: string, restored?: readonly string[]) => void;
   /** Nur ansehen: kein Knopf zum Zurückholen, nichts wird geschrieben oder gelöscht. Für die Stände eines FREMDEN Plugins (`listSnapshotsAcross`): ein Zurückholen sicherte sonst in dessen Ordner und dünnte dort aus. */
   readOnly?: boolean;
   /** Die Stände sind Binärdateien (Bank-CSV in Latin-1, Bilder): kein Textvergleich, nur die Größen, Zurückholen über die Bytes (`restoreFileSnapshot({ binary: true })`). Läufe bleiben, wie sie sind. */
@@ -296,7 +296,7 @@ class SnapshotBrowserModal extends Modal {
         const outcome = await restoreRunInteractive(this.app, { pluginId, legacy, seal, io, policy, calendar, allowPath, bareBinaryMoves, id: run.id, now: this.o.now?.(), strings: { lang: strings?.lang, ...strings?.run } });
         if (outcome.status === "sealed" && outcome.discarded) await this.showList();
         if (outcome.status !== "restored") return;
-        this.o.onRestored?.(run.id);
+        this.o.onRestored?.(run.id, outcome.restored);
         await this.showList();
       });
     };
@@ -449,7 +449,7 @@ class RunList {
       const outcome = await restoreRunInteractive(this.app, { pluginId, legacy, seal, io, policy, calendar, allowPath, bareBinaryMoves, confirm, id: run.id, now: this.o.now?.(), strings: { lang: strings?.lang, ...strings?.run } });
       if (outcome.status === "sealed" && outcome.discarded) await this.show();
       if (outcome.status !== "restored") return;
-      this.o.onRestored?.(run.id);
+      this.o.onRestored?.(run.id, outcome.restored);
       await this.show();
     } finally {
       this.busy = false;

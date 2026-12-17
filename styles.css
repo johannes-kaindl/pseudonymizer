@@ -1,4 +1,4 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.154.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.159.4, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 /* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
 .okit-segmented {
@@ -168,30 +168,6 @@ button.okit-hub-more.is-hidden { display: none; }
 }
 
 /* Wiederherstellungs-Code: Gruppen, die am Zeilenende umbrechen. */
-.pseu-code {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--size-2-2) var(--size-4-1);
-  margin: var(--size-4-3) 0;
-  padding: var(--size-4-3);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  font-family: var(--font-monospace);
-  font-size: var(--font-ui-medium);
-  user-select: text;
-}
-.pseu-code-sep { color: var(--text-faint); }
-.pseu-code-actions { margin-bottom: var(--size-4-2); }
-.pseu-code-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
-.pseu-code-confirm {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  margin: var(--size-4-3) 0;
-}
-/* Tippfläche am Telefon (UI-STANDARD). */
-.is-mobile .pseu-code-confirm, .is-mobile .pseu-code-copy { min-height: var(--size-4-12); }
 
 /* Einrichten-Fenster und Reiter „Geräte und Schlüssel“. */
 .pseu-field-label { margin-bottom: var(--size-2-1); font-weight: var(--font-semibold); }
@@ -278,6 +254,32 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 /* Die Meldung ist Text (der zweite Kanal neben der Randfarbe); leer behält sie ihren Platz nicht, der Dialog darf beim ersten Fehler wachsen. */
 .okit-prompt-error { margin: var(--size-4-1) 0 0; color: var(--text-error); font-size: var(--font-ui-small); }
 .okit-prompt-error:empty { display: none; }
+
+/* Wiederherstellungs-Code: Gruppen, die am Zeilenende umbrechen. */
+.okit-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2-2) var(--size-4-1);
+  margin: var(--size-4-3) 0;
+  padding: var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-medium);
+  user-select: text;
+}
+.okit-code-sep { color: var(--text-faint); }
+.okit-code-actions { margin-bottom: var(--size-4-2); }
+.okit-code-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
+.okit-code-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin: var(--size-4-3) 0;
+}
+/* Tippfläche am Telefon (UI-STANDARD). */
+.is-mobile .okit-code-confirm, .is-mobile .okit-code-copy { min-height: var(--size-4-12); }
 
 /* Kit: text-swap (obsidian-kit 0.106.0) */
 /* Eingeblendete Stelle in der Lesesicht: die Art steht in der Linie (gepunktet = Klartext, gestrichelt = nicht lesbar, doppelt = vergessen), nicht in der Farbe. */
@@ -609,6 +611,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .pseu-review { display: flex; flex-direction: column; gap: var(--size-4-3); min-height: 0; }
 .pseu-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
 .pseu-review-summary { color: var(--text-muted); font-size: var(--font-ui-small); }
+.pseu-review-summary + .pseu-review-scroll { margin-top: var(--size-4-3); }
 .pseu-review-known-list { flex: 1 0 100%; margin: 0; padding-inline-start: var(--size-4-5); color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .pseu-review-scroll { display: flex; flex-direction: column; gap: var(--size-4-3); max-height: 60vh; overflow-y: auto; }
 .pseu-review-toggle { align-self: flex-start; min-height: calc(var(--size-4-10) + var(--size-4-1)); }
@@ -824,6 +827,16 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-line-list > .setting-item-info { flex: 1 1 100%; }
 .okit-line-list > .setting-item-control { flex: 1 1 100%; justify-content: flex-start; margin-top: var(--size-4-2); }
 .okit-line-list-textarea { width: 100%; min-height: 6em; resize: vertical; font-family: var(--font-monospace); }
+
+.okit-named-list-row > .setting-item-info { cursor: pointer; }
+.okit-named-list-wide { flex-wrap: wrap; }
+.okit-named-list-wide > .setting-item-info { flex: 1 1 100%; margin-inline-end: 0; }
+.okit-named-list-wide > .setting-item-control { flex: 1 1 100%; }
+.okit-named-list-wide > .setting-item-control > input[type="text"], .okit-named-list-wide > .setting-item-control > textarea { width: 100%; box-sizing: border-box; }
+.okit-named-list-wide > .setting-item-control > textarea { resize: vertical; }
+.okit-named-list-modal [aria-invalid="true"], .okit-named-list-modal [aria-invalid="true"]:focus { border-color: var(--text-error); }
+.okit-named-list-error { margin: var(--size-4-1) 0; color: var(--text-error); font-size: var(--font-ui-small); }
+.okit-named-list-error:empty { display: none; }
 
 /* Der Wirt steht in der Kartengruppe wie eine Zeile: seitlicher Abstand und Trennlinie wie bei den Nachbarn. flow-root hält die Abstände der Kinder im Wirt. */
 .setting-group .okit-setting-body:not(.setting-item) { display: flow-root; position: relative; padding-inline: var(--setting-items-padding-x); }

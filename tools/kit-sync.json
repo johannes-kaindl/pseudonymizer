@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.154.0"
+      "ref": "0.159.4"
     },
     "code-kit": {
-      "ref": "0.124.0"
+      "ref": "0.129.2"
     }
   },
   "targets": [
@@ -53,7 +53,24 @@
         "format-bytes",
         "run-manifest",
         "run-state",
-        "split-list"
+        "split-list",
+        "frontmatter-field",
+        "glob-match",
+        "key-store",
+        "list-summary",
+        "pension-id",
+        "regex-ambiguity",
+        "regex-compile",
+        "regex-evaluate",
+        "regex-execute",
+        "regex-probe",
+        "regex-relax",
+        "string-list",
+        "tax-id",
+        "timeout",
+        "typed-emitter",
+        "user-regex",
+        "validate-input"
       ]
     },
     {
@@ -64,7 +81,9 @@
         "clipboard",
         "key-envelope",
         "key-ratchet",
-        "macrotask-pause"
+        "macrotask-pause",
+        "blob-worker",
+        "regex-worker"
       ],
       "rewrite": [
         [
@@ -99,7 +118,14 @@
         "ocr-provider",
         "tasknotes-source",
         "vault-crews-source",
-        "vault-write-guard"
+        "vault-write-guard",
+        "import-ledger",
+        "pseudonymize-mode",
+        "section-append",
+        "tasknotes-provider",
+        "tool-provider",
+        "visible-path",
+        "filename-sanitizer-source"
       ],
       "rewrite": [
         [
@@ -161,7 +187,14 @@
         "sidebar-view",
         "snapshot-browser",
         "snapshot-strings",
-        "version-list"
+        "version-list",
+        "code-modals",
+        "create-note",
+        "desktop-require",
+        "folder-read-port",
+        "global-search",
+        "named-list-settings",
+        "safe-file-name"
       ],
       "rewrite": [
         [

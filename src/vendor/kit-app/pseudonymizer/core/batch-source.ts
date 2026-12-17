@@ -1,10 +1,10 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/core/batch-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/core/batch-source.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Quelle eines Laufs über viele Notizen (Spec pseudonymisierung-im-stapel §4 Schritt 1). Rein: die Dateiliste kommt vom Aufrufer.
 import { selectCandidates, type FileCandidate, type FileFilter } from "../../../kit/file-filter";
 import { isInFolder } from "../../../kit/folder-scope";
 
-/** Warum eine Datei im Geltungsbereich nicht angefasst wird. `mail`, `not-text` und `unreadable` zeigen sich erst beim Lesen. */
-export type SkipReason = "mail" | "table-folder" | "config-folder" | "omitted" | "not-text" | "unreadable";
+/** Warum eine Datei im Geltungsbereich nicht angefasst wird. `mail`, `not-text` und `unreadable` zeigen sich erst beim Lesen; `properties` nur beim Import (Eigenschaften, die nicht vollständig geprüft werden können). */
+export type SkipReason = "mail" | "table-folder" | "config-folder" | "omitted" | "not-text" | "unreadable" | "properties" | "unchecked";
 
 export interface SkippedFile { path: string; reason: SkipReason }
 

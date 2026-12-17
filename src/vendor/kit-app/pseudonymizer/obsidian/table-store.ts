@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/table-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/table-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Gerätedateien öffnen, vereinigen und abbruchsicher schreiben (Bauplan Aufgabe 11; Spec 8.2, 8.3, 11.2).
 //
 // Dies ist die sicherheitstragende Schicht des Plugins. Sie verbindet vier Dinge, die sie nicht selbst können muss: die Ablage (Kit `device-files`: Bytes hinein und heraus,
@@ -64,7 +64,7 @@ import type { MemoryTable } from "../core/memory-table";
 import { closingDeviceId, decodeClosing, decodePayload, encodeClosing, encodePayload, isClosingId, type DevicePayload, type PlaceholderLanguage } from "../core/payload";
 import { classifyFile, codeStandOf, mustAdvanceBeforeWrite, type DeviceView, type FileHead, type WrittenAtStand } from "../core/protocol";
 import { deriveStatus, type LockReason } from "../core/status";
-import type { KeyStore } from "./key-store";
+import type { KeyStore } from "../../../kit/key-store";
 
 // ── Typen ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

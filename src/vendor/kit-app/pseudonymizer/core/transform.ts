@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -71,16 +71,19 @@ import {
   detectGreeting,
   detectHeader,
   detectIban,
+  detectPensionId,
   detectPhone,
   detectPostalAddress,
   detectSalutation,
   detectSignature,
+  detectTaxId,
   type Detector,
   type Finding,
   type FindingKind,
 } from "../../../kit/pii-detect";
 import { listReplaceableSpans, type TextRange } from "../../../kit/replaceable-spans";
 import type { TransformEntity, TransformRequest } from "../../../kit/pseudonymizer-source";
+import { startPatternRun, type PatternFound, type PatternSet } from "./patterns";
 import type { RuleGroup } from "./settings";
 
 // ---- Typen -------------------------------------------------------------------------------------------------------------------------------------
@@ -88,12 +91,12 @@ import type { RuleGroup } from "./settings";
 /** Was der Aufrufer und der Nutzer schon entschieden haben: „hier lassen“ für ein Dokument und die Ausnahmeliste („immer lassen“). */
 export interface Decisions { keepHere(documentKey: string, value: string): boolean; isException(value: string): boolean }
 
-export type CandidateKind = "person" | "organisation" | "mail" | "phone" | "address" | "iban";
+export type CandidateKind = "person" | "organisation" | "mail" | "phone" | "address" | "iban" | "number";
 
 /** Eine offene Fundstelle. `partId` ist `""` für einen Wert aus `entities` (er steht in keinem Teil; `entity` nennt den Index). `confidence` ist 0,9 (hoch), 0,6 (mittel) oder 0,3 (niedrig).
  *  `suggestedOwner` ist der Wert, an den die STRUKTUR diese Fundstelle bindet (das Paar aus dem Mail-Kopf: bei einer Adresse der Name, bei einem Namen die Adresse); ohne Strukturbeleg `null`
  *  (Spec 8.1 Leitplanke 1: sonst „gehört niemandem“). */
-export type Candidate = { value: string; kind: CandidateKind; partId: string; start: number; end: number; confidence: number; suggestedOwner: string | null; entity?: number };
+export type Candidate = { value: string; kind: CandidateKind; partId: string; start: number; end: number; confidence: number; suggestedOwner: string | null; entity?: number; auto?: true };
 
 /** Eine geplante Ersetzung. `placeholder` ist der Text für einen bekannten Wert, `null` für einen offenen (dann hängt `candidate` daran). */
 export interface PlannedEdit { partId: string; start: number; end: number; value: string; field: PlaceholderField | null; kind: CandidateKind; placeholder: string | null; candidate: Candidate | null }
@@ -103,7 +106,7 @@ export interface EntitySlot { value: string; field: PlaceholderField | null; kin
 export interface PlannedEntity { name?: EntitySlot; email?: EntitySlot }
 
 /** `replacements`: Wortlaut eines bekannten Werts, wie er im Text stand, zu seinem Platzhalter. `candidates`: Entities zuerst, dann nach Teil und Stelle. */
-export type PlanResult = { replacements: Map<string, string>; candidates: Candidate[]; edits: PlannedEdit[]; entities: PlannedEntity[] };
+export type PlanResult = { replacements: Map<string, string>; candidates: Candidate[]; edits: PlannedEdit[]; entities: PlannedEntity[]; incomplete?: true };
 
 /** Die Antwort zu einem Kandidaten (eine Karte je Wert, `candidateKey`). `replace`: bei Person oder Organisation neuer Eintrag mit `carrier` (Vorgabe: Person) oder ein weiterer Name für `entry`;
  *  bei Adresse, Telefon, Mail oder IBAN gehört der Wert `owner`: dem vorgeschlagenen Besitzer (`"suggested"`, Vorgabe wenn es einen gibt), niemandem (`"nobody"`, sonst Vorgabe) oder einem Eintrag. */
@@ -114,8 +117,12 @@ export type Answer =
 
 // ---- kleine Helfer -----------------------------------------------------------------------------------------------------------------------------
 
-const FIELD_OF_KIND: Readonly<Record<CandidateKind, PlaceholderField | null>> = { person: null, organisation: null, mail: "mail", phone: "phone", address: "address", iban: "iban" };
-const KIND_OF_FINDING: Readonly<Record<FindingKind, CandidateKind>> = { person: "person", email: "mail", phone: "phone", iban: "iban", address: "address" };
+const FIELD_OF_KIND: Readonly<Record<CandidateKind, PlaceholderField | null>> = { person: null, organisation: null, mail: "mail", phone: "phone", address: "address", iban: "iban", number: "number" };
+const KIND_OF_FINDING: Readonly<Record<FindingKind, CandidateKind>> = { person: "person", email: "mail", phone: "phone", iban: "iban", address: "address", number: "number" };
+
+/** Eine Kennnummer im Sinn der Regel „ohne Rückfrage“: IBAN, Steuer-ID, Rentenversicherungsnummer, jeweils mit gültiger Prüfziffer (die Erkenner des Kits melden sie nur dann). Eine von Hand markierte oder per
+ *  Muster-Datei gefundene Nummer gehört nicht dazu: diese Fundstellen sind keine Kennnummer-Erkenner. */
+const isIdentifier = (f: Finding): boolean => f.kind === "iban" || (f.kind === "number" && (f.rule === "tax-id" || f.rule === "pension-id"));
 const CONFIDENCE = { high: 0.9, medium: 0.6, low: 0.3 } as const;
 /** Über den Rängen der Erkenner (0 bis 2): eine bekannte Form schlägt einen gleich langen Erkenner, ein Wert der Sperrliste schlägt beide. */
 const RANK_KNOWN = 4;
@@ -171,6 +178,19 @@ export function uniqueCandidates(candidates: readonly Candidate[]): Candidate[] 
     else if (had.suggestedOwner === null && c.suggestedOwner !== null) out.set(k, { ...had, suggestedOwner: c.suggestedOwner });
   }
   return [...out.values()];
+}
+
+/** Die Fundstellen, die eine Rückfrage brauchen. Mit `autoIds` (Einstellung „Kennnummern ohne Rückfrage ersetzen“) bleibt eine Kennnummer-Fundstelle draußen, wenn jede Fundstelle desselben Werts eine ist; sie
+ *  bekommt dann in `applyPlan` die Vorgabe der Engine (ersetzen, Besitzer nur aus der Struktur). Ohne `autoIds` sind es alle. */
+export function openCandidates(candidates: readonly Candidate[], autoIds: boolean): Candidate[] {
+  if (!autoIds) return [...candidates];
+  const open = new Set(candidates.filter((c) => c.auto !== true).map(candidateKey));
+  return candidates.filter((c) => open.has(candidateKey(c)));
+}
+
+/** Der Plan nur mit den Kennnummern unter den Kandidaten (Lauf „Nur Kennnummern“): alles andere Offene wird nicht ersetzt und nicht gefragt; was die Tabelle schon kennt, wird wie sonst ersetzt. */
+export function onlyAutoCandidates(plan: PlanResult): PlanResult {
+  return { ...plan, candidates: plan.candidates.filter((c) => c.auto === true) };
 }
 
 // ---- Bereiche ----------------------------------------------------------------------------------------------------------------------------------
@@ -341,6 +361,8 @@ function scanForms(view: string, set: FormSet, filename = false): ScanHit[] {
 const DETECTORS: readonly { group: RuleGroup; run: Detector }[] = [
   { group: "patterns", run: detectEmail },
   { group: "patterns", run: detectIban },
+  { group: "patterns", run: detectTaxId },
+  { group: "patterns", run: detectPensionId },
   { group: "patterns", run: detectPhone },
   { group: "header-lines", run: detectHeader },
   { group: "salutation", run: detectGreeting },
@@ -357,7 +379,7 @@ type KeepFn = (field: PlaceholderField | null, text: string) => boolean;
 
 /** Wer in `keep` steht, in der Ausnahmeliste oder für dieses Dokument „hier lassen“: in der Form des jeweiligen Feldes verglichen. */
 function keepMatcher(keep: readonly string[], decisions: Decisions, documentKey: string): KeepFn {
-  const fields: (PlaceholderField | null)[] = [null, "mail", "phone", "address", "iban"];
+  const fields: (PlaceholderField | null)[] = [null, "mail", "phone", "address", "iban", "number"];
   const set = new Set<string>();
   for (const k of keep) for (const f of fields) { const key = normalizeTableValue(f, k); if (key !== "") set.add(`${f ?? ""}|${key}`); }
   return (field, text) => set.has(`${field ?? ""}|${normalizeTableValue(field, text)}`) || decisions.isException(text) || decisions.keepHere(documentKey, text);
@@ -384,7 +406,7 @@ function signatureOwner(view: string, f: Finding, names: readonly Finding[]): st
   return best !== null && !hasBlankLine(view.slice(best.end, f.start)) ? best.text : null;
 }
 
-interface Hit { start: number; end: number; text: string; field: PlaceholderField | null; kind: CandidateKind; rank: number; kept: boolean; placeholder: string | null; confidence: number; owner: string | null }
+interface Hit { start: number; end: number; text: string; field: PlaceholderField | null; kind: CandidateKind; rank: number; kept: boolean; placeholder: string | null; confidence: number; owner: string | null; auto: boolean }
 
 const kindOfField = (f: PlaceholderField | null): CandidateKind => (f === null ? "person" : f);
 
@@ -505,11 +527,34 @@ function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly
   return out;
 }
 
+/** Was die eigenen Muster gefunden haben, je gelesenem Text (vorab im Worker gelesen, `planWithPatterns`). */
+export interface PatternReads { fileError: boolean; of: (text: string) => PatternFound }
+
+/** Die Texte, die die Muster je Teil lesen. Ein Dateiname wird dreimal gelesen (roh, nur `_` als Leerzeichen, `_` und `-` als Leerzeichen). */
+function patternTexts(part: TransformRequest["parts"][number], view: string): Set<string> {
+  return new Set(part.kind === "filename" ? [part.value, part.value.replace(/_/g, " "), view] : [view]);
+}
+
+/** `planTransform` mit den Mustern der Muster-Datei: erst alle Texte im Worker lesen (ein gemeinsames Zeitbudget), dann planen. */
+export async function planWithPatterns(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternSet | null = null): Promise<PlanResult> {
+  if (patterns === null) return planTransform(req, table, decisions, enabled, lang);
+  const run = startPatternRun(patterns);
+  const found = new Map<string, PatternFound>();
+  for (const part of req.parts) {
+    if (part.value === "") continue;
+    const { view, ranges } = viewOf(part);
+    if (ranges.length === 0) continue;
+    for (const text of patternTexts(part, view)) if (!found.has(text)) found.set(text, await run(text));
+  }
+  return planTransform(req, table, decisions, enabled, lang, { fileError: patterns.fileError !== null, of: (text) => found.get(text) ?? { hits: [], complete: false } });
+}
+
 /**
  * Was in der Anfrage steht und was die Tabelle dazu sagt. Ändert nichts. `enabled` schaltet die Regelgruppen der Erkenner ab: ein abgeschalteter Erkenner meldet keinen Kandidaten, ersetzt aber, was die
  * Tabelle schon kennt (ein bekannter Wert verschwindet nicht, weil eine Gruppe aus ist). `lang` ist die Sprache der Platzhalter-Wörter (Spec 8.1).
+ * `patterns` sind die Fundstellen der eigenen Muster der Muster-Datei; ihre Fundstellen gehen in dieselbe Auflösung wie die der Erkenner. `incomplete`: mindestens ein Teil ist damit nicht ganz geprüft.
  */
-export function planTransform(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de"): PlanResult {
+export function planTransform(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternReads | null = null): PlanResult {
   const keep = keepMatcher(req.keep ?? [], decisions, req.documentKey);
   const lookup = (field: PlaceholderField | null, text: string): string | null => formatFound(tableFindValue(table, field, text), lang);
 
@@ -583,18 +628,20 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
     }
   });
 
+  let incomplete = patterns !== null && patterns.fileError;
+
   for (const part of req.parts) {
     if (part.value === "") continue;
     const { view, ranges } = viewOf(part);
     if (ranges.length === 0) continue;
     const hits: Hit[] = [];
-    const push = (start: number, end: number, field: PlaceholderField | null, kind: CandidateKind, rank: number, confidence: number, tag: Tag | null, owner: string | null = null, raw?: string): void => {
+    const push = (start: number, end: number, field: PlaceholderField | null, kind: CandidateKind, rank: number, confidence: number, tag: Tag | null, owner: string | null = null, raw?: string, auto = false): void => {
       if (end <= start || !inside(ranges, start, end)) return;
       const seen = raw ?? view.slice(start, end);
       const text = part.kind === "filename" ? (filenameOriginal.get(filenameKey(field, seen)) ?? seen) : seen;
       const placeholder = lookup(field, text);
       const kept = tag === "keep" || keep(field, text);
-      hits.push({ start, end, text, field, kind, rank: kept ? RANK_KEPT : placeholder !== null ? RANK_KNOWN : rank, kept, placeholder: kept ? null : placeholder, confidence, owner });
+      hits.push({ start, end, text, field, kind, rank: kept ? RANK_KEPT : placeholder !== null ? RANK_KNOWN : rank, kept, placeholder: kept ? null : placeholder, confidence, owner, auto });
     };
     const formHits = part.kind === "filename" ? scanForms(view, filenameForms, true) : scanForms(view, forms);
     for (const h of formHits) {
@@ -625,7 +672,15 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
         const field = FIELD_OF_KIND[kind];
         // Eine abgeschaltete Gruppe meldet nichts Neues, aber ein bekannter Wert wird weiter ersetzt.
         if (!enabled[g.group] && lookup(field, f.text) === null && !keep(field, f.text)) continue;
-        push(f.start, f.end, field, kind, CONFIDENCE_RANK[f.confidence], CONFIDENCE[f.confidence], null, owners.get(`${String(f.start)}:${String(f.end)}`) ?? null);
+        push(f.start, f.end, field, kind, CONFIDENCE_RANK[f.confidence], CONFIDENCE[f.confidence], null, owners.get(`${String(f.start)}:${String(f.end)}`) ?? null, undefined, isIdentifier(f));
+      }
+    }
+    // Eigene Muster; der Wert ist immer der Wortlaut des Originals.
+    if (patterns !== null) {
+      for (const text of patternTexts(part, view)) {
+        const found2 = patterns.of(text);
+        if (!found2.complete) incomplete = true;
+        for (const h of found2.hits) push(h.start, h.end, FIELD_OF_KIND[h.kind], h.kind, CONFIDENCE_RANK.high, CONFIDENCE.high, null, null, part.value.slice(h.start, h.end));
       }
     }
     // Überlappung: der längere gewinnt, bei Gleichstand der Rang; `applyEdits` ist die Quelle der Regel.
@@ -637,13 +692,13 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
         replacements.set(h.text, h.placeholder);
         edits.push({ partId: part.id, start: h.start, end: h.end, value: h.text, field: h.field, kind: h.kind, placeholder: h.placeholder, candidate: null });
       } else {
-        const candidate: Candidate = { value: h.text, kind: h.kind, partId: part.id, start: h.start, end: h.end, confidence: h.confidence, suggestedOwner: partnerOf(h.field, h.text) ?? h.owner };
+        const candidate: Candidate = { value: h.text, kind: h.kind, partId: part.id, start: h.start, end: h.end, confidence: h.confidence, suggestedOwner: partnerOf(h.field, h.text) ?? h.owner, ...(h.auto ? { auto: true as const } : {}) };
         candidates.push(candidate);
         edits.push({ partId: part.id, start: h.start, end: h.end, value: h.text, field: h.field, kind: h.kind, placeholder: null, candidate });
       }
     }
   }
-  return { replacements, candidates, edits, entities };
+  return { replacements, candidates, edits, entities, ...(incomplete ? { incomplete: true as const } : {}) };
 }
 
 // ---- Von Hand markierte Stellen ------------------------------------------------------------------------------------------------------------------

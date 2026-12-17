@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/view.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ItemView } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import { VIEW_TABS, VIEW_TYPE_PSEUDONYMIZER, stateIndicator, type CommandId, type ViewTab } from "../core/commands";
@@ -32,6 +32,10 @@ export interface ViewHost {
   persons: PersonsApi;
   /** Die Liste der Läufe (Zurückholen, Verwerfen) für den Reiter „Aktionen“. */
   mountRuns(parent: HTMLElement): RunListHandle;
+  /** Die Namen der Import-Profile; am Telefon leer. */
+  importProfiles(): readonly string[];
+  /** Startet den Import eines Profils. */
+  runImport(profile: string): void;
 }
 
 const LOCK_REASONS: readonly LockReason[] = ["no-key", "table-missing", "foreign-chain", "key-opens-nothing", "unreadable", "key-corrupt", "storage-failed", "key-replaced"];
@@ -119,6 +123,10 @@ class TabPanel implements HubPanel<ViewTab> {
     const bar = root.createDiv({ cls: "pseu-actions-buttons" });
     this.button(bar, t("view.actions.folder"), "pseudonymize-folder");
     this.button(bar, t("view.actions.vault"), "pseudonymize-vault");
+    for (const name of this.host.importProfiles()) {
+      const b = bar.createEl("button", { text: t("view.actions.import", name), attr: { type: "button" } });
+      b.addEventListener("click", () => { this.host.runImport(name); });
+    }
     root.createEl("h4", { text: t("view.actions.runs") });
     if (this.runs === null) {
       this.runs = this.host.mountRuns(root);

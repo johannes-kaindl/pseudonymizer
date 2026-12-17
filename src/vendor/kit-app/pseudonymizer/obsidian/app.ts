@@ -1,7 +1,8 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
-import { Notice } from "obsidian";
+import { createSignal } from "../../../kit/typed-emitter";
+import { Notice, Platform } from "obsidian";
 import type { Plugin } from "obsidian";
 import { createApi } from "../core/api";
 import type { Engine } from "../core/engine";
@@ -14,6 +15,7 @@ import { listPersons } from "../core/forget-plan";
 import { MemoryTable } from "../core/memory-table";
 import { adoptRenamedKey } from "../../../kit/settings";
 import { loadSettings, type PseudonymizerSettings } from "../core/settings";
+import { createPatternLoader, type PatternLoader } from "./pattern-file";
 import { pickLang, t } from "../../../kit/i18n";
 import { readObsidianLanguage } from "../../../kit-obsidian/plugin-language";
 import { createDeviceFiles, defaultDeviceFilePorts, loadOrCreateDeviceId } from "../../../kit-obsidian/device-files";
@@ -24,8 +26,15 @@ import { PseudonymizerEngine } from "./engine";
 import { createReviewFn } from "./review-modal";
 import { obsidianBatchPorts } from "./batch-ports";
 import type { BatchHost } from "./batch-run";
-import { createRunSeal, type RunStore } from "./batch-undo";
-import { pseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
+import { createRunSeal, type ImportProtocol, type RunStore } from "./batch-undo";
+import { obsidianImportUi, runImportFlow, type ImportUi } from "./import-flow";
+import { obsidianImportPorts } from "./import-ports";
+import { forgetRestored, IMPORT_ORIGIN, type ImportHost, type ImportMemory } from "./import-run";
+import type { ImportProfile } from "../core/settings";
+import { actionNotice } from "../../../kit-obsidian/action-notice";
+import { pickItem } from "../../../kit-obsidian/pick-note";
+import type { RunInfo } from "../../../kit-obsidian/run-snapshot";
+import { pseudonymizePort, type PseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 import { pickFolder } from "../../../kit-obsidian/pick-note";
 import { mountRunList, openRunList, type RunListHandle, type RunListOptions } from "../../../kit-obsidian/snapshot-browser";
 import { linksFollowMoves } from "../../../kit-obsidian/link-update-setting";
@@ -34,7 +43,8 @@ import { cliStateWithoutLeaks, pseudonymizerCliActions } from "./cli";
 import { registerCliActions } from "../../../kit-obsidian/cli-actions";
 import { registerCommands, registerFolderMenu, runCommand } from "./commands";
 import { createDeviceState, type DeviceState } from "./device";
-import { createKeyStore, type KeyStore } from "./key-store";
+import { KEY_SECRET_ID } from "../core/constants";
+import { createKeyStore, type KeyStore } from "../../../kit/key-store";
 import { runForget } from "./forget";
 import { createPersonsApi, type PersonsApi } from "./persons-actions";
 import { createPersonsUi } from "./persons-ui";
@@ -69,19 +79,30 @@ function announceProblem(p: FileProblem): void {
   }
 }
 
+/** Wie ein Lauf in der Liste heißt. Ein Import nennt aus seinem Protokoll nur Zahlen. */
+export function runLabel(run: RunInfo): string {
+  const protocol = run.manifest.origin === IMPORT_ORIGIN ? (run.manifest.meta?.import as ImportProtocol | undefined) : undefined;
+  if (protocol === undefined) return t("modal.runs.origin");
+  const kinds = Object.entries(protocol.kinds).map(([kind, n]) => `${kind} ${n}`).join(", ");
+  return t("modal.runs.import", protocol.files, protocol.targets.length, kinds === "" ? t("modal.runs.import.none") : kinds);
+}
+
 export class PseudonymizerApp {
   constructor(readonly plugin: Plugin) {}
 
   get app(): Plugin["app"] { return this.plugin.app; }
 
   settings: PseudonymizerSettings = loadSettings(null);
+  private patternLoader: PatternLoader | null = null;
+  /** Die eigenen Muster, geprüft (`pattern-file.ts`); `null` ohne Muster-Datei. */
+  patterns(): ReturnType<PatternLoader> { return (this.patternLoader ??= createPatternLoader(this.app, () => this.settings.patternFile))(); }
   device!: DeviceState;
   /** Öffentliche Plugin-API v1 (`app.plugins.plugins.pseudonymizer.api`). */
   api!: PseudonymizerApi;
   /** Die Tabelle im Arbeitsspeicher; die Gerätedateien füllen sie ab Aufgabe 11, bis dahin bleibt sie leer (`not-set-up`). */
   readonly memory = new MemoryTable();
   /** Die Maschine hinter der API (Aufgabe 9: zurücksetzen und erkennen; Aufgabe 11 öffnet und schreibt, Aufgabe 13 pseudonymisiert). */
-  engine: Engine = new PseudonymizerEngine(this.memory, () => this.tableStore, { rules: () => this.settings.rules, review: (candidates, ctx) => createReviewFn(this.app)(candidates, ctx) });
+  engine: Engine = new PseudonymizerEngine(this.memory, () => this.tableStore, { rules: () => this.settings.rules, autoIds: () => this.settings.replaceIds, patterns: () => this.patterns(), review: (candidates, ctx) => createReviewFn(this.app)(candidates, ctx) });
   /** Öffnet, vereinigt und schreibt die Gerätedateien (Aufgabe 11); `null`, solange sich keine Geräte-ID festhalten lässt. */
   tableStore: TableStore | null = null;
   /** Der Schlüssel dieses Geräts im Schlüsselbund; angelegt beim Laden. */
@@ -92,7 +113,7 @@ export class PseudonymizerApp {
   private statusBar: PluginStatusBar | null = null;
   /** Die Lesesicht: Postprozessor und Auffrischen (Aufgabe 16); `setUpLivePreview` hängt die Live Preview über `onRefresh` an (Aufgabe 17). */
   reading!: ReadingHandle;
-  private readonly changeListeners = new Set<() => void>();
+  private readonly changes = createSignal({ onListenerError: () => undefined });
 
   /** Aufrufort: `mountPseudonymizer` aus `onload`; die Sprache ist dort schon gesetzt. */
   async load(): Promise<void> {
@@ -103,7 +124,7 @@ export class PseudonymizerApp {
     this.settings = loadSettings(stored);
     if (renamed) await this.plugin.saveData(this.settings);
     this.device = createDeviceState(this.app);
-    this.keys = createKeyStore(obsidianSecretStore(this.app));
+    this.keys = createKeyStore(obsidianSecretStore(this.app), KEY_SECRET_ID);
     this.api = createApi(() => this.engine, () => this.device.showPlaintext);
     this.plugin.registerView(VIEW_TYPE_PSEUDONYMIZER, (leaf) => new PseudonymizerView(leaf, {
       state: () => this.state(),
@@ -117,6 +138,8 @@ export class PseudonymizerApp {
       removeDevice: (deviceId) => { void this.runRemoveDevice(deviceId); },
       persons: this.persons(),
       mountRuns: (parent) => this.mountRuns(parent),
+      importProfiles: () => this.importProfileNames(),
+      runImport: (name) => { void this.runImport(name); },
     }));
     registerCommands(this.plugin, this);
     registerFolderMenu(this.plugin, this);
@@ -147,6 +170,11 @@ export class PseudonymizerApp {
     const actions = pseudonymizerCliActions({
       notes: noteHostPorts(this.app),
       containsPlaceholder: (text) => this.api.containsPlaceholder(text),
+      desktop: () => Platform.isDesktopApp,
+      profiles: () => this.settings.importProfiles,
+      importHost: () => this.importHost(),
+      busy: () => this.batchBusy,
+      announceImport: (name) => { this.announceImport(name); },
     });
     registerCliActions(this.plugin, actions, {
       state: cliStateWithoutLeaks(() => {
@@ -168,7 +196,7 @@ export class PseudonymizerApp {
     this.tableStore = null;
     this.statusBar?.dispose();
     this.statusBar = null;
-    this.changeListeners.clear();
+    this.changes.clear();
   }
 
   /** Zustand für Statusleiste, Ansicht und Befehle: immer über die API, die nie wirft. */
@@ -183,12 +211,11 @@ export class PseudonymizerApp {
 
   /** Meldet sich für Änderungen von Zustand oder Schalter an; die Rückgabe meldet wieder ab. */
   onChange(cb: () => void): () => void {
-    this.changeListeners.add(cb);
-    return () => { this.changeListeners.delete(cb); };
+    return this.changes.on(cb);
   }
 
   emitChange(): void {
-    for (const cb of [...this.changeListeners]) cb();
+    this.changes.emit();
   }
 
   /** Öffnet die eine Ansicht (legt sie an, wenn es sie noch nicht gibt) und wählt den Reiter. */
@@ -331,6 +358,8 @@ export class PseudonymizerApp {
       port: pseudonymizePort(this.app, "required"),
       persist: (change) => this.tableStore?.persist(change) ?? Promise.resolve({ error: "not-ready" }),
       rules: () => this.settings.rules,
+      autoIds: () => this.settings.replaceIds,
+      patterns: () => this.patterns(),
       sources: () => ({ tableFolder: this.settings.folder, configDir: this.app.vault.configDir, omitFolders: this.settings.omitFolders }),
       ports: obsidianBatchPorts(this.app),
       changed: () => { this.emitChange(); },
@@ -342,13 +371,13 @@ export class PseudonymizerApp {
   /** Die Fenster und Meldungen des Laufs; nur für Tests austauschbar. */
   batchUi: BatchUi | null = null;
 
-  private async runBatch(folder: string): Promise<void> {
+  private async runBatch(folder: string, idsOnly = false): Promise<void> {
     if (this.batchBusy) { new Notice(t("batch.busy")); return; }
     this.batchBusy = true;
     try {
       const ui = this.batchUi ?? obsidianBatchUi(this.app);
       const filter = await ui.filter(folder);
-      if (filter !== null) await runBatchFlow(this.batchHost(), filter, ui, () => { void this.runRestoreRun(); });
+      if (filter !== null) await runBatchFlow(idsOnly ? { ...this.batchHost(), port: this.idsOnlyPort() } : this.batchHost(), filter, ui, () => { void this.runRestoreRun(); }, idsOnly);
     } finally {
       this.batchBusy = false;
     }
@@ -361,6 +390,30 @@ export class PseudonymizerApp {
 
   async runPseudonymizeVault(): Promise<void> { await this.runBatch(""); }
 
+  /** „Nur Kennnummern“ über einen Ordner (ohne Angabe: erst wählen) oder den Vault: ersetzt IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer ohne Prüffenster, alles andere bleibt stehen. */
+  async runReplaceIdsFolder(folder?: string): Promise<void> {
+    const path = folder ?? (await pickFolder(this.app, { strings: { lang: pickLang(readObsidianLanguage()) } }))?.path;
+    if (path !== undefined) await this.runBatch(path, true);
+  }
+
+  async runReplaceIdsVault(): Promise<void> { await this.runBatch("", true); }
+
+  /** Der Weg zur Engine für „Nur Kennnummern“: dieselbe Abbildung der Antworten wie `pseudonymizeFor`, aber mit dem Umfang, den die Plugin-API nicht kennt. */
+  private idsOnlyPort(): PseudonymizePort {
+    return async (req) => {
+      try {
+        const out = await this.engine.transform(req, { idsOnly: true });
+        if ("error" in out) {
+          if (out.error === "invalid-input") return { kind: "error", reason: "invalid-input", message: out.message };
+          return { kind: "wait", reason: out.error === "locked" ? "locked" : out.error === "deferred" || out.error === "cancelled" || out.error === "storage-failed" ? out.error : "not-ready", message: out.message };
+        }
+        return { kind: "pseudonymized", result: out };
+      } catch {
+        return { kind: "wait", reason: "storage-failed", message: t("notice.failed") };
+      }
+    };
+  }
+
   /** Was Fenster und Reiter an der Liste der Läufe gemeinsam haben. */
   private runListOptions(): RunListOptions {
     const store = this.runStore();
@@ -369,9 +422,9 @@ export class PseudonymizerApp {
       pluginId: store.pluginId,
       seal: store.seal,
       discardable: true,
-      runLabel: () => t("modal.runs.origin"),
+      runLabel: (run) => runLabel(run),
       strings: { lang, allRuns: t("modal.runs.title"), sealedRun: t("modal.runs.rotated"), sealedUnavailableRun: t("modal.runs.locked"), noRuns: t("modal.runs.none") },
-      onRestored: () => { this.emitChange(); },
+      onRestored: (run, restored) => { if (run !== undefined) void this.forgetRestoredImports(run, restored ?? []); this.emitChange(); },
     };
   }
 
@@ -390,6 +443,69 @@ export class PseudonymizerApp {
   /** Dieselbe Liste im Reiter „Aktionen“. */
   mountRuns(parent: HTMLElement): RunListHandle {
     return mountRunList(this.app, parent, { ...this.runListOptions(), onRestoreStart: () => { this.warnLinksOff(); } });
+  }
+
+  /** Was ein Import braucht (`import-run.ts`). */
+  importHost(): ImportHost {
+    return { ...this.batchHost(), importPorts: obsidianImportPorts(this.app), imports: this.importMemory() };
+  }
+
+  /** Die gemerkten Importe stehen an den Profilen in den Plugin-Daten. */
+  private importMemory(): ImportMemory {
+    return {
+      all: () => this.settings.importProfiles,
+      store: async (name, imported) => {
+        const profile = this.settings.importProfiles.find((p) => p.name === name);
+        // Umbenannt oder gelöscht, während geschrieben wurde: sagen (`unremembered`), nicht still übergehen.
+        if (profile === undefined) throw new Error("the import profile is gone");
+        profile.imported = imported;
+        await this.plugin.saveData(this.settings);
+      },
+    };
+  }
+
+  /** Ein zurückgeholter Import darf wieder importiert werden. */
+  private async forgetRestoredImports(run: string, restored: readonly string[]): Promise<void> {
+    const ports = obsidianBatchPorts(this.app);
+    try {
+      await forgetRestored(this.importMemory(), (path) => Promise.resolve(ports.exists(path)), ports.files().map((f) => f.path), run, restored);
+    } catch {
+      new Notice(t("notice.failed"));
+    }
+  }
+
+  /** Die Fenster und Meldungen des Imports; nur für Tests austauschbar. */
+  importUi: ImportUi | null = null;
+
+  /** Die Profile, die der Reiter „Aktionen“ anbietet; am Telefon keine. */
+  importProfileNames(): string[] {
+    return Platform.isDesktopApp ? this.settings.importProfiles.map((p) => p.name) : [];
+  }
+
+  private async pickProfile(): Promise<ImportProfile | null> {
+    const profiles = this.settings.importProfiles;
+    if (profiles.length === 0) { new Notice(t("import.noProfiles")); return null; }
+    if (profiles.length === 1) return profiles[0] ?? null;
+    return pickItem<ImportProfile>(this.app, { items: profiles, itemText: (p) => p.name, placeholder: t("import.pick") });
+  }
+
+  /** Import eines Profils; ohne Namen erst wählen. Er teilt die Sperre mit den Läufen über Ordner und Vault. */
+  async runImport(name?: string): Promise<void> {
+    if (!Platform.isDesktopApp) return;
+    if (this.batchBusy) { new Notice(t("batch.busy")); return; }
+    this.batchBusy = true;
+    try {
+      const profile = name === undefined ? await this.pickProfile() : (this.settings.importProfiles.find((p) => p.name === name) ?? null);
+      if (profile === null) { if (name !== undefined) new Notice(t("import.unknownProfile")); return; }
+      await runImportFlow(this.importHost(), profile, this.importUi ?? obsidianImportUi(this.app), () => { void this.runRestoreRun(); });
+    } finally {
+      this.batchBusy = false;
+    }
+  }
+
+  /** Nach dem CLI-Aufruf: der Import wartet, die Prüfung öffnet der Nutzer. */
+  private announceImport(name: string): void {
+    actionNotice(t("import.waiting", name), [{ label: t("import.waiting.open"), run: () => { void this.runImport(name); } }]);
   }
 
   async runPseudonymizeSelection(): Promise<void> { await pseudonymizeSelection(this.noteHost()); }

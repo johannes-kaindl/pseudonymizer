@@ -38,17 +38,17 @@ const PLUGIN_ID = "pseudonymizer";
 const REPO_ROOT = cwd();
 const FIXTURE_DIR = join(REPO_ROOT, "fixtures/vault");
 
-/** Die sechzehn Befehle, unabhängig von `core/commands.ts` der App aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
+/** Die neunzehn Befehle, unabhängig von `core/commands.ts` der App aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
 const COMMAND_IDS = [
   "toggle-plaintext", "pseudonymize-selection", "pseudonymize-note", "search-plaintext", "lookup-placeholder", "copy-plaintext", "copy-placeholders",
   "forget-person", "show-recovery-code", "enter-recovery-code", "replace-key", "open-view", "set-up",
-  "pseudonymize-folder", "pseudonymize-vault", "restore-run",
+  "pseudonymize-folder", "pseudonymize-vault", "restore-run", "import-files", "replace-ids-folder", "replace-ids-vault",
 ] as const;
 
 const PUNKTE = [
   "0 Plugin geladen (Restricted-Mode-Guard)",
-  "C Sechzehn Befehle mit Symbol in app.commands.commands",
-  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+  "C Neunzehn Befehle mit Symbol in app.commands.commands",
+  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Import, Import profiles, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
   "ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)",
   "A API v1: version 1 und status().state not-set-up",
   "T transform ohne Einrichtung liefert { error: not-ready }",
@@ -214,8 +214,8 @@ async function starteEinrichten(cdp: Cdp): Promise<boolean> {
 async function weiterZumCode(cdp: Cdp): Promise<{ code: string } | null> {
   if (!(await klickeKnopf(cdp, "Set up"))) return null;
   return pollUntil<{ code: string }>(cdp, `
-    const c = document.querySelector(".modal .pseu-code");
-    return c ? { code: Array.from(c.querySelectorAll(".pseu-code-group, .pseu-code-sep")).map((x) => x.textContent).join("") } : null;
+    const c = document.querySelector(".modal .okit-code");
+    return c ? { code: Array.from(c.querySelectorAll(".okit-code-group, .okit-code-sep")).map((x) => x.textContent).join("") } : null;
   `, 6000, 250);
 }
 
@@ -753,7 +753,7 @@ async function main(): Promise<void> {
         unbekannt: eigene.filter((id) => !soll.includes(id)),
       };
     `);
-    record("C Sechzehn Befehle mit Symbol in app.commands.commands",
+    record("C Neunzehn Befehle mit Symbol in app.commands.commands",
       cmds.gesamt === COMMAND_IDS.length && cmds.fehlt.length === 0 && cmds.ohneSymbol.length === 0 && cmds.unbekannt.length === 0,
       `Befehle mit Präfix=${cmds.gesamt} von ${COMMAND_IDS.length}, fehlen=${q(cmds.fehlt)}, ohne Symbol=${q(cmds.ohneSymbol)}, unbekannt=${q(cmds.unbekannt)}`);
 
@@ -762,8 +762,8 @@ async function main(): Promise<void> {
     {
       const einstDir = mkdtempSync(join(tmpdir(), "pseu-einst-"));
       // Die Seite liegt unter der Schwelle der Kit-Übersicht: alles auf einer Seite mit Abschnitten, Überschriften und Zeilen in einer Folge.
-      const ABSCHNITTE = ["Copying", "Detection rules", "Runs over folders", "Storage", "Appearance"];
-      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Runs over folders", "Leave out", "Storage", "Folder of the table", "Appearance", "Status bar"];
+      const ABSCHNITTE = ["Copying", "Detection rules", "Runs over folders", "Import", "Import profiles", "Storage", "Appearance"];
+      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Replace identification numbers without asking", "Pattern file", "Runs over folders", "Leave out", "Import", "Files from outside the vault", "Import profiles", "No import profiles yet.", "Storage", "Folder of the table", "Appearance", "Status bar"];
       const TAB = `app.setting.activeTab && app.setting.activeTab.id === ${q(PLUGIN_ID)} ? app.setting.activeTab.containerEl : null`;
       const NAMEN = `const c = ${TAB}; if (!c) return null; const n = Array.from(c.querySelectorAll(".setting-item-name, .setting-item-heading .setting-item-name")).filter((e, i, a) => a.indexOf(e) === i).map((e) => e.textContent.trim()); return n.length ? n : null;`;
       let abschnitte: string[] = [];
@@ -841,7 +841,7 @@ async function main(): Promise<void> {
       record("ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)", drin && erreichbar?.urteil === "gruen",
         `Rahmen=${q(rahmenLage && [rahmenLage.l, rahmenLage.r])}, Knöpfe=${q(tasten.map((k) => [k.text, k.l, k.r]))}, Erreichbarkeit=${q(erreichbar && [erreichbar.urteil, erreichbar.detail])}`);
       const bildOk = bilder.length === 4 && bilder.every((p) => statSync(p).size > 5000);
-      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Import, Import profiles, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
         q(abschnitte) === q(ABSCHNITTE) && q(namen) === q(ZEILEN) && q(zweit) === q(ZEILEN) && q(regel) === q([true, false, true]) && q(wege) === q(["placeholder", "as-shown", "placeholder"])
           && bildOk && telefon !== null && telefon.hoehen.length === 2 && telefon.hoehen.every((h) => h >= 44) && telefon.ueberlauf <= 1,
         `Abschnitte=${q(abschnitte)}, Zeilen=${q(namen)}, nach Neuöffnen=${zweit ? zweit.length : "-"}, Schalter=${q(regel)}, Segment=${q(wege)}, Telefon=${q(telefon)}, Bilder=${bilder.join(" ")}`);
@@ -926,7 +926,7 @@ async function main(): Promise<void> {
     const rStart = await starteEinrichten(cdp);
     const rCode = rStart ? await weiterZumCode(cdp) : null;
     const weiterVorher = rCode ? await cdp.evaluate<boolean | null>(`const b = ${MODAL_BTN("Continue")}; return b ? Boolean(b.disabled) : null;`) : null;
-    const gekreuzt = rCode ? await clickReal(cdp, `document.querySelector(".modal .pseu-code-confirm input")`) : false;
+    const gekreuzt = rCode ? await clickReal(cdp, `document.querySelector(".modal .okit-code-confirm input")`) : false;
     const weiterNachher = gekreuzt ? await cdp.evaluate<boolean | null>(`const b = ${MODAL_BTN("Continue")}; return b ? Boolean(b.disabled) : null;`) : null;
     const weiterGeklickt = gekreuzt && weiterNachher === false ? await klickeKnopf(cdp, "Continue") : false;
     const bereit = weiterGeklickt ? await pollUntil<boolean>(cdp, `const p = ${P}; return Boolean(p) && p.api.status().state === "ready";`, 10_000, 250) : null;
@@ -1107,7 +1107,7 @@ async function main(): Promise<void> {
     const hWeiter = warnung2 && warnung2.titel === "Device files are already here" && (await klickeKnopf(cdp, "Set up anyway"));
     const hCode = hWeiter ? await pollUntil<{ titel: string }>(cdp, MODAL_INFO, 6000, 250) : null;
     const hZurCode = hCode && hCode.titel === "Set up the table" ? await weiterZumCode(cdp) : null;
-    const hGekreuzt = hZurCode ? await clickReal(cdp, `document.querySelector(".modal .pseu-code-confirm input")`) : false;
+    const hGekreuzt = hZurCode ? await clickReal(cdp, `document.querySelector(".modal .okit-code-confirm input")`) : false;
     const hGeklickt = hGekreuzt ? await klickeKnopf(cdp, "Continue") : false;
     const hBereit = hGeklickt ? await pollUntil<boolean>(cdp, `const p = ${P}; return Boolean(p) && p.api.status().state === "ready";`, 10_000, 250) : null;
     const nachH = await zustandsInfo(cdp, info.basePath);
@@ -1138,12 +1138,12 @@ async function main(): Promise<void> {
     const xFrageOk = Boolean(xFrage) && xFrage!.titel === "Replace the key?" && /locked until you enter the new recovery code/.test(xFrage!.text);
     const xBestaetigt = xFrageOk ? await klickeKnopf(cdp, "Replace key") : false;
     const xCode = xBestaetigt ? await pollUntil<{ code: string }>(cdp, `
-      const c = document.querySelector(".modal .pseu-code");
-      return c ? { code: Array.from(c.querySelectorAll(".pseu-code-group, .pseu-code-sep")).map((x) => x.textContent).join("") } : null;
+      const c = document.querySelector(".modal .okit-code");
+      return c ? { code: Array.from(c.querySelectorAll(".okit-code-group, .okit-code-sep")).map((x) => x.textContent).join("") } : null;
     `, 8000, 250) : null;
     const keinSchluesselWechselVorHaken = xCode ? await leseSchluessel(cdp) : null;
     const xWeiterVorher = xCode ? await cdp.evaluate<boolean | null>(`const b = ${MODAL_BTN("Continue")}; return b ? Boolean(b.disabled) : null;`) : null;
-    const xGekreuzt = xCode ? await clickReal(cdp, `document.querySelector(".modal .pseu-code-confirm input")`) : false;
+    const xGekreuzt = xCode ? await clickReal(cdp, `document.querySelector(".modal .okit-code-confirm input")`) : false;
     const xGeklickt = xGekreuzt ? await klickeKnopf(cdp, "Continue") : false;
     const neuX = xGeklickt ? await pollUntil<SchluesselInhalt>(cdp, `
       const p = ${P};

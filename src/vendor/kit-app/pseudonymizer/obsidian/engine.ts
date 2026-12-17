@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Engine } from "../core/engine";
 import type { MemoryTable } from "../core/memory-table";
 import type { PluginState } from "../core/status";
@@ -6,8 +6,10 @@ import type { ApiError as PseudonymizerApiError, RestoreResult, TransformRequest
 import { findPlaceholders, placeholderIdFromBytes, restorePlaceholders, type RestoreResult as PlaceholderRestore } from "../../../kit/placeholder";
 import { tableLookup, type PlaceholderTable } from "../../../kit/placeholder-table";
 import { DEFAULT_SETTINGS, type RuleGroup } from "../core/settings";
-import { applyPlan, decisionsOf, knownStillHold, planTransform, uniqueCandidates, withMarks, markCandidates, type Answer, type Applied, type Candidate, type Mark, type PlanResult } from "../core/transform";
+import { applyPlan, decisionsOf, knownStillHold, openCandidates, onlyAutoCandidates, planWithPatterns, uniqueCandidates, withMarks, markCandidates, type Answer, type Applied, type Candidate, type Mark, type PlanResult } from "../core/transform";
 import type { PlaceRef, ReviewPart } from "../core/review-model";
+import { UNCHECKED_MESSAGE } from "../core/patterns";
+import type { PatternLoader } from "./pattern-file";
 import type { PersistResult, TableChange } from "./table-store";
 
 /** Was die Engine vom Baustein der Gerätedateien braucht (`createTableStore`). */
@@ -46,6 +48,10 @@ export type ReviewFn = (candidates: Candidate[], ctx: ReviewContext) => Promise<
 export interface EngineOptions {
   /** Die eingeschalteten Regelgruppen, bei jedem Aufruf frisch gelesen (die Einstellungen ändern sich im Betrieb). */
   rules?: () => Record<RuleGroup, boolean>;
+  /** Die eigenen Muster (Muster-Datei), bei jedem Aufruf frisch gelesen. */
+  patterns?: PatternLoader;
+  /** „Kennnummern ohne Rückfrage ersetzen“ (Einstellung, Vorgabe aus), bei jedem Aufruf frisch gelesen: IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer brauchen kein Prüffenster. */
+  autoIds?: () => boolean;
   /** Das Prüffenster; ohne es wird jeder offene Kandidat `deferred`. */
   review?: ReviewFn;
   /** Zufallsbytes für neue Kennungen; Vorgabe `crypto.getRandomValues`. Nur für Tests austauschbar. */
@@ -97,35 +103,45 @@ export class PseudonymizerEngine implements Engine {
   /** `transform` (Spec 8.7), ohne Fenster: Zustand prüfen, planen, bei offenen Kandidaten `deferred` (unbeaufsichtigt, oder ohne Prüffenster) oder das Prüffenster fragen, dann neue Einträge in EINEM
    *  `persist` schreiben und erst danach das Ergebnis liefern. Scheitert das Schreiben, trägt auch die Tabelle im Arbeitsspeicher nichts davon (alles oder nichts, Review-Fokus 5).
    *  Die Form der Anfrage prüft die API (`api.ts`) vor dem Aufruf; die Engine verlässt sich darauf. */
-  async transform(req: TransformRequest): Promise<TransformResult | PseudonymizerApiError> {
+  async transform(req: TransformRequest, scope?: { idsOnly?: boolean }): Promise<TransformResult | PseudonymizerApiError> {
     const table = this.memory.table();
     if (table === null) return this.memory.state() === "locked" ? { ...LOCKED } : { ...NOT_READY };
     const rules = this.options.rules?.() ?? DEFAULT_SETTINGS.rules;
     const lang = this.memory.language();
-    const plan = planTransform(req, table, decisionsOf(table), rules, lang);
+    const idsOnly = scope?.idsOnly === true;
+    const planned = await planWithPatterns(req, table, decisionsOf(table), rules, lang, (await this.options.patterns?.()) ?? null);
+    const plan = idsOnly ? onlyAutoCandidates(planned) : planned;
+    // Nicht ganz geprüft heißt nie „nichts gefunden“: kein Ergebnis, der Aufrufer schreibt nichts.
+    if (plan.incomplete) return { error: "deferred", message: UNCHECKED_MESSAGE };
     const random = this.options.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
     const newId = (): string => placeholderIdFromBytes(random(7)) ?? "";
     const done = (a: Applied): TransformResult | PseudonymizerApiError => (a.ok ? { parts: a.parts, entities: a.entities, applied: a.applied } : { ...STORAGE_FAILED });
 
     if (plan.candidates.length === 0) return done(applyPlan(req, plan, table, new Map(), newId, lang));
 
-    // Offene Kandidaten: ohne Erlaubnis zu fragen bleibt alles, wie es ist.
-    const review = this.options.review;
-    if (!req.interactive || review === undefined) return deferred(uniqueCandidates(plan.candidates).length);
-    const result = await review(uniqueCandidates(plan.candidates), {
-      documentKey: req.documentKey,
-      ...(req.title !== undefined ? { title: req.title } : {}),
-      table,
-      lang,
-      places: plan.candidates,
-      parts: req.parts,
-      known: knownOf(plan),
-      mark: (marks) => markCandidates(req, plan, marks),
-    });
-    if (result === null) return { ...CANCELLED };
-    const answers = result.answers;
-    // Von Hand markierte Stellen gehören ab hier zum Plan (derselbe Weg wie im Fenster, `markCandidates`).
-    const full = withMarks(req, plan, result.marks ?? []);
+    // Kennnummern sind bei eingeschalteter Einstellung keine offenen Kandidaten: sie bekommen die Vorgabe der Engine (`applyPlan` ohne Antwort), und ihre neuen Einträge werden wie die der Antworten in EINEM `persist` geschrieben.
+    const open = openCandidates(plan.candidates, idsOnly || (this.options.autoIds?.() ?? false));
+    let answers: ReadonlyMap<string, Answer> = new Map<string, Answer>();
+    let full = plan;
+    if (open.length > 0) {
+      // Offene Kandidaten: ohne Erlaubnis zu fragen bleibt alles, wie es ist.
+      const review = this.options.review;
+      if (!req.interactive || review === undefined) return deferred(uniqueCandidates(open).length);
+      const result = await review(uniqueCandidates(open), {
+        documentKey: req.documentKey,
+        ...(req.title !== undefined ? { title: req.title } : {}),
+        table,
+        lang,
+        places: open,
+        parts: req.parts,
+        known: knownOf(plan),
+        mark: (marks) => markCandidates(req, plan, marks),
+      });
+      if (result === null) return { ...CANCELLED };
+      answers = result.answers;
+      // Von Hand markierte Stellen gehören ab hier zum Plan (derselbe Weg wie im Fenster, `markCandidates`).
+      full = withMarks(req, plan, result.marks ?? []);
+    }
 
     // Das Anlegen läuft in der Warteschlange auf dem frischen Stand: hat ein anderer Weg denselben Wert inzwischen angelegt, gilt dessen Kennung.
     let outcome: Applied | null = null;

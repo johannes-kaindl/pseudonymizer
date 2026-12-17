@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, parseYaml } from "obsidian";
 import type { App } from "obsidian";
 import { filterPersons, type PersonOption } from "../core/forget-plan";
@@ -11,7 +11,7 @@ import { noticeNotify, type NoteHost, type NoteUi, type OwnerPick, type Selectio
 
 /** Fenster und Editor für „Auswahl pseudonymisieren“ und „Diese Notiz pseudonymisieren“. Der Klartext steht nur in diesen Fenstern, solange sie offen sind. */
 
-const KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "phone", "address", "iban"];
+const KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "phone", "address", "iban", "number"];
 
 /** Ein Eintrag der Wahl: „neu“ (Beschriftung nach der Art) oder ein vorhandener. */
 type OwnerRow = { kind: "new"; label: string } | { kind: "entry"; option: PersonOption };
@@ -23,6 +23,7 @@ const NEW_KEY: Record<CandidateKind, string> = {
   phone: "modal.selection.owner.nobody",
   address: "modal.selection.owner.nobody",
   iban: "modal.selection.owner.nobody",
+  number: "modal.selection.owner.nobody",
 };
 
 /** Die Wahl „Gehört zu“: die erste Zeile ist immer „neu“, danach die vorhandenen Einträge, gefiltert nach dem Suchtext (eigener Filter, deshalb `items` als Funktion). */

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
@@ -26,10 +26,11 @@ import { placeholderIdFromBytes } from "../../../kit/placeholder";
 import { baseName } from "../../../kit/rel-path";
 import { sha256HexUtf8 } from "../../../kit/sha256";
 import { addOpenValues, decisionsTable, type OpenValue } from "../core/batch-scan";
+import type { PatternLoader } from "./pattern-file";
 import { selectSources, type SkipReason, type SkippedFile, type SourceRules } from "../core/batch-source";
 import type { MemoryTable } from "../core/memory-table";
 import type { RuleGroup } from "../core/settings";
-import { decisionsOf, planTransform, type Answer } from "../core/transform";
+import { decisionsOf, openCandidates, planWithPatterns, type Answer } from "../core/transform";
 import { isMailNote } from "./note-actions";
 import type { PersistResult, TableChange } from "./table-store";
 
@@ -59,6 +60,10 @@ export interface BatchHost {
   port: PseudonymizePort;
   persist(change: TableChange): Promise<PersistResult>;
   rules(): Record<RuleGroup, boolean>;
+  /** „Kennnummern ohne Rückfrage ersetzen“: die Gesamtprüfung zeigt sie dann nicht, die Engine ersetzt sie beim Schreiben (`openCandidates`). */
+  autoIds?(): boolean;
+  /** Die eigenen Muster (Muster-Datei). */
+  patterns?: PatternLoader;
   sources(): SourceRules;
   seal: RunSeal;
   ports: BatchPorts;
@@ -73,9 +78,9 @@ export interface RunControl { signal?: AbortSignal; onProgress?(done: number, to
 
 interface Doc { path: string; before: string; hash: string; split: NoteSplit; req: TransformRequest }
 
-const hashOf = (text: string): string => sha256HexUtf8(plainNoteText(text));
+export const hashOf = (text: string): string => sha256HexUtf8(plainNoteText(text));
 const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/") + 1);
-const newIdOf = (h: BatchHost) => (): string => placeholderIdFromBytes((h.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n))))(7)) ?? "";
+export const newIdOf = (h: BatchHost) => (): string => placeholderIdFromBytes((h.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n))))(7)) ?? "";
 
 async function readDocument(h: BatchHost, path: string): Promise<Doc | { skip: SkipReason }> {
   try {
@@ -98,7 +103,7 @@ function rewrite(doc: Doc, parts: readonly Pick<TransformPart, "id" | "value">[]
 }
 
 /** Arbeitet die Liste nacheinander ab, gibt der Oberfläche Luft und meldet den Fortschritt; `false` bei Abbruch. */
-async function eachPath(h: BatchHost, paths: readonly string[], ctl: RunControl, work: (path: string) => Promise<void>): Promise<boolean> {
+export async function eachPath(h: BatchHost, paths: readonly string[], ctl: RunControl, work: (path: string) => Promise<void>): Promise<boolean> {
   let pause: MacrotaskPause | null = null;
   const pacer = createCooperativeYield({ yieldToUi: h.yieldToUi ?? ((): Promise<void> => (pause ??= createMacrotaskPause()).pause()), everyMs: 50 });
   try {
@@ -143,13 +148,15 @@ export async function collectRun(h: BatchHost, filter: FileFilter, ctl: RunContr
   const source = selectSources(h.ports.files(), filter, h.sources());
   const scan: RunScan = { paths: [], open: [], skipped: source.skipped, uncovered: source.uncovered, partial: [] };
   const open = new Map<string, OpenValue>();
+  const patterns = (await h.patterns?.()) ?? null;
   const done = await eachPath(h, source.paths, ctl, async (path) => {
     const doc = await readDocument(h, path);
     if ("skip" in doc) { scan.skipped.push({ path, reason: doc.skip }); return; }
+    const plan = await planWithPatterns(doc.req, table, decisionsOf(table), h.rules(), h.memory.language(), patterns);
+    if (plan.incomplete) { scan.skipped.push({ path, reason: "unchecked" }); return; }
     scan.paths.push(path);
     if (!frontmatterCovered(doc.split, (yaml) => h.ports.parseYaml(yaml))) scan.partial.push(path);
-    const plan = planTransform(doc.req, table, decisionsOf(table), h.rules(), h.memory.language());
-    addOpenValues(open, path, doc.req.parts, plan.candidates);
+    addOpenValues(open, path, doc.req.parts, openCandidates(plan.candidates, h.autoIds?.() ?? false));
   });
   if (!done) return { kind: "cancelled" };
   scan.open = [...open.values()];
@@ -222,7 +229,7 @@ function linkOnlyOf(h: BatchHost, changes: readonly PreviewFile[], blocked: Read
 export interface Remaining { path: string; places: HeldPlace[] }
 
 /** Die Prüfung eines fertigen Ergebnisses durch dieselbe Engine (Kit `held-places`). Der Dokument-Schlüssel ist der Pfad: „hier lassen“ zählt nicht als stehen geblieben. */
-const heldCheck = (h: BatchHost, path: string) => async (part: TransformPart): Promise<HeldCheck> => {
+export const heldCheck = (h: BatchHost, path: string) => async (part: TransformPart): Promise<HeldCheck> => {
   try {
     const o = await h.port({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: path, interactive: false, parts: [part] });
     if (o.kind === "wait") return "found";

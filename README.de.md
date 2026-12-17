@@ -75,6 +75,18 @@ Alles Folgende ist ein Befehl in der Befehlspalette. Jeder Befehl trägt ein Sym
 
 **Ein ganzer Ordner oder der Vault.** Der Reiter **Aktionen** der Pseudonymizer-Ansicht startet einen Lauf über einen Ordner oder den ganzen Vault: Du prüfst alle neuen Funde einmal, siehst eine Vorschau und schreibst dann. Der Lauf wird versiegelt gesichert und lässt sich danach zurückholen. Ein Lauf, der Dateien umbenennen würde, schreibt nichts, solange in Obsidian **Interne Links automatisch aktualisieren** (Einstellungen → Dateien und Links) aus ist.
 
+## Dateien von außerhalb des Vaults importieren
+
+Nur am Desktop. Transkripte und andere Markdown-Dateien können schon pseudonymisiert in den Vault kommen, so landet ihr Klartext weder im Vault noch in der Dateiwiederherstellung oder im Sync-Verlauf. Lege unter *Einstellungen → Pseudonymizer → Import-Profile* ein Profil an: einen Quellordner außerhalb des Vaults (gelesen werden nur die Dateien direkt darin, sie werden nie geändert), ein Dateimuster und die Regel, ob jede Datei eine neue Notiz wird oder an eine nach Datum und Uhrzeit gefundene Notiz angehängt wird. Gestartet wird mit *Dateien aus einem Ordner importieren* oder im Reiter **Aktionen**. Du prüfst die Funde, kannst in der Vorschau weitere Namen markieren (Person, Organisation, Mail-Adresse, Postadresse), und vor deiner Bestätigung wird nichts geschrieben. Das Ergebnis lässt sich wie jeder Lauf zurückholen.
+
+**Für einen Agenten.** Die Dateien in den Quellordner eines Profils legen, dann `obsidian vault=<vault> pseudonymizer:import profile=<name>` aufrufen. Der Befehl schreibt nie: Er antwortet `needs-review` und zeigt in Obsidian einen Hinweis, über den du die Prüfung öffnest. Die Antwort enthält keinen Dateinamen, keinen Text und keine Anzahl.
+
+Zwei Grenzen: Eine früher importierte Begleitdatei bekommt keinen Link im Listenfeld, wenn ihre Zusammenfassung erst später dazukommt (der Import sagt das nicht). Und „steht schon in der Notiz“ vergleicht ganze Zeilen der ganzen Notiz, ein sehr kurzer Text kann deshalb als vorhanden gelten und ausgelassen werden; die Quelldatei bleibt unberührt.
+
+## Kennnummern
+
+IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer werden erkannt. Die Einstellung *Kennnummern ohne Rückfrage ersetzen* (Vorgabe aus) ersetzt sie ohne Prüffenster. *Kennnummern in einem Ordner ersetzen* und *Kennnummern im ganzen Vault ersetzen* ersetzen nur diese Nummern. Auch eine Ziffernfolge, die zufällig eine gültige Prüfziffer hat, wird ersetzt; der Lauf lässt sich zurückholen.
+
 ## Kommandozeile
 
 Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allgemeinen Einstellungen einschalten). Die Befehle brauchen Obsidian ab 1.12.2, dieses Plugin ohnehin 1.15.1. Sie laufen gegen die offene Desktop-App, antworten englisch und mit `format=json` als ein JSON-Umschlag mit dem Feld `ok`. In einem Vault, der nicht der Standard-Vault ist, erreicht sie nur `vault=<name>` **an erster Stelle**; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0 und stderr bleibt leer; `obsidian-shell run` macht daraus Exit 20.
@@ -83,6 +95,7 @@ Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allg
 |---|---|---|
 | `pseudonymizer:status` | | Nennt die Befehle und zeigt Zustand (bereit, gesperrt mit Grund, nicht eingerichtet), Schalter, Einstellungen und die Zahl der Gerätedateien, im Zustand bereit auch die der Einträge |
 | `pseudonymizer:contains-placeholder` | `path=` oder `file=` | Liest: ob die Notiz Text in der Form eines Platzhalters enthält. Beurteilt nur die Form und liest keine Tabelle |
+| `pseudonymizer:import` | `profile=` | Bereitet den Import eines Profils vor und bittet in Obsidian um die Prüfung; schreibt nie |
 
 Kein Parameter nimmt Klartext, und keine Antwort trägt einen Wert aus Notiz oder Tabelle, einen Platzhalter, eine Zuordnung oder einen Schlüssel. Die Antwort nennt die Notiz mit ihrem Pfad, ein Name im Dateinamen steht also darin. Pseudonymisieren gibt es hier nicht, auch nicht als Vorschau: Eine Antwort, die für vom Aufrufer gewählten Inhalt von der Tabelle abhängt, ließe ihn geratene Werte prüfen.
 
@@ -100,6 +113,7 @@ proof/holder.md contains at least one placeholder.
 **Es schützt nicht gegen:**
 
 - Jemanden an deinem entsperrten Obsidian: Die Anzeige zeigt den Klartext, und die Befehle können ihn herausgeben.
+- Obsidians Fenster-Abzug. Obsidian hält eine Kopie des sichtbaren Fensters im Profilordner auf deinem Rechner (außerhalb des Vaults). Ist beim Beenden der Reiter *Personen* offen, stehen die dort gezeigten Namen und Werte in dieser Datei im Klartext. Schließe die Ansicht vor dem Beenden.
 - Andere Plugins im selben Obsidian. Der Schlüsselbund ist zwischen Plugins geteilt, und gerenderter Klartext steht in der Seite.
 - Einen Agenten, der das laufende Obsidian fernsteuert und den Bildschirm oder die Seite liest.
 - Verkettung über die Platzhalter: Dieselbe Person trägt überall denselben Platzhalter, wie oft jemand vorkommt und wer zusammen auftritt, bleibt sichtbar. Die Daten einer Person tragen die Kennung der Person; wer nur die Dateien sieht, erkennt also ohne die Tabelle, welche Adresse, Nummer und Mail-Adresse zusammengehören. Das ist gewollt, und es ist ein Seitenkanal.

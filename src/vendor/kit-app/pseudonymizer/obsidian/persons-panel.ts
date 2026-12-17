@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.154.0, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { PersonOption } from "../core/forget-plan";
 import { filterPersons } from "../core/forget-plan";
 import type { PlaceholderField } from "../../../kit/placeholder";
@@ -20,6 +20,7 @@ const FIELD_KEY: Record<PlaceholderField | "name", string> = {
   phone: "view.persons.field.phone",
   address: "view.persons.field.address",
   iban: "view.persons.field.iban",
+  number: "view.persons.field.number",
 };
 
 function button(parent: HTMLElement, text: string, cls: string, onClick: () => void, attr: Record<string, string> = {}): HTMLElement {
