@@ -118,7 +118,7 @@ obsidian vault=<vault> pseudonymizer:contains-placeholder file=plain format=json
 **It does not protect against:**
 
 - Someone at your unlocked Obsidian: the display shows the plain text and the commands can hand it out.
-- Obsidian's window snapshot. Obsidian keeps a copy of the visible window in its profile folder on your computer (outside the vault). If the tab *Persons* is open when you quit, the names and values shown there are in that file in plain text. Close the view before you quit.
+- Obsidian's window snapshot, if Obsidian changes how it writes it. Obsidian keeps a copy of the visible window in its profile folder; the plugin keeps plain names out of that copy and shows a notice once if this no longer works. The protection rests on behaviour of Obsidian that is not part of its plugin API.
 - Other plugins in the same Obsidian. The secret storage is shared between plugins, and rendered plain text is in the page.
 - An agent that remote-controls the running Obsidian and reads the screen or the page.
 - Linking by placeholder: the same person carries the same placeholder everywhere, so how often someone appears and who appears together stays visible. The data of a person carry the identifier of the person, so anyone who sees only the files can tell without the table which address, number and mail address belong together. That is intended, and it is a side channel.

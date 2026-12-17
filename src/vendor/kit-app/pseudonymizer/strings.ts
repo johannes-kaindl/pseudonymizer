@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */
@@ -151,6 +151,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "view.action.setUp": "Set up",
     "view.action.enterCode": "Enter code",
     "notice.failed": "That did not work.",
+    "notice.snapshotGuard": "Pseudonymizer: Obsidian's window snapshot no longer passes the protection. Plain names may end up in the snapshot file on this computer. Close the view and hide plain text before you leave Obsidian, and check for a plugin update.",
     "notice.file.unreadable": "The device file \"{0}\" cannot be read. It was left untouched; the other files are used.",
     "notice.file.newer": "The device file \"{0}\" comes from a newer version of the plugin and is not read. Update the plugin on this device.",
     "notice.file.setAside": "Your own device file was damaged. It was set aside next to the original (the name ends in .damaged and a time) and a new one was written.",
@@ -775,6 +776,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "view.action.setUp": "Einrichten",
     "view.action.enterCode": "Code eingeben",
     "notice.failed": "Das hat nicht geklappt.",
+    "notice.snapshotGuard": "Pseudonymizer: Der Schutz greift bei Obsidians Fenster-Abzug nicht mehr. Klarnamen können in der Abzugsdatei auf diesem Rechner landen. Schließe die Ansicht und blende den Klartext aus, bevor du Obsidian verlässt, und prüfe auf ein Plugin-Update.",
     "notice.file.unreadable": "Die Gerätedatei \"{0}\" lässt sich nicht lesen. Sie blieb unberührt, die übrigen Dateien werden benutzt.",
     "notice.file.newer": "Die Gerätedatei \"{0}\" stammt aus einer neueren Fassung des Plugins und wird nicht gelesen. Aktualisiere das Plugin auf diesem Gerät.",
     "notice.file.setAside": "Deine eigene Gerätedatei war beschädigt. Sie wurde neben das Original gelegt (der Name endet auf .damaged und eine Zeit) und eine neue geschrieben.",

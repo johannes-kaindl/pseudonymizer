@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.4, src/pure/import-ledger.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.5, src/pure/import-ledger.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Das Register gemerkter Importe (Welle 47): was schon importiert wurde, damit eine liegen gebliebene Quelldatei kein zweites Mal hineinkommt. Rein, kein `obsidian`-Import.
 //
 // Es trägt nur SHA-256-Werte (Inhalt, relativer Quellpfad, Ziel-Pfad), den Zeitpunkt und die Lauf-Kennung, nie einen Namen: die Ablage liegt in den Plugin-Daten im Vault.

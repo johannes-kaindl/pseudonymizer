@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/key-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/key-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { filterPersons, type ForgetPlan, type PersonOption } from "../core/forget-plan";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.4, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, Notice, Platform, TFolder } from "obsidian";
 import type { App, Command, Plugin } from "obsidian";
 import { COMMANDS, commandGate, type CommandGate, type CommandId, type CommandSpec, type ViewTab } from "../core/commands";

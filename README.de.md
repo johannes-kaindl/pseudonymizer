@@ -113,7 +113,7 @@ proof/holder.md contains at least one placeholder.
 **Es schützt nicht gegen:**
 
 - Jemanden an deinem entsperrten Obsidian: Die Anzeige zeigt den Klartext, und die Befehle können ihn herausgeben.
-- Obsidians Fenster-Abzug. Obsidian hält eine Kopie des sichtbaren Fensters im Profilordner auf deinem Rechner (außerhalb des Vaults). Ist beim Beenden der Reiter *Personen* offen, stehen die dort gezeigten Namen und Werte in dieser Datei im Klartext. Schließe die Ansicht vor dem Beenden.
+- Obsidians Fenster-Abzug, falls Obsidian seine Schreibweise ändert. Obsidian hält eine Kopie des sichtbaren Fensters im Profilordner; das Plugin hält Klarnamen aus dieser Kopie heraus und warnt einmal, wenn das nicht mehr gelingt. Der Schutz beruht auf einem Verhalten von Obsidian, das nicht zur Plugin-Schnittstelle gehört.
 - Andere Plugins im selben Obsidian. Der Schlüsselbund ist zwischen Plugins geteilt, und gerenderter Klartext steht in der Seite.
 - Einen Agenten, der das laufende Obsidian fernsteuert und den Bildschirm oder die Seite liest.
 - Verkettung über die Platzhalter: Dieselbe Person trägt überall denselben Platzhalter, wie oft jemand vorkommt und wer zusammen auftritt, bleibt sichtbar. Die Daten einer Person tragen die Kennung der Person; wer nur die Dateien sieht, erkennt also ohne die Tabelle, welche Adresse, Nummer und Mail-Adresse zusammengehören. Das ist gewollt, und es ist ein Seitenkanal.
