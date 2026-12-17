@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-17
+
 ### Security
 
 - Plain names no longer end up in Obsidian's window snapshot on disk (persons and exceptions view, revealed text in notes); if Obsidian changes how the snapshot is written, a notice warns once.
