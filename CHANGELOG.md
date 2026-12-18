@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-18
+
 ### Changed
 
 - Plain names are kept out of Obsidian's window snapshot without using Electron's IPC channel.
