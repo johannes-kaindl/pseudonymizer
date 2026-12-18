@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { createPrivateField, createPrivateText } from "../../../kit-obsidian/snapshot-private";
 import type { PersonOption } from "../core/forget-plan";
 import { filterPersons } from "../core/forget-plan";
 import type { PlaceholderField } from "../../../kit/placeholder";
@@ -39,7 +40,7 @@ function renderDetail(li: HTMLElement, o: PersonOption, api: PersonsApi): void {
     const row = forms.createEl("li", { cls: "pseu-form" });
     const main = row.createDiv({ cls: "pseu-form-main" });
     main.createSpan({ cls: "pseu-form-field", text: t(FIELD_KEY[v.field ?? "name"]) });
-    main.createSpan({ cls: "pseu-form-text", text: v.text });
+    createPrivateText(main, v.text, "pseu-form-text");
     row.createDiv({ cls: "pseu-form-placeholder", text: v.placeholder });
     if (v.conflict) row.createDiv({ cls: "pseu-warning", text: t("view.persons.conflict") });
     else button(row, t("view.persons.detach"), "pseu-form-detach", () => { void api.detach(o.id, v.parts); }, { "aria-label": t("view.persons.detachLabel", v.placeholder) });
@@ -57,9 +58,14 @@ export function renderPersons(parent: HTMLElement, api: PersonsApi, state: Perso
     return;
   }
   const root = parent.createDiv({ cls: "pseu-persons-panel" });
-  const search = root.createEl("input", { cls: "pseu-search", attr: { type: "search", placeholder: t("view.persons.search.placeholder"), "aria-label": t("view.persons.search.label") } });
-  // Nur die Eigenschaft, nie das Attribut `value`: der Suchtext ist meist ein Name (K1).
-  search.value = state.query;
+  // Der Suchtext ist meist ein Name: das Feld ist ein `textarea`, dessen Wert Obsidian nicht in den Fenster-Abzug kopiert (`snapshot-private`).
+  const search = createPrivateField(root, {
+    cls: "pseu-search",
+    placeholder: t("view.persons.search.placeholder"),
+    label: t("view.persons.search.label"),
+    value: state.query,
+    onInput: (value) => { state.query = value; paint(); },
+  });
   const list = root.createDiv({ cls: "pseu-persons-list" });
 
   const paint = (): void => {
@@ -75,12 +81,11 @@ export function renderPersons(parent: HTMLElement, api: PersonsApi, state: Perso
       const open = state.selected !== null && o.ids.includes(state.selected);
       const li = ul.createEl("li", { cls: open ? "pseu-person is-open" : "pseu-person" });
       const head = button(li, "", "pseu-person-head", () => { state.selected = open ? null : o.id; paint(); }, { "aria-expanded": open ? "true" : "false" });
-      head.createSpan({ cls: "pseu-person-label", text: o.label });
+      createPrivateText(head, o.label, "pseu-person-label");
       head.createSpan({ cls: "pseu-person-meta", text: `${t(KIND_KEY[o.kind])} · ${t("modal.forget.pick.values", o.values.length)}` });
       if (open) renderDetail(li, o, api);
     }
   };
-  search.addEventListener("input", () => { state.query = search.value; paint(); });
   // Eine Änderung von außen zeichnet den Reiter neu. Das Suchfeld bekommt dann Fokus und Schreibmarke zurück, statt das Neuzeichnen zu sperren: ein gesperrtes Neuzeichnen verschluckte den ersten Klick nach dem Tippen
   // (der Fokuswechsel beim Drücken würde neu zeichnen und den Knopf unter der Maus austauschen).
   search.addEventListener("focus", () => { state.focus = true; });

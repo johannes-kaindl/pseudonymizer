@@ -1,4 +1,5 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/exceptions-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/exceptions-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { createPrivateText } from "../../../kit-obsidian/snapshot-private";
 import { t } from "../../../kit/i18n";
 import type { PersonsApi } from "./persons-actions";
 
@@ -20,7 +21,7 @@ export function renderExceptions(parent: HTMLElement, api: PersonsApi): void {
   const ul = root.createEl("ul", { cls: "pseu-exceptions" });
   items.forEach((text, i) => {
     const li = ul.createEl("li", { cls: "pseu-exception" });
-    li.createSpan({ cls: "pseu-exception-text", text });
+    createPrivateText(li, text, "pseu-exception-text");
     const b = li.createEl("button", { cls: "pseu-exception-remove", text: t("view.exceptions.remove"), attr: { type: "button", "aria-label": t("view.exceptions.removeLabel", i + 1) } });
     b.addEventListener("click", () => { void api.removeException(text); });
   });

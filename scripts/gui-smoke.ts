@@ -338,6 +338,8 @@ const KLARTEXT_MAX = /Mustermann|max(@|%40)example|030(%20| )?1234567/i;
 const MAX = FREMD_PLATZHALTER;
 
 /** Die Wurzel der Notiz in ihrem Blatt (Marke am Blatt-Inhalt, gesetzt von `oeffneNotiz`). */
+/** Der Text, den das Fenster zeigt: eingeblendeter Klartext liegt im Shadow Root (`snapshot-private`), das Licht-DOM trägt den Platzhalter. */
+const GEZEIGT = `(function g(n) { return n.shadowRoot ? n.shadowRoot.textContent : n.nodeType === 3 ? n.data : Array.from(n.childNodes).map(g).join(""); })`;
 const WURZEL = (pfad: string): string => `document.querySelector('[data-pseu-smoke=${q(pfad)}]')`;
 
 /** Öffnet eine vorhandene Fixture-Notiz in einem neuen Tab (nie `modify`) und wartet auf ihre Ersatz-Stellen. `modus` `preview` ist die Lesesicht. */
@@ -381,14 +383,14 @@ const LESESTAND = (pfad: string): string => `
   const c = wurzel.querySelector(".markdown-preview-view") || wurzel;
   const re = ${KLARTEXT_JS};
   const stellen = Array.from(c.querySelectorAll(".okit-swap")).map((e) => ({
-    text: e.textContent, shown: e.classList.contains("is-shown"), forgotten: e.classList.contains("is-forgotten"), unreadable: e.classList.contains("is-unreadable"),
+    text: ${GEZEIGT}(e), shown: e.classList.contains("is-shown"), forgotten: e.classList.contains("is-forgotten"), unreadable: e.classList.contains("is-unreadable"),
     title: e.getAttribute("title") || "", linie: getComputedStyle(e).borderBottomStyle, raw: e.getAttribute("data-okit-swap") || "",
   }));
   const klon = c.cloneNode(true);
   for (const e of Array.from(klon.querySelectorAll(".okit-swap"))) e.remove();
   let attr = 0;
   for (const e of Array.from(c.querySelectorAll("*"))) for (const a of Array.from(e.attributes)) if (re.test(a.value)) attr += 1;
-  return { stellen, html: c.innerHTML, klartextAusserhalb: re.test(klon.textContent), klartextInAttribut: attr };
+  return { stellen, html: c.innerHTML + "\\n" + ${GEZEIGT}(c), klartextAusserhalb: re.test(klon.textContent), klartextInAttribut: attr };
 `;
 
 /** Die Prüfsumme der Datei einer Notiz auf der Platte (Anti-Ziel 4: Umschalten ändert keine Datei). */
@@ -629,9 +631,9 @@ const LP_STAND = (pfad: string): string => `
   let attr = 0;
   for (const e of Array.from(c.querySelectorAll(".cm-content *"))) for (const a of Array.from(e.attributes)) if (re.test(a.value)) attr += 1;
   return {
-    widgets: ws.map((e) => ({ text: e.textContent, raw: e.getAttribute("data-okit-swap") || "", title: e.getAttribute("title") || "", shown: e.classList.contains("is-shown"),
+    widgets: ws.map((e) => ({ text: ${GEZEIGT}(e), raw: e.getAttribute("data-okit-swap") || "", title: e.getAttribute("title") || "", shown: e.classList.contains("is-shown"),
       forgotten: e.classList.contains("is-forgotten"), unreadable: e.classList.contains("is-unreadable"), linie: getComputedStyle(e).borderBottomStyle })),
-    zeilen: Array.from(c.querySelectorAll(".cm-content .cm-line")).map((l) => ({ text: l.textContent, widgets: l.querySelectorAll(".okit-swap-inline").length })),
+    zeilen: Array.from(c.querySelectorAll(".cm-content .cm-line")).map((l) => ({ text: ${GEZEIGT}(l), widgets: l.querySelectorAll(".okit-swap-inline").length })),
     klartextAttribut: attr,
   };
 `;
@@ -1233,9 +1235,9 @@ async function main(): Promise<void> {
       const c = ${WURZEL(NOTIZ_LESEN)};
       if (!c) return null;
       const els = Array.from(c.querySelectorAll(".okit-swap"));
-      if (els.length === 0 || !els.every((e) => e.textContent === e.getAttribute("data-okit-swap"))) return null;
+      if (els.length === 0 || !els.every((e) => ${GEZEIGT}(e) === e.getAttribute("data-okit-swap"))) return null;
       const b = document.querySelector(".pseu-status-btn");
-      return { n: els.length, sonden: els.filter((e) => e.hasAttribute("data-pseu-probe")).length, klartext: ${KLARTEXT_JS}.test(c.innerHTML), gedrueckt: b ? b.getAttribute("aria-pressed") : null };
+      return { n: els.length, sonden: els.filter((e) => e.hasAttribute("data-pseu-probe")).length, klartext: ${KLARTEXT_JS}.test(c.innerHTML + ${GEZEIGT}(c)), gedrueckt: b ? b.getAttribute("aria-pressed") : null };
     `, 8000, 250);
     await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:toggle-plaintext`)}); return true;`);
     const an = await pollUntil<{ n: number; sonden: number; gezeigt: number; gedrueckt: string | null }>(cdp, `
@@ -1357,11 +1359,11 @@ async function main(): Promise<void> {
       if (!c) return null;
       const els = Array.from(c.querySelectorAll(".okit-swap"));
       if (!(${bedingung})) return null;
-      return { n: els.length, texte: els.map((e) => e.textContent) };
+      return { n: els.length, texte: els.map((e) => ${GEZEIGT}(e)) };
     `;
     const popAn = popout ? await pollUntil<{ n: number; texte: string[] }>(cdp, popStand(`els.length >= 8 && els.filter((e) => e.classList.contains("is-shown")).length >= 7`), 10_000, 250) : null;
     await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:toggle-plaintext`)}); return true;`);
-    const popAus = popAn ? await pollUntil<{ n: number; texte: string[] }>(cdp, popStand(`els.length >= 8 && els.every((e) => e.textContent === e.getAttribute("data-okit-swap"))`), 8000, 250) : null;
+    const popAus = popAn ? await pollUntil<{ n: number; texte: string[] }>(cdp, popStand(`els.length >= 8 && els.every((e) => ${GEZEIGT}(e) === e.getAttribute("data-okit-swap"))`), 8000, 250) : null;
     const popKopie = popAus ? await cdp.evaluate<Kopie>(KOPIERE(`window.__pseuPop.view.containerEl.ownerDocument`, `
       const doc = window.__pseuPop.view.containerEl.ownerDocument;
       const r = doc.createRange(); r.selectNodeContents(window.__pseuPop.view.containerEl.querySelectorAll("p")[0]); return r;
@@ -1399,7 +1401,7 @@ async function main(): Promise<void> {
         pdfAn = await exportiereAlsPdf(cdp, NOTIZ_KOPIEREN, join(pdfOrdner, "an.pdf"));
         textAn = pdfAn.ok ? (pdfText(join(pdfOrdner, "an.pdf")) ?? "") : null;
         await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:toggle-plaintext`)}); return true;`);
-        await pollUntil<boolean>(cdp, `const c = ${WURZEL(NOTIZ_KOPIEREN)}; const els = c ? Array.from(c.querySelectorAll(".okit-swap")) : []; return els.length >= 3 && els.every((e) => e.textContent === e.getAttribute("data-okit-swap")) ? true : null;`, 8000, 250);
+        await pollUntil<boolean>(cdp, `const c = ${WURZEL(NOTIZ_KOPIEREN)}; const els = c ? Array.from(c.querySelectorAll(".okit-swap")) : []; return els.length >= 3 && els.every((e) => ${GEZEIGT}(e) === e.getAttribute("data-okit-swap")) ? true : null;`, 8000, 250);
         pdfAus = await exportiereAlsPdf(cdp, NOTIZ_KOPIEREN, join(pdfOrdner, "aus.pdf"));
         textAus = pdfAus.ok ? (pdfText(join(pdfOrdner, "aus.pdf")) ?? "") : null;
       }
@@ -1952,15 +1954,15 @@ async function main(): Promise<void> {
     interface PersonenListe { items: { label: string; meta: string; expanded: string | null }[]; count: string; leer: string }
     const PERS_LISTE = `
       const p = ${PANEL(0)}; if (!p) return null;
-      const items = Array.from(p.querySelectorAll(".pseu-person")).map((li) => ({ label: li.querySelector(".pseu-person-label").textContent.trim(), meta: li.querySelector(".pseu-person-meta").textContent.trim(), expanded: li.querySelector(".pseu-person-head").getAttribute("aria-expanded") }));
+      const items = Array.from(p.querySelectorAll(".pseu-person")).map((li) => ({ label: ${GEZEIGT}(li.querySelector(".pseu-person-label")).trim(), meta: li.querySelector(".pseu-person-meta").textContent.trim(), expanded: li.querySelector(".pseu-person-head").getAttribute("aria-expanded") }));
       const c = p.querySelector(".pseu-persons-count"); const e = p.querySelector(".pseu-empty");
       return { items, count: c ? c.textContent.trim() : "", leer: e ? e.textContent.trim() : "" };
     `;
-    const KOPF = (label: string): string => `(Array.from(${PANEL(0)}.querySelectorAll(".pseu-person")).find((li) => li.querySelector(".pseu-person-label").textContent.trim() === ${q(label)})?.querySelector(".pseu-person-head") || null)`;
+    const KOPF = (label: string): string => `(Array.from(${PANEL(0)}.querySelectorAll(".pseu-person")).find((li) => ${GEZEIGT}(li.querySelector(".pseu-person-label")).trim() === ${q(label)})?.querySelector(".pseu-person-head") || null)`;
     const OFFEN = `(${PANEL(0)}.querySelector(".pseu-person.is-open") || null)`;
     const sucheNach = async (text: string): Promise<PersonenListe | null> => {
-      await cdp.evaluate(`const i = ${PANEL(0)}.querySelector(".pseu-search"); i.focus(); i.select(); return true;`);
-      if (text === "") await cdp.evaluate(`const i = ${PANEL(0)}.querySelector(".pseu-search"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
+      await cdp.evaluate(`const i = ${PANEL(0)}.querySelector(".pseu-search").shadowRoot.querySelector("input"); i.focus(); i.select(); return true;`);
+      if (text === "") await cdp.evaluate(`const i = ${PANEL(0)}.querySelector(".pseu-search").shadowRoot.querySelector("input"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
       else await cdp.send("Input.insertText", { text });
       await new Promise((r) => setTimeout(r, 300));
       return cdp.evaluate<PersonenListe | null>(PERS_LISTE);
@@ -1991,7 +1993,7 @@ async function main(): Promise<void> {
     const kopfAnna = persListeBereit ? await clickReal(cdp, KOPF("Anna Probe")) : false;
     const detail = kopfAnna ? await pollUntil<{ forms: { feld: string; text: string; platzhalter: string; abhaengen: boolean }[]; knoepfe: { text: string; warnung: boolean }[]; expanded: string | null; labels: string[] }>(cdp, `
       const li = ${OFFEN}; if (!li) return null;
-      const forms = Array.from(li.querySelectorAll(".pseu-form")).map((f) => ({ feld: f.querySelector(".pseu-form-field").textContent.trim(), text: f.querySelector(".pseu-form-text").textContent.trim(), platzhalter: f.querySelector(".pseu-form-placeholder").textContent.trim(), abhaengen: Boolean(f.querySelector(".pseu-form-detach")) }));
+      const forms = Array.from(li.querySelectorAll(".pseu-form")).map((f) => ({ feld: f.querySelector(".pseu-form-field").textContent.trim(), text: ${GEZEIGT}(f.querySelector(".pseu-form-text")).trim(), platzhalter: f.querySelector(".pseu-form-placeholder").textContent.trim(), abhaengen: Boolean(f.querySelector(".pseu-form-detach")) }));
       const knoepfe = Array.from(li.querySelectorAll(".pseu-person-actions button")).map((b) => ({ text: b.textContent.trim(), warnung: b.classList.contains("mod-warning") }));
       const labels = Array.from(li.querySelectorAll("button")).map((b) => b.getAttribute("aria-label")).filter(Boolean);
       return { forms, knoepfe, expanded: li.querySelector(".pseu-person-head").getAttribute("aria-expanded"), labels };
@@ -2116,7 +2118,7 @@ async function main(): Promise<void> {
     }
     const addOk = ausDialog ? await klickeKnopf(cdp, "Add") : false;
     const addNotice = addOk ? await pollUntil<string>(cdp, NOTICE_MIT("Added to the exceptions"), 10_000, 200) : null;
-    const ausListe = addNotice ? await pollUntil<string[]>(cdp, `const e = Array.from(${PANEL(1)}.querySelectorAll(".pseu-exception-text")).map((x) => x.textContent.trim()); return e.length ? e : null;`, 8000, 250) : null;
+    const ausListe = addNotice ? await pollUntil<string[]>(cdp, `const e = Array.from(${PANEL(1)}.querySelectorAll(".pseu-exception-text")).map((x) => ${GEZEIGT}(x).trim()); return e.length ? e : null;`, 8000, 250) : null;
     const dataJson = join(info.basePath, info.configDir, "plugins", PLUGIN_ID, "data.json");
     const dataJsonOhne = (): boolean => !existsSync(dataJson) || !/Beispiel/.test(readFileSync(dataJson, "utf8"));
     const dateiAus = nachAP5 && eigeneId ? await oeffneEigeneDatei(info.basePath, eigeneId, nachAP5) : null;

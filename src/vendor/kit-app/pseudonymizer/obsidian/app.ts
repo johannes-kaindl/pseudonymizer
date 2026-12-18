@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 import { createSignal } from "../../../kit/typed-emitter";
@@ -59,7 +59,6 @@ import { createPluginStatusBar, type PluginStatusBar } from "./status-bar";
 import { registerCopyHandlers } from "./copy";
 import { setUpReading, swapOptions, type ReadingHandle } from "./reading";
 import { setUpLivePreview } from "./live-preview";
-import { registerSnapshotGuard } from "../../../kit-obsidian/snapshot-guard";
 import { PseudonymizerView } from "./view";
 import { PseudonymizerSettingTab } from "./settings-tab";
 
@@ -145,8 +144,6 @@ export class PseudonymizerApp {
     registerCommands(this.plugin, this);
     registerFolderMenu(this.plugin, this);
     this.registerCli();
-    // Klartext (Ansicht, eingeblendete Stellen in Lesesicht und Editor) kommt nicht in Obsidians Fenster-Abzug auf der Platte.
-    registerSnapshotGuard(this.plugin, [".view-content.pseu-root", ".okit-swap.is-shown", ".okit-swap-inline.is-shown"], { warning: () => t("notice.snapshotGuard"), layoutReady: () => this.app.workspace.layoutReady });
     // Einblenden in der Lesesicht und Kopieren (Spec 8.6): ein Postprozessor, ein Kopier-Handler je Fenster, Auffrischen bei jeder Änderung von Schalter, Zustand und Tabelle.
     const swap = swapOptions(this.memory, () => this.device.showPlaintext);
     this.reading = setUpReading(this.plugin, { app: this.app, options: swap, onChange: (cb) => this.onChange(cb) });

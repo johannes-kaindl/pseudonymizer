@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/obsidian/text-swap.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/obsidian/text-swap.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Textersatz in der Lesesicht (Welle 36, kp1c, Bestellung 11 der Design-Linie pseudonymizer, Spec 2026-11-18 § 8.6): ein Markdown-Postprozessor ersetzt Fundstellen in Textknoten durch ein Element,
 // das beide Fassungen kennt (Platzhalter und Klartext) und ohne Neuaufbau zwischen ihnen umschaltet; dazu ein Kopier-Handler, der die Fassung der Zwischenablage bestimmt.
 //
@@ -10,9 +10,9 @@
 //   Klartext aus (der Klartext käme sonst als Adresse zu einem fremden Server, Spec § 11.1, „vom Modell erzeugte Adressen“). Das eigene `title` des Ersatzes trägt nur den Platzhalter, nie den Klartext.
 // - **Nie in Code und Formeln.** `code`, `pre`, `script`, `style`, `textarea`, `svg`, `math`/`.math` und bereits ersetzte Stellen bleiben unberührt: in Code steht der Platzhalter, weil er dort Text
 //   über den Platzhalter ist, und eine Formel hat keinen Text, den man ersetzen dürfte.
-// - **Klartext steht nur, solange er sichtbar ist.** Das Element trägt den Platzhalter im Attribut `data-okit-swap`, den Klartext nur als Text des Elements und nur in der Stellung „Klartext“; beim Ausblenden
-//   wird er verworfen und beim Einblenden neu aufgelöst. Der Grund: ein Exporter (`outerHTML`, EPUB, Paperize) sieht sonst bei ausgeblendetem Klartext trotzdem einen Klartext im Attribut („was eingeblendet
-//   ist, wird exportiert“ gilt nur für das Eingeblendete).
+// - **Klartext steht nur, solange er sichtbar ist, und nur im Shadow Root (Welle 48, `snapshot-private`).** Das Element trägt den Platzhalter im Attribut `data-okit-swap` und als Text im Licht-DOM; der
+//   Klartext steht nur in der Stellung „Klartext“ im Shadow Root und wird beim Ausblenden verworfen. Grund: Obsidian kopiert das Licht-DOM in seinen Fenster-Abzug (`<Profil>/snapshots/`). Folge: ein
+//   Exporter, der das DOM serialisiert (`outerHTML`), sieht immer den Platzhalter; was die Rendering-Engine zeichnet (Bildschirm, Drucken), zeigt den Klartext.
 // - **Der Kopier-Handler arbeitet an Elementen, nicht an Text.** Er klont die Auswahl, ersetzt jedes `.okit-swap` des Klons anhand seines Attributs durch die gewünschte Fassung und baut Text und HTML
 //   aus dem Klon. Zwei gleiche Texte nebeneinander (`Anna Beispiel` und `Anna Beispiel`) bleiben so zwei Stellen mit je ihrem Platzhalter; ein Textvergleich würde den zweiten Treffer anders behandeln
 //   oder beide auf den ersten abbilden.
@@ -36,6 +36,7 @@
 // er nicht schon hätte, denn der Platzhalter selbst als Text würde ersetzt, nur wird die Auflösung über das Attribut ebenfalls angewandt; der Aufrufer löst nur auf, was er auch im Text auflösen würde.
 
 import { findPlaceholders, type Placeholder } from "../kit/placeholder";
+import { setPrivateText } from "./snapshot-private";
 
 /** Was die Auflösung zu einem Platzhalter sagt: bekannt (Klartext), vergessen, oder noch nicht lesbar (gesperrt, Gerät hat noch nicht nachgezogen; `reason` steht im Tooltip). */
 export type SwapResolution =
@@ -112,7 +113,7 @@ function safeResolve(o: Pick<TextSwapOptions, "resolve" | "onError">, p: Placeho
   }
 }
 
-/** Zeichnet ein Ersatz-Element in der Stellung, die `shown` und die Auflösung ergeben. Ändert nie Attribute außer `title`, Klassen und dem Text des Elements. Ein Element, dessen Attribut kein
+/** Zeichnet ein Ersatz-Element in der Stellung, die `shown` und die Auflösung ergeben. Ändert nie Attribute außer `title`, Klassen und den Texten des Elements (Licht-DOM und Shadow Root). Ein Element, dessen Attribut kein
  *  einzelner Platzhalter ist, bleibt unverändert. */
 function paint(el: HTMLElement, o: TextSwapOptions): void {
   const raw = el.getAttribute(SWAP_ATTR) ?? "";
@@ -137,7 +138,8 @@ function paint(el: HTMLElement, o: TextSwapOptions): void {
     state = "unreadable";
     reason = res.reason;
   }
-  el.textContent = text;
+  // Klartext nur im Shadow Root (`snapshot-private`), im Licht-DOM immer der Platzhalter.
+  setPrivateText(el, text, raw);
   el.classList.toggle("is-shown", state === "shown");
   el.classList.toggle("is-forgotten", state === "forgotten");
   el.classList.toggle("is-unreadable", state === "unreadable");
@@ -206,7 +208,11 @@ export function swapSelection(
   o: Pick<TextSwapOptions, "resolve" | "onError">,
 ): { text: string; html: string } | null {
   const sel = doc.getSelection();
-  if (sel === null || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  if (sel === null || sel.rangeCount === 0) return null;
+  // Ein Doppelklick auf eingeblendeten Klartext wählt im Shadow Root; das Dokument meldet dann eine zusammengefallene Auswahl mit Text, direkt vor der Stelle (gemessen 1.15.1). Sonst kopierte der Browser den Klartext an der Einstellung vorbei.
+  const shadowed = sel.isCollapsed && String(sel) !== "" ? sel.anchorNode?.childNodes[sel.anchorOffset] : undefined;
+  const host = shadowed?.nodeType === 1 && (shadowed as Element).classList.contains(SWAP_CLASS) ? (shadowed as HTMLElement) : null;
+  if (sel.isCollapsed && host === null) return null;
   // Im Editor kopiert CodeMirror den Dateitext (E5): gerenderte Blöcke der Live Preview tragen auch Ersatz-Stellen, ihr gerenderter Text wäre aber nicht der Dateitext.
   const inEditor = (n: Node): boolean => (n.nodeType === 1 ? (n as Element) : n.parentElement)?.closest(".cm-editor") != null;
   for (let i = 0; i < sel.rangeCount; i++) {
@@ -214,7 +220,8 @@ export function swapSelection(
     if (inEditor(r.commonAncestorContainer) || inEditor(r.startContainer) || inEditor(r.endContainer)) return null;
   }
   const frag = createFragment();
-  for (let i = 0; i < sel.rangeCount; i++) {
+  if (host !== null) frag.appendChild(host.cloneNode(true));
+  for (let i = 0; host === null && i < sel.rangeCount; i++) {
     const range = sel.getRangeAt(i);
     const anc = range.commonAncestorContainer;
     // Liegt die ganze Auswahl innerhalb einer Stelle, klont `cloneContents` nur den Text und das Element ginge verloren: dann zählt die ganze Stelle.
@@ -234,13 +241,13 @@ export function swapSelection(
     el.replaceWith(doc.createTextNode(out));
   }
   // Zeilenumbrüche zwischen Blöcken liefert nur `innerText` eines gezeichneten Knotens: der Klon liegt kurz außerhalb des Bildes im Dokument.
-  const host = createDiv({ cls: "okit-swap-measure" });
-  host.appendChild(frag);
-  doc.body.appendChild(host);
+  const measure = createDiv({ cls: "okit-swap-measure" });
+  measure.appendChild(frag);
+  doc.body.appendChild(measure);
   try {
-    return { text: host.innerText, html: host.innerHTML };
+    return { text: measure.innerText, html: measure.innerHTML };
   } finally {
-    host.remove();
+    measure.remove();
   }
 }
 
@@ -267,7 +274,7 @@ export function textSwapCopyHandler(o: TextSwapCopyOptions): (ev: ClipboardEvent
  *  Die Linie ist ein Rand, keine Textdekoration: der Store-Lint meldet jede Eigenschaft `text-decoration` (auch die Einzelteile) als teilweise unterstützt (gemessen 2026-11-19). Ein Rand an
  *  einem Inline-Element ändert die Zeilenhöhe nicht. */
 export const TEXT_SWAP_CSS = `
-.okit-swap.is-shown { border-bottom: 1px dotted currentcolor; }
+.okit-swap.is-shown { border-bottom: 1px dotted currentcolor; user-select: all; }
 .okit-swap.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }
 .okit-swap-measure { position: fixed; left: -99999px; top: 0; width: 1px; overflow: hidden; }

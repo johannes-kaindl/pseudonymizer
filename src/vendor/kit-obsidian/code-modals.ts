@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/obsidian/code-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/obsidian/code-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die beiden Fenster rund um einen Wiederherstellungs-Code (code-kit `recovery-code`): anzeigen (auf Wunsch mit Pflicht-Häkchen) und eingeben.
  *
  *  **Sicherheit:** Beide speichern NICHTS, weder den Schlüsselbund noch eine Datei. Kein Code und kein Schlüssel geht in `console`, in eine Notice oder in eine

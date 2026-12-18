@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/obsidian/text-swap-editor.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/obsidian/text-swap-editor.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Inline-Ersatz in Live Preview (Welle 36, kp1c, Bestellung 12 der Design-Linie pseudonymizer, Spec 2026-11-18 § 8.6): eine CodeMirror-Erweiterung ersetzt Fundstellen mitten in der Zeile durch ein Widget,
 // rechnet nur den sichtbaren Bereich und zeigt den Quelltext, sobald Cursor oder Auswahl die Stelle berühren. Das Dokument wird nie geändert; Kopieren liefert den Dateitext (CodeMirror kopiert aus dem
 // Zustand, nicht aus dem Widget).
@@ -24,13 +24,14 @@
 //   Test nicht auflösbar und im Fall eines anderen Editors falsch). Ohne `active` ist die Erweiterung immer an.
 // - **Code bleibt Quelltext.** Der Syntaxbaum (`@codemirror/language`) ist im Kit nicht erreichbar (kein Peer von `obsidian`, nicht installiert): der Aufrufer kann über `skip(state, from, to)` Bereiche sperren (etwa
 //   Codeblöcke aus dem Abschnittsverzeichnis des Metadaten-Caches); eingebaut und immer an ist die Absatz-Heuristik für Inline-Code (`skipInlineCode`, `inlineCodeRanges`); `skip` kommt dazu und ersetzt sie nicht (am Pilot gemessen: ein Aufrufer, der nur Codeblöcke sperrte, ersetzte sonst Stellen in Inline-Code).
-// - **Die Widgets tragen den Klartext nur als Text.** Kein Klartext in einem Attribut; der Tooltip nennt den Platzhalter (wie in der Lesesicht).
+// - **Die Widgets tragen den Klartext nur im Shadow Root** (`snapshot-private`), im Licht-DOM den Platzhalter. Kein Klartext in einem Attribut; der Tooltip nennt den Platzhalter (wie in der Lesesicht).
 // - **Ein Wurf der Auflösung bricht den Editor nicht.** Die Stelle bleibt Quelltext, `onError` meldet es.
 
 import { Facet, StateEffect, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { findInlineCodeSpans } from "../kit/code-spans";
 import { findPlaceholders } from "../kit/placeholder";
+import { setPrivateText } from "./snapshot-private";
 import type { SwapResolution, SwapResolver, SwapState } from "./text-swap";
 
 export interface TextSwapEditorOptions {
@@ -88,7 +89,7 @@ class SwapWidget extends WidgetType {
   }
   toDOM(): HTMLElement {
     const el = createSpan({ cls: `${SWAP_INLINE_CLASS} is-${this.state}`, attr: { [SWAP_INLINE_ATTR]: this.raw, title: this.title } });
-    el.textContent = this.text;
+    setPrivateText(el, this.text, this.raw);
     return el;
   }
   // Ereignisse im Widget gehören CodeMirror (Klick setzt den Cursor an den Rand, die Stelle öffnet sich).

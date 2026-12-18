@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/batch-review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/batch-review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Gesamtprüfung eines Laufs über viele Notizen (Spec pseudonymisierung-im-stapel §4 Schritt 3): eine Karte je Wert (Kit `review-list`), Zahl der Notizen und Stellen, bis zu drei Kontextzeilen, Besitzer, Mehrfachauswahl.
 // Das Fenster schreibt nichts; es liefert die Antworten nach `candidateKey` (oder `null`: Abbrechen), geschrieben wird von `applyDecisions` in EINEM `persist`.
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";

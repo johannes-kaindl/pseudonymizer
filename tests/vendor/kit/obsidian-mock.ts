@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/testing/obsidian-mock.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/testing/obsidian-mock.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Self-contained Obsidian test double for obsidian-kit.
 // - Zero external imports (NOT from "obsidian", NOT from "vitest").
 // - Consumed via vitest `resolve.alias` as a drop-in for `import ... from "obsidian"`,
@@ -119,6 +119,9 @@ export function makeFakeEl(tagName = "DIV"): any {
     _listeners: listeners,
 
     empty() { children.length = 0; ownText = ""; },
+    /** Wie `Element.attachShadow` (0.160.0): ein eigener Knoten, dessen Text nicht in `textContent` des Elements zählt. */
+    shadowRoot: null as any,
+    attachShadow() { el.shadowRoot = makeFakeEl("#SHADOW-ROOT"); return el.shadowRoot; },
     detach() {},
     /** Hängt sich beim Elternknoten aus, wie im echten DOM. Nötig für Kit-Module, die
      *  Zusatz-DOM in-place wieder wegnehmen (Drittanbieter-Icon der Endpunkt-Liste). */

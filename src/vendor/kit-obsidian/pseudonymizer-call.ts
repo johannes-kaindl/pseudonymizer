@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/obsidian/pseudonymizer-call.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/obsidian/pseudonymizer-call.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Verbraucher-Aufruf der Pseudonymisierungs-API (Welle 36, kp1b, Teil B; Bestellung 14 der Design-Linie pseudonymizer, Spec 2026-11-18 § 8.7).
 //
 // Wer Text hinausgibt oder schreibt (mailstone, koda-agent, ein Export), ruft `pseudonymizeFor` vor dem Schreiben und `restoreFor` vor dem Anzeigen oder Senden. Beide kapseln den Schalter
@@ -27,8 +27,8 @@
 // - **`message` ist Anzeige und folgt der Sprache (Standard Englisch, `opts.strings.lang: "de"` für Deutsch; `pseudonymizer-call-strings.ts`, Welle 36, kp1c).** Tragend sind `kind`, `reason` und `unknown`; die `message` einer
 //   Antwort der Plugin-API reicht der Aufruf unverändert durch.
 //
-// **Wer zurückgesetzten Text anzeigt, hält ihn aus Obsidians Fenster-Abzug** (`obsidian/snapshot-guard`, `registerSnapshotGuard` mit den eigenen Selektoren): Obsidian kopiert das sichtbare Fenster unverschlüsselt
-// auf die Platte. Obsidian entfernt `src`/`srcdoc`/`data` von IFRAME/WEBVIEW im Abzug selbst (gemessen 1.15.1, app.js `gle()`); andere Attribute bleiben im Abzug (Klartext also nie in `title`, `aria-label`, `data-*`).
+// **Wer zurückgesetzten Text anzeigt, hält ihn aus Obsidians Fenster-Abzug** (`obsidian/snapshot-private`): Obsidian kopiert das sichtbare Fenster unverschlüsselt auf die Platte, aber weder Shadow Roots noch
+// den Wert eines `textarea`. Attribute kopiert es, Klartext also nie in `title`, `aria-label`, `data-*`.
 //
 // Der Aufruf liest die Plugin-API frisch je Aufruf (`readPseudonymizerApi`), er merkt sich nichts.
 

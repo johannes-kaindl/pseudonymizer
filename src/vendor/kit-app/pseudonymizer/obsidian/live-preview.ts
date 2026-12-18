@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/live-preview.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/live-preview.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { editorLivePreviewField, MarkdownView } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import type { EditorState, Extension } from "@codemirror/state";

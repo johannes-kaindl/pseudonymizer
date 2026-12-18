@@ -4,7 +4,7 @@
   "sha": "4a23495",
   "vendored": "bytes-equal.ts, bytes-hex.ts, clip-context.ts, cli-contract.ts, code-spans.ts, critic-markup.ts, ensure-dir.ts, error-message.ts, fences.ts, fold-case.ts, i18n.ts, iban.ts, is-record.ts, phone.ts, pii-detect.ts, placeholder.ts, placeholder-table.ts, recovery-code.ts, redact.ts, regexp-escape.ts, rel-path.ts, replaceable-spans.ts, rotation.ts, secrets.ts, text-window.ts, fence-body.ts, settings.ts, cooperative-yield.ts, file-filter.ts, filename-policy.ts, filename-template.ts, folder-scope.ts, iso-date.ts, sha256.ts, word-diff.ts, crop.ts, fnv1a.ts, format-bytes.ts, run-manifest.ts, run-state.ts, split-list.ts, frontmatter-field.ts, glob-match.ts, key-store.ts, list-summary.ts, pension-id.ts, regex-ambiguity.ts, regex-compile.ts, regex-evaluate.ts, regex-execute.ts, regex-probe.ts, regex-relax.ts, string-list.ts, tax-id.ts, timeout.ts, typed-emitter.ts, user-regex.ts, validate-input.ts, clipboard.ts, key-envelope.ts, key-ratchet.ts, macrotask-pause.ts, blob-worker.ts, regex-worker.ts",
   "license": "AGPL-3.0-or-later",
-  "obsidian_kit_version": "0.159.5",
-  "obsidian_kit_sha": "101c3be",
+  "obsidian_kit_version": "0.159.6",
+  "obsidian_kit_sha": "45115c7",
   "obsidian_kit_vendored": "block-writer.ts, frontmatter.ts, frontmatter-patch.ts, note-edit.ts, plugin-id.ts, pseudonymizer-source.ts, vault-path.ts, held-places.ts, link-retarget.ts, link-sources.ts, note-parts.ts, output-target.ts, placeholder-moves.ts, shared-settings.ts, describe-provider.ts, drawpad-provider.ts, image-gen-provider.ts, image-generation-api.ts, ocr-provider.ts, tasknotes-source.ts, vault-crews-source.ts, vault-write-guard.ts, import-ledger.ts, pseudonymize-mode.ts, section-append.ts, tasknotes-provider.ts, tool-provider.ts, visible-path.ts, filename-sanitizer-source.ts"
 }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
@@ -17,6 +17,7 @@ import { SETTINGS_OVERVIEW_CSS } from "../../kit-obsidian/settings-overview";
 import { SETTING_STATUS_CSS } from "../../kit-obsidian/setting-status";
 import { VERSION_LIST_CSS } from "../../kit-obsidian/version-list";
 import { STATUS_INDICATOR_CSS } from "../../kit-obsidian/status-indicator";
+import { SNAPSHOT_PRIVATE_CSS } from "../../kit-obsidian/snapshot-private";
 import { TEXT_SWAP_CSS } from "../../kit-obsidian/text-swap";
 import { TEXT_SWAP_EDITOR_CSS } from "../../kit-obsidian/text-swap-editor";
 import { SETTING_BODY_HOST_CSS } from "../../kit-obsidian/setting-body-host";
@@ -180,4 +181,4 @@ const OWN_5 = `/* Lauf über Ordner oder Vault: Leiste der Mehrfachauswahl und U
 /** Nur die eigenen Regeln, ohne die Kit-Konstanten (Tests prüfen daran). */
 export const PSEUDONYMIZER_OWN_CSS = [OWN_0, OWN_1, OWN_2, OWN_3, OWN_4, OWN_5].join("\n\n");
 
-export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), RECOVERY_CODE_MODAL_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), NAMED_LIST_SETTINGS_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim()].join("\n\n") + "\n";
+export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), RECOVERY_CODE_MODAL_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), NAMED_LIST_SETTINGS_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim(), SNAPSHOT_PRIVATE_CSS.trim()].join("\n\n") + "\n";

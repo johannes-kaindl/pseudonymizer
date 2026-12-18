@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Fenster des Imports (Spec pseudonymisierung-im-stapel §6): Ziel-Wahl und Vorschau (dasselbe Fenster wie beim Ordner-Lauf, `batch-preview-modal.ts`).
 // Dateinamen der Quelle sind Klartext: sie stehen nur in diesen Fenstern, nie in einer Meldung.
 import { ButtonComponent, Modal, Notice, Setting } from "obsidian";

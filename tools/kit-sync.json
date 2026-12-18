@@ -1,7 +1,7 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.159.5"
+      "ref": "0.159.6"
     },
     "code-kit": {
       "ref": "0.129.2"
@@ -195,7 +195,7 @@
         "global-search",
         "named-list-settings",
         "safe-file-name",
-        "snapshot-guard"
+        "snapshot-private"
       ],
       "rewrite": [
         [

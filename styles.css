@@ -1,4 +1,4 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.159.4, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.159.6, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 /* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
 .okit-segmented {
@@ -284,7 +284,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 /* Kit: text-swap (obsidian-kit 0.106.0) */
 /* Eingeblendete Stelle in der Lesesicht: die Art steht in der Linie (gepunktet = Klartext, gestrichelt = nicht lesbar, doppelt = vergessen), nicht in der Farbe. */
 
-.okit-swap.is-shown { border-bottom: 1px dotted currentcolor; }
+.okit-swap.is-shown { border-bottom: 1px dotted currentcolor; user-select: all; }
 .okit-swap.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }
 .okit-swap-measure { position: fixed; left: -99999px; top: 0; width: 1px; overflow: hidden; }
@@ -874,3 +874,6 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
 .okit-setting-status:empty { display: none; }
 .okit-setting-status .okit-status-label { overflow-wrap: anywhere; }
+
+.okit-private-field::part(field) { box-sizing: border-box; width: 100%; height: var(--input-height); margin: 0; padding: var(--size-4-1) var(--size-4-2); font-family: inherit; font-size: var(--font-ui-small); color: var(--text-normal); background: var(--background-modifier-form-field); border: var(--input-border-width) solid var(--background-modifier-border); border-radius: var(--input-radius); }
+.okit-private-field::part(field):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }

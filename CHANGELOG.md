@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Plain names are kept out of Obsidian's window snapshot without using Electron's IPC channel.
+- Exports that copy the rendered note (Obsidian's PDF export among them) now show placeholders, also while plain text is switched on.
+- Find in the reading view matches placeholders, not the names shown in their place.
+
 ## [0.6.1] — 2026-12-17
 
 ### Security

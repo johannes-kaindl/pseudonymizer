@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.5, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { readImportLedger, type ImportedEntry } from "../../../kit/import-ledger";
 import { isFrontmatterKeyName } from "../../../kit/frontmatter-patch";
 import { isRecord } from "../../../kit/is-record";
