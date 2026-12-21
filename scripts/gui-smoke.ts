@@ -21,12 +21,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cwd } from "node:process";
 
-import { createBilanz, parseArgs, runDriver } from "../../tools/obsidian-cdp/bilanz.js";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, oeffnePluginEinstellungen, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../tools/obsidian-cdp/cdp.js";
-import { messeErreichbarkeit } from "../../tools/obsidian-cdp/pflichtpunkte.js";
-import { istZerstoerendJs } from "../../tools/obsidian-cdp/knoepfe.js";
-import { boxOf, capture, setWindowSize } from "../../tools/obsidian-cdp/shot.js";
-import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../tools/obsidian-cdp/vault.js";
+import { createBilanz, parseArgs, runDriver } from "../../../tools/obsidian-cdp/bilanz.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, oeffnePluginEinstellungen, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
+import { messeErreichbarkeit } from "../../../tools/obsidian-cdp/pflichtpunkte.js";
+import { istZerstoerendJs } from "../../../tools/obsidian-cdp/knoepfe.js";
+import { boxOf, capture, setWindowSize } from "../../../tools/obsidian-cdp/shot.js";
+import { buildVault, requireEigenerBuild, stagingVaultDir } from "../../../tools/obsidian-cdp/vault.js";
 import { closingDeviceId, decodeClosing, decodePayload, encodePayload } from "../src/vendor/kit-app/pseudonymizer/core/payload.js";
 import { openEnvelope, readEnvelopeHeader, sealEnvelope } from "../src/vendor/kit/key-envelope.js";
 import { advanceTo, encryptionKey, type ChainState } from "../src/vendor/kit/key-ratchet.js";
