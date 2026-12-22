@@ -35,7 +35,7 @@ The plugin can be installed in three ways.
 
 ### From Obsidian's Community plugins browser
 
-Once the plugin has passed the store review: **Settings → Community plugins → Browse**, search for *Pseudonymizer*, **Install**, **Enable**.
+Recommended: **Settings → Community plugins → Browse**, search for *Pseudonymizer*, **Install**, **Enable**.
 
 ### Manually
 

@@ -35,7 +35,7 @@ Das Plugin lässt sich auf drei Wegen installieren.
 
 ### Über die Community-Plugins in Obsidian
 
-Sobald das Plugin den Store-Review bestanden hat: **Einstellungen → Community-Plugins → Durchsuchen**, nach *Pseudonymizer* suchen, **Installieren**, **Aktivieren**.
+Empfohlen: **Einstellungen → Community-Plugins → Durchsuchen**, nach *Pseudonymizer* suchen, **Installieren**, **Aktivieren**.
 
 ### Von Hand
 
