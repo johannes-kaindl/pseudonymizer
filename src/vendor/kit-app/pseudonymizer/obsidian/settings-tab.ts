@@ -1,9 +1,9 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { visibleVaultFile } from "../../../kit/visible-path";
 import type { PseudonymizerApp } from "./app";
 import { importProfileProblems, loadSettings, RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
-import { importMemoryRows, importProfilesDefinition, type ImportSettingsHost } from "./import-settings";
+import { importMemoryRows, importProfilesDefinition, type ImportSettingsHost, templateMissing } from "./import-settings";
 import type { PatternSet } from "../core/patterns";
 import { lineListSettingDefinition } from "../../../kit-obsidian/line-list-setting";
 import { getLang, t } from "../../../kit/i18n";
@@ -31,7 +31,7 @@ export function patternStatusLines(set: PatternSet | null): { text: string; warn
 export type FolderResult = { ok: true } | { ok: false; reason: "invalid" | "declined" };
 
 /** Was der Tab von der App braucht (`PseudonymizerApp` erfüllt es). */
-export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveSettings" | "folderLocked" | "patterns">;
+export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveSettings" | "folderLocked" | "waitingFolder" | "patterns">;
 
 export class PseudonymizerSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly host: SettingsHost, private readonly confirm: (opts: ConfirmOptions) => Promise<boolean> = (opts) => confirmAction(app, opts)) {
@@ -112,7 +112,7 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
     return {
       kind: "fach",
       name: t("settings.group.import"),
-      status: () => (s.importProfiles.some((p) => importProfileProblems(p, s.folder).length > 0) ? "warning" : null),
+      status: () => (s.importProfiles.some((p) => importProfileProblems(p, s.folder).length > 0 || templateMissing(this.app, p)) ? "warning" : null),
       items: [{ name: t("settings.import.intro"), desc: t("settings.import.introDesc") }, importProfilesDefinition(host), ...importMemoryRows(host)],
     };
   }
@@ -170,6 +170,8 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
     setting.setName(t("settings.folder.name")).setDesc(t("settings.folder.desc"));
     const note = setting.descEl.createDiv({ cls: "pseu-note" });
     if (this.host.folderLocked()) note.setText(t("settings.folder.locked"));
+    const waiting = this.host.waitingFolder();
+    if (waiting !== null) setting.descEl.createDiv({ cls: "pseu-warning", text: t("settings.folder.waiting", waiting) });
     setting.addText((tx) => {
       tx.setValue(this.host.settings.folder);
       tx.inputEl.setAttribute("aria-label", t("settings.folder.name"));

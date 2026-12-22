@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Import mit seinen Fenstern (Spec pseudonymisierung-im-stapel §6): sammeln, Gesamtprüfung, Ziel-Wahl, Vorschau, schreiben, Ergebnis. Der Import selbst steht in `import-run.ts`.
 // Keine Meldung trägt Pfad, Dateiname oder Inhalt: nur Zahlen und Gründe.
 import { Notice } from "obsidian";
@@ -11,6 +11,7 @@ import { choosableFiles, openImportMark, openImportPreview, openImportTargets, t
 import { collectImport, findImportMarks, previewImport, writeImport, type ImportFile, type ImportHost, type ImportOutcome, type ImportPreview } from "./import-run";
 import type { ImportProfile } from "../core/settings";
 import type { OpenValue } from "../core/batch-scan";
+import type { Mark } from "../core/transform";
 import { actionNotice } from "../../../kit-obsidian/action-notice";
 
 export interface ImportUi {
@@ -91,8 +92,13 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
     // Die Vorschau zeigt, was in den Vault käme. Steht dort noch ein Name, den die Tabelle nicht kennt, markiert der Mensch ihn nach; dann entsteht die Vorschau neu (eine bleibende Antwort trägt die Tabelle).
     let decided = scan.open.length > 0;
     let preview: ImportPreview;
+    // Die bisher angenommenen Markierungen, nur im Arbeitsspeicher und nur für diesen Lauf.
+    const marks: Mark[] = [];
+    // Was nur teilweise frei steht: bleibt auch ohne Prüfung aktiv, damit die Datei nie still mit dem Rest importiert wird.
+    const partly: Mark[] = [];
+    const active = (): ImportHost => (marks.length + partly.length === 0 ? host : { ...host, ...(marks.length === 0 ? {} : host.marking?.(marks)), marks: [...marks, ...partly] });
     for (;;) {
-      preview = await withProgress(ui, "import.progress.preview", (p) => previewImport(host, scan, choices.targets, ctl(p), choices.again));
+      preview = await withProgress(ui, "import.progress.preview", (p) => previewImport(active(), scan, choices.targets, ctl(p), choices.again));
       if (preview.stopped === "aborted") { ui.report(t("import.cancelled")); return; }
       const go = await ui.preview(preview, decided);
       if (go !== "mark") {
@@ -100,7 +106,11 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
         if (!go || preview.stopped !== undefined) { if (preview.changes.length > 0) ui.report(t("import.cancelled")); return; }
         break;
       }
-      const marked = await ui.mark((mark) => findImportMarks(host, scan, [mark], choices.again));
+      const marked = await ui.mark(async (mark) => {
+        const found = await findImportMarks(host, scan, [mark], choices.again, marks);
+        if (found.problem === "partly") partly.push(mark);
+        return found;
+      });
       if (marked === null) continue;
       if (marked.length > 0) {
         const table = host.memory.table();
@@ -110,9 +120,10 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
         const done = await applyDecisions(host, marked, answers);
         if (!done.ok) { ui.report(t(`batch.decide.${done.reason}`)); return; }
         decided = true;
+        marks.push(...marked.map((o): Mark => ({ value: o.value, kind: o.kind })));
       }
     }
-    const outcome = await withProgress(ui, "import.progress.write", (p) => writeImport(host, preview, ctl(p)));
+    const outcome = await withProgress(ui, "import.progress.write", (p) => writeImport(active(), preview, ctl(p)));
     ui.report(importResultText(outcome), outcome.runId === undefined ? undefined : undo);
   } catch {
     // Die Meldung eines Fehlers kann Pfade oder Dateinamen nennen: nur der feste Satz.

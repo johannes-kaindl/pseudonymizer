@@ -1,11 +1,12 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { MarkdownView, parseYaml } from "obsidian";
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { parseYaml } from "obsidian";
 import type { App } from "obsidian";
 import { filterPersons, type PersonOption } from "../core/forget-plan";
 import type { CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
 import { askChoice } from "../../../kit-obsidian/choice-modal";
 import { pickItem } from "../../../kit-obsidian/pick-note";
+import { mainMarkdownView } from "../../../kit-obsidian/main-markdown-view";
 import { obsidianWritePorts } from "../../../kit-obsidian/write-ports";
 import { noticeNotify, type NoteHost, type NoteUi, type OwnerPick, type SelectionInfo } from "./note-actions";
 
@@ -55,13 +56,13 @@ export function createNoteUi(app: App): NoteUi {
 
 /** Die Auswahl im aktiven Editor (Quelltext oder Live Preview); in der Lesesicht oder ohne Editor `null`. Die Spanne zählt Zeichen im Text des Editors, wie `editAtomic` ihn liest. */
 export function activeSelection(app: App): SelectionInfo | null {
-  const view = app.workspace.getActiveViewOfType(MarkdownView);
-  const path = view?.file?.path;
-  if (view === null || path === undefined || view.getMode() !== "source") return null;
-  const text = view.editor.getSelection();
+  const main = mainMarkdownView(app);
+  const editor = main?.editor;
+  if (main === null || editor === null || editor === undefined) return null;
+  const text = editor.getSelection();
   if (text === "") return null;
-  const from = view.editor.posToOffset(view.editor.getCursor("from"));
-  return { path, from, to: from + text.length, text };
+  const from = editor.posToOffset(editor.getCursor("from"));
+  return { path: main.file.path, from, to: from + text.length, text };
 }
 
 /** Die aktive Markdown-Notiz. */

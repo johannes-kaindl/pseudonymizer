@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { MarkdownView, Notice, Platform, TFolder } from "obsidian";
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/commands.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import { Notice, Platform, TFolder } from "obsidian";
 import type { App, Command, Plugin } from "obsidian";
 import { COMMANDS, commandGate, type CommandGate, type CommandId, type CommandSpec, type ViewTab } from "../core/commands";
 import type { MemoryTable } from "../core/memory-table";
@@ -7,6 +7,7 @@ import type { PseudonymizerSettings } from "../core/settings";
 import type { PluginState } from "../core/status";
 import { t } from "../../../kit/i18n";
 import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
+import { mainMarkdownView } from "../../../kit-obsidian/main-markdown-view";
 import { copyCommand } from "./copy";
 import type { DeviceState } from "./device";
 import { lookupPlaceholderCommand, searchPlaintextCommand } from "./lookup-commands";
@@ -69,7 +70,8 @@ const HANDLERS: Record<CommandId, (host: CommandHost) => void> = {
 };
 
 function gateOf(host: CommandHost, spec: CommandSpec): CommandGate {
-  const hasEditor = spec.needs === "editor" && host.app.workspace.getActiveViewOfType(MarkdownView)?.editor !== undefined;
+  // Aus der eigenen Seitenleiste zählt der Editor der Notiz, an der zuletzt gearbeitet wurde.
+  const hasEditor = spec.needs === "editor" && mainMarkdownView(host.app)?.editor != null;
   return commandGate(spec, { state: host.state(), hasEditor, copyMode: host.settings.copyMode, desktop: Platform.isDesktopApp });
 }
 

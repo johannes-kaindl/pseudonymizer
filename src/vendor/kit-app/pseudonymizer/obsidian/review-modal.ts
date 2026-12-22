@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";
 import type { App } from "obsidian";
 import {
@@ -81,6 +81,7 @@ class ReviewModal extends Modal {
   private applyBtn: ButtonComponent | null = null;
   private listHost: HTMLElement | null = null;
   private textHost: HTMLElement | null = null;
+  private warning: HTMLElement | null = null;
   private textOpen = false;
   private markKind: CandidateKind = "person";
   private lastSelection = "";
@@ -123,6 +124,9 @@ class ReviewModal extends Modal {
     this.textHost = scroll.createDiv({ cls: "pseu-review-textview" });
     this.drawCards();
     this.drawText();
+
+    this.warning = contentEl.createDiv({ cls: "pseu-warning pseu-review-mark-warning", attr: { role: "alert" } });
+    this.updateWarning();
 
     // Kanon (UI-STANDARD §8 Confirm-Modal): Abbrechen links, Bestätigen rechts als `mod-cta`.
     const btns = contentEl.createDiv({ cls: "modal-button-container" });
@@ -268,7 +272,11 @@ class ReviewModal extends Modal {
     if (raw === "") { new Notice(t("modal.review.mark.none")); return; }
     const marks = [...this.marks, { value: raw, kind: this.markKind }];
     const places = this.ctx.mark(marks);
-    if (places.length === this.markPlaces.length) { new Notice(t("modal.review.mark.notFound")); return; }
+    const partly = this.ctx.partly(marks, marks.slice(-1));
+    // Nach Stellen verglichen, nicht nach Anzahl: ein längerer Wortlaut kann einem kürzeren die Stelle abnehmen.
+    const at = (list: readonly Candidate[]): string => JSON.stringify(list.map((p) => [p.partId, p.start, p.end, p.kind]).sort());
+    if (!partly && at(places) === at(this.markPlaces)) { new Notice(t("modal.review.mark.notFound")); return; }
+    if (partly) new Notice(t("modal.review.mark.partly"), 10_000);
     this.marks = marks;
     this.markPlaces = places;
     // Die Karten neu bauen, die Entscheidungen zu den schon vorhandenen bleiben.
@@ -281,6 +289,14 @@ class ReviewModal extends Modal {
     this.drawCards();
     this.drawText();
     this.updateApply();
+    this.updateWarning();
+  }
+
+  /** Solange ein markierter Wert nur teilweise ersetzt würde, steht das über den Knöpfen: nie still übernehmen. */
+  private updateWarning(): void {
+    const partly = this.marks.length > 0 && this.ctx.partly(this.marks, this.marks);
+    this.warning?.setText(partly ? t("modal.review.mark.partly") : "");
+    if (partly) this.warning?.show(); else this.warning?.hide();
   }
 }
 

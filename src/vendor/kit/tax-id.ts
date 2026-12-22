@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.0, src/ts/pure/tax-id.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.1, src/ts/pure/tax-id.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 48, Linie pseudo, task "Kennnummern erkennen und ohne Rückfrage ersetzen"). Nothing like it existed: measured 2026-12-17, `naehte_suche.py steuer-id
 // steuernummer identifikationsnummer pruefziffer` found no German tax-ID check in the libraries and the plugins; `iban.ts` is the sibling for the IBAN.
 //

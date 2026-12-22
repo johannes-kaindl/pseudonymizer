@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -718,9 +718,29 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
 /** Eine Stelle, die der Nutzer im Prüffenster von Hand markiert hat („Text ansehen und weitere Stellen markieren“, Spec 8.5): der Wortlaut und die Art. Jede Fundstelle dieses Wortlauts im Text wird ein Kandidat. */
 export type Mark = { value: string; kind: CandidateKind };
 
-/** Die Kandidaten und Ersetzungen zu den Markierungen: jede Stelle, an der der Wortlaut als ganzes Wort steht, in einem ersetzbaren Bereich (nicht in Code, Link-Zielen, URLs, Tags) und ohne eine Stelle zu
- *  berühren, die der Plan schon belegt (bekannt oder offen). Die Sicherheit ist 1, weil der Mensch es gesagt hat; einen Besitzervorschlag gibt es nicht (Spec 8.1 Leitplanke 1). In Dateinamen
- *  gilt `_`/`-` als Leerzeichen wie beim Erkennen. */
+/** Jede Stelle eines Teils, an der der Wortlaut als ganzes Wort in einem ersetzbaren Bereich steht (nicht in Code, Link-Zielen, URLs, Tags). In Dateinamen gilt `_`/`-` als Leerzeichen wie beim Erkennen. */
+function markPlaces(part: TransformRequest["parts"][number], value: string): { needle: string; start: number; end: number }[] {
+  if (part.value === "") return [];
+  const { view, ranges } = viewOf(part);
+  const needle = part.kind === "filename" ? value.replace(/[_-]/g, " ") : value;
+  if (needle.trim() === "") return [];
+  const out: { needle: string; start: number; end: number }[] = [];
+  const first = codePointAt(needle, 0);
+  const last = codePointBefore(needle, needle.length);
+  let from = 0;
+  for (;;) {
+    const at = view.indexOf(needle, from);
+    if (at < 0) return out;
+    from = at + needle.length;
+    const end = at + needle.length;
+    if (isWord(first) && isWord(codePointBefore(view, at))) continue;
+    if (isWord(last) && isWord(codePointAt(view, end))) continue;
+    if (inside(ranges, at, end)) out.push({ needle, start: at, end });
+  }
+}
+
+/** Die Kandidaten und Ersetzungen zu den Markierungen: jede Stelle (`markPlaces`), die keine berührt, die der Plan schon belegt (bekannt oder offen). Längere Wortlaute zuerst, sonst nähme ein
+ *  kurzer (`4711`) dem längeren (`QX 4711 0815`) die Stelle weg. Die Sicherheit ist 1, weil der Mensch es gesagt hat; einen Besitzervorschlag gibt es nicht (Spec 8.1 Leitplanke 1). */
 function placeMarks(req: TransformRequest, plan: PlanResult, marks: readonly Mark[]): { candidates: Candidate[]; edits: PlannedEdit[] } {
   const candidates: Candidate[] = [];
   const edits: PlannedEdit[] = [];
@@ -731,36 +751,40 @@ function placeMarks(req: TransformRequest, plan: PlanResult, marks: readonly Mar
     taken.set(e.partId, list);
   }
   const seen = new Set<string>();
-  for (const mark of marks) {
+  for (const mark of [...marks].sort((a, b) => b.value.length - a.value.length)) {
     const key = candidateKey(mark);
     if (seen.has(key) || mark.value.trim() === "") continue;
     seen.add(key);
     for (const part of req.parts) {
-      if (part.value === "") continue;
-      const { view, ranges } = viewOf(part);
-      const needle = part.kind === "filename" ? mark.value.replace(/[_-]/g, " ") : mark.value;
-      if (needle.trim() === "") continue;
       const occupied = taken.get(part.id) ?? [];
-      let from = 0;
-      for (;;) {
-        const at = view.indexOf(needle, from);
-        if (at < 0) break;
-        from = at + needle.length;
-        const end = at + needle.length;
-        const first = codePointAt(needle, 0);
-        const last = codePointBefore(needle, needle.length);
-        if (isWord(first) && isWord(codePointBefore(view, at))) continue;
-        if (isWord(last) && isWord(codePointAt(view, end))) continue;
-        if (!inside(ranges, at, end) || occupied.some((o) => at < o.end && o.start < end)) continue;
-        const candidate: Candidate = { value: needle, kind: mark.kind, partId: part.id, start: at, end, confidence: 1, suggestedOwner: null };
+      for (const { needle, start, end } of markPlaces(part, mark.value)) {
+        if (occupied.some((o) => start < o.end && o.start < end)) continue;
+        const candidate: Candidate = { value: needle, kind: mark.kind, partId: part.id, start, end, confidence: 1, suggestedOwner: null };
         candidates.push(candidate);
-        edits.push({ partId: part.id, start: at, end, value: needle, field: FIELD_OF_KIND[mark.kind], kind: mark.kind, placeholder: null, candidate });
-        occupied.push({ start: at, end });
+        edits.push({ partId: part.id, start, end, value: needle, field: FIELD_OF_KIND[mark.kind], kind: mark.kind, placeholder: null, candidate });
+        occupied.push({ start, end });
       }
       taken.set(part.id, occupied);
     }
   }
   return { candidates, edits };
+}
+
+/** Ob an einer Stelle eines markierten Werts Buchstaben oder Ziffern stehen blieben, die der Plan (mit den Markierungen) nicht ersetzt: die Stelle überschneidet eine belegte nur teilweise. */
+export function marksLeftUncovered(req: TransformRequest, plan: PlanResult, marks: readonly Mark[]): boolean {
+  return req.parts.some((part) => {
+    const edits = plan.edits.filter((e) => e.partId === part.id);
+    const { view } = viewOf(part);
+    return marks.some((mark) => markPlaces(part, mark.value).some(({ start, end }) => {
+      let at = start;
+      for (const e of [...edits].sort((a, b) => a.start - b.start)) {
+        if (e.end <= at || e.start >= end) continue;
+        if (ALNUM.test(view.slice(at, Math.max(at, e.start)))) return true;
+        at = e.end;
+      }
+      return ALNUM.test(view.slice(at, Math.max(at, end)));
+    }));
+  });
 }
 
 /** Die Kandidaten zu den Markierungen (für die Karten des Prüffensters). Leer, wenn der Wortlaut nirgends als freies Wort steht. */
@@ -773,6 +797,21 @@ export function withMarks(req: TransformRequest, plan: PlanResult, marks: readon
   if (marks.length === 0) return plan;
   const added = placeMarks(req, plan, marks);
   return { ...plan, candidates: [...plan.candidates, ...added.candidates], edits: [...plan.edits, ...added.edits] };
+}
+
+/** Wie `withMarks`, für Markierungen, die schon entschieden sind (Import): was „hier“ oder „immer lassen“ heißt, bleibt stehen, was die Tabelle kennt, wird ohne Rückfrage ersetzt. */
+export function withHumanMarks(req: TransformRequest, plan: PlanResult, marks: readonly Mark[], table: PlaceholderTable, decisions: Decisions, lang: "de" | "en" = "de"): PlanResult {
+  const added = placeMarks(req, plan, marks.filter((m) => !decisions.isException(m.value) && !decisions.keepHere(req.documentKey, m.value)));
+  const replacements = new Map(plan.replacements);
+  const candidates = [...plan.candidates];
+  const edits = [...plan.edits];
+  for (const edit of added.edits) {
+    const known = formatFound(tableFindValue(table, edit.field, edit.value), lang);
+    if (known === null) { edits.push(edit); if (edit.candidate !== null) candidates.push(edit.candidate); continue; }
+    replacements.set(edit.value, known);
+    edits.push({ ...edit, placeholder: known, candidate: null });
+  }
+  return { ...plan, replacements, candidates, edits };
 }
 
 // ---- Ausführen ---------------------------------------------------------------------------------------------------------------------------------

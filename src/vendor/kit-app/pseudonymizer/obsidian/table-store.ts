@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/table-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/table-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Gerätedateien öffnen, vereinigen und abbruchsicher schreiben (Bauplan Aufgabe 11; Spec 8.2, 8.3, 11.2).
 //
 // Dies ist die sicherheitstragende Schicht des Plugins. Sie verbindet vier Dinge, die sie nicht selbst können muss: die Ablage (Kit `device-files`: Bytes hinein und heraus,
@@ -116,6 +116,8 @@ export interface TableStoreOptions {
   /** Meldet ein Problem einmal, solange es besteht. */
   onProblem?(p: FileProblem): void;
   ratchet?: RatchetPort;
+  /** Wahr, solange ein Umzug des Ordners wartet: dann legt ein Lauf ohne eigene Änderung eine verschwundene eigene Datei nicht neu an (der Stand bleibt im Arbeitsspeicher). */
+  holdOwnFile?: () => boolean;
 }
 
 /** Eine Änderung der Tabelle: neue Tatsachen (werden vereinigt) oder eine Funktion, die aus dem aktuellen Stand die neuen Tatsachen macht (läuft in der Warteschlange, sieht den frischen Stand). */
@@ -517,7 +519,8 @@ export function createTableStore(o: TableStoreOptions): TableStore {
     }
     const nextText = serializeTable(next);
     const differs = ownOpened === undefined || ownOpened.stand !== target || serializeTable(ownOpened.table) !== nextText || ownOpened.payload.device.name !== o.deviceName();
-    const needFile = persisting || differs;
+    const held = !persisting && !ownPresent && o.holdOwnFile?.() === true;
+    const needFile = persisting || (differs && !held);
 
     let finalState: ChainState | undefined;
     let finalStand: number;
@@ -620,7 +623,7 @@ export function createTableStore(o: TableStoreOptions): TableStore {
 
     // Ein eingegebener Code und eine neue Kette kommen immer in den Schlüsselbund (erst jetzt, nachdem eine Datei mit ihm geöffnet und die eigene geschrieben ist); ein Schlüssel von dort nur, wenn er vorgedreht wurde.
     let keyFailed = false;
-    if (fileOk && (adoptRun !== null || replaceWith !== null || content.stand < finalStand)) {
+    if (fileOk && !held && (adoptRun !== null || replaceWith !== null || content.stand < finalStand)) {
       const kw = keys.write({ chainId: finalState.chainId, stand: finalStand, key: finalState.chainKey });
       if (kw !== undefined) { problems.push({ kind: "key-write-failed", deviceId: ownId, path: files.ownPath }); keyFailed = true; }
       // Das Ersetzen ist durchgeführt (die neue Fassung steht, der Schlüssel ist abgelegt oder der Code führt zu ihr): die Marke hat ihren Zweck erfüllt.

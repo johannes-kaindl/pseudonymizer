@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/reading.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/reading.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import type { MemoryTable } from "../core/memory-table";
@@ -71,7 +71,12 @@ export function setUpReading(plugin: Pick<Plugin, "registerMarkdownPostProcessor
     for (const cb of [...hooks]) cb();
     return n;
   };
-  plugin.registerMarkdownPostProcessor(textSwapPostProcessor(deps.options));
+  // PDF-Export: Obsidian rendert in `body > .print` (Desktop in einem eigenen versteckten Fenster) und druckt, was gezeichnet ist, samt Shadow Root; dort bleibt der Platzhalter.
+  // Gemessen 1.15.1: das Element hängt beim Lauf des Postprozessors schon im Druckbaum, auch in Einbettungen. Grenze: rendert ein fremdes Plugin im Export erst in ein loses Element und
+  // hängt es danach ein, ist der Druckbaum hier nicht erkennbar (das ginge nur im Baustein, beim Zeichnen).
+  const onScreen = textSwapPostProcessor(deps.options);
+  const inPrint = textSwapPostProcessor({ ...deps.options, shown: () => false });
+  plugin.registerMarkdownPostProcessor((el) => { (el.closest(".print") === null ? onScreen : inPrint)(el); });
   const unsubscribe = deps.onChange(() => { refresh(); });
   return {
     refresh,

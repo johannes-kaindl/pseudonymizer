@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.0, src/ts/pure/file-filter.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.1, src/ts/pure/file-filter.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: obsidian-plugins `obsidian-kit/src/apps/transmute/core/vault/scope.ts`, moved for the second user (the pseudonymizer). The code is the
 // original's; `VaultFilter` is `FileFilter`, `Candidate` is `FileCandidate`, `EMPTY_FILTER` is `EMPTY_FILE_FILTER`. The folder condition is
 // `folder-scope` (`isInFolder` with `root: true`), so a path keeps its order (`pathsInFolder` would sort).

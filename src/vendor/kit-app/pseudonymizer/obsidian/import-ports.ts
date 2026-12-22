@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/import-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Obsidian- und Desktop-Seite des Imports: der Quellordner außerhalb des Vaults (Kit `folder-read-port`, nur lesend, Node erst beim Aufruf) und das Anlegen der Notizen.
 import type { App } from "obsidian";
 import { createNote } from "../../../kit-obsidian/create-note";
@@ -23,6 +23,13 @@ export function obsidianImportPorts(app: App): ImportPorts {
         await app.fileManager.trashFile(made.file);
         throw new Error("the note could not be created under its name");
       }
+    },
+    async removeIfEmpty(path) {
+      const folder = app.vault.getFolderByPath(path);
+      if (folder === null) return;
+      const { files, folders } = await app.vault.adapter.list(path);
+      // Obsidians `rmdir` ohne `recursive` wirft auch auf einem leeren Ordner; der Papierkorb-Weg folgt der Einstellung des Nutzers.
+      if (files.length === 0 && folders.length === 0) await app.fileManager.trashFile(folder);
     },
   };
 }

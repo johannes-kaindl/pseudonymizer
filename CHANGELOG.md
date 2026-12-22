@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Phone numbers, IBANs and other numbers can be marked by hand in the import preview.
+
+### Fixed
+
+- Exporting a note to PDF no longer writes the revealed names into the file.
+- A device follows a moved table folder safely, also when settings arrive before the files.
+- Hand-marked values that could only partly be replaced are reported and never pass silently.
+- Import hints (missing template, earlier companion files, short texts), translated run list, restore removes empty import folders, **Pseudonymize selection** works with the side panel focused.
+
+### Changed
+
+- **Pseudonymize vault** is now **Pseudonymize the whole vault**.
+
+### Changed
+
+- The plugin is built with obsidian-kit 0.161.2 and code-kit 0.131.1.
+
 ## [0.6.2] — 2026-12-18
 
 ### Changed

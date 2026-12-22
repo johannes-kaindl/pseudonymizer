@@ -1,6 +1,7 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import { DEVICE_KEY_PREFIX } from "../core/constants";
+import { visibleVaultPath } from "../../../kit/visible-path";
 import { createDeviceStore, deviceFlag, deviceName } from "../../../kit-obsidian/device-store";
 
 export interface DeviceState {
@@ -13,6 +14,9 @@ export interface DeviceState {
   /** Marke „Schlüssel ersetzen läuft“: die Kennung der alten Kette (hex), solange die Abschlussdatei liegt und der neue Schlüssel noch nicht abgelegt ist; sonst `null`. Nur die Heilung der eigenen Abschlussdatei liest sie. */
   readonly replacePending: string | null;
   setReplacePending(chainId: string | null): void;
+  /** Der Tabellen-Ordner, mit dem dieses Gerät zuletzt gearbeitet hat: data.json wird mitsynchronisiert und kann nach einem Neustart schon den neuen Ort nennen, während die Dateien noch im alten liegen. */
+  readonly tablesFolder: string | null;
+  setTablesFolder(folder: string): void;
 }
 
 type RandomFill = (array: Uint16Array) => Uint16Array;
@@ -29,7 +33,13 @@ export function createDeviceState(app: App, getRandomValues: RandomFill = (a) =>
     fallback: null,
     parse: (raw) => (typeof raw === "string" && raw !== "" ? raw : undefined),
   });
+  const tablesFolder = store.value<string | null>("tables-folder", {
+    fallback: null,
+    parse: (raw) => (typeof raw === "string" && visibleVaultPath(raw) === raw ? raw : undefined),
+  });
   return {
+    get tablesFolder(): string | null { return tablesFolder.get(); },
+    setTablesFolder: (folder) => { tablesFolder.set(folder); },
     get showPlaintext(): boolean { return showPlaintext.get(); },
     setShowPlaintext: (on) => { showPlaintext.set(on); },
     get deviceName(): string { return name.get(); },

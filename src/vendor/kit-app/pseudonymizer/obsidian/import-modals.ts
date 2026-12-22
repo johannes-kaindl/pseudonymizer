@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Fenster des Imports (Spec pseudonymisierung-im-stapel §6): Ziel-Wahl und Vorschau (dasselbe Fenster wie beim Ordner-Lauf, `batch-preview-modal.ts`).
 // Dateinamen der Quelle sind Klartext: sie stehen nur in diesen Fenstern, nie in einer Meldung.
 import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
@@ -107,10 +107,13 @@ function importGroups(p: ImportPreview, showDiff: (path: string) => void): PlanC
     // Nur die Art der Stelle, nie der Wert.
     ...group("import.preview.group.changed", changed.map((f) => ({ key: `changed:${f.source}`, label: f.source, note: t("import.preview.skip.changed", day(f.previous?.at ?? 0)) })),
       { open: true, hint: t("import.preview.group.changedHint") }),
-    ...group("import.preview.group.remaining", p.remaining.map((r) => ({ key: `remaining:${r.path}`, label: r.path, note: t("modal.preview.place", r.places.map((x) => t(`modal.preview.place.${x}`)).join(", ")) })),
+    ...group("import.preview.group.remaining", p.remaining.map((r) => ({ key: `remaining:${r.path}`, label: r.path, note: p.partlyMarked?.includes(r.path) === true ? t("import.preview.partlyMarked") : t("modal.preview.place", r.places.map((x) => t(`modal.preview.place.${x}`)).join(", ")) })),
       { open: true, hint: t("import.preview.group.remainingHint") }),
     ...group("import.preview.group.unlinked", plain("unlinked", p.unlinked), { open: true, hint: t("import.preview.group.unlinkedHint") }),
-    ...group("import.preview.group.errors", plain("errors", p.errors), { open: true }),
+    ...group("import.preview.group.linkedEarlier", plain("linked", p.linkedEarlier), { open: true }),
+    ...group("import.preview.group.shortRepeat", plain("short", p.shortRepeat), { open: true, hint: t("import.preview.group.shortRepeatHint") }),
+    ...group("import.preview.group.elsewhere", plain("elsewhere", p.elsewhere), { open: true, hint: t("import.preview.group.elsewhereHint") }),
+    ...group("import.preview.group.errors", p.errors.map((path) => ({ key: `errors:${path}`, label: path, ...(p.noTemplate.includes(path) ? { note: t("import.preview.noTemplate") } : {}) })), { open: true }),
     ...group("modal.preview.group.waiting", plain("waiting", p.waiting), { open: true }),
     ...group("modal.preview.group.skipped", skippedRows, { separate: true }),
   ];
@@ -131,7 +134,8 @@ export function importCard(preview: ImportPreview, decided: boolean): PreviewCar
     diffName: (source) => ({ key: "import.preview.targetNote", value: preview.changes.find((c) => c.path === source)?.newName ?? null }),
     write: count > 0 && preview.stopped === undefined ? { label: tn("import.preview.write", count), disabled: false } : null,
     // Ein Name, den die Tabelle nicht kennt, steht sonst im Klartext im Vault: der Weg zum Nachmarkieren ist bei jeder Vorschau da, die nicht angehalten wurde.
-    ...(preview.stopped === undefined ? { more: { label: t("import.preview.mark"), title: t("import.preview.mark.title") } } : {}),
+    // Ohne eine Datei, die hineingeht, gibt es nichts nachzumarkieren.
+    ...(preview.stopped === undefined && count > 0 ? { more: { label: t("import.preview.mark"), title: t("import.preview.mark.title") } } : {}),
   };
 }
 
@@ -208,7 +212,9 @@ class MarkModal extends Modal {
     } finally {
       this.busy = false;
     }
-    if (this.found.size === before) new Notice(t(problem === undefined ? "import.mark.notFound" : `import.mark.${problem}`));
+    if (problem === "partly") new Notice(t("import.mark.partly"), 10_000);
+    if (problem === "partly" && this.found.size === before) { this.value = ""; if (this.inputEl !== null) this.inputEl.value = ""; }
+    else if (this.found.size === before) new Notice(t(problem === undefined ? "import.mark.notFound" : `import.mark.${problem}`));
     else { this.value = ""; if (this.inputEl !== null) this.inputEl.value = ""; }
     this.update();
   }

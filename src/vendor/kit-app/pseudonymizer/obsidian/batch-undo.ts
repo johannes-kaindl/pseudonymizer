@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/batch-undo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/batch-undo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Versiegeln, Listen, Zurückholen und Verwerfen der Läufe (Spec pseudonymisierung-im-stapel §5). Versiegelt wird mit dem Umschlag aus code-kit unter dem Schlüssel des AKTUELLEN Stands:
 // nach „Person vergessen“ oder „Schlüssel ersetzen“ ist ein älterer Lauf nicht mehr zu öffnen (gewollt). Keine Meldung trägt Pfad oder Inhalt.
 import type { App } from "obsidian";
@@ -67,7 +67,8 @@ export function createRunSeal(h: RunSealHost): RunSeal {
 /** `ok`: zurückholbar. `rotated`: nicht mehr lesbar (Schlüssel vorgedreht oder beschädigt), nur noch Verwerfen. `locked`: erst entsperren, NICHT verwerfen. */
 export type BatchRunState = "ok" | "rotated" | "locked";
 /** Das Protokoll eines Imports (Spec §6, A5): Zahlen je Art und die geschriebenen Ziel-Notizen (Namen nach der Ersetzung), nie ein Original. Liegt versiegelt im Lauf. */
-export interface ImportProtocol { profile: string; files: number; kinds: Record<string, number>; targets: string[] }
+/** `folders`: Ordner, die erst dieser Import anlegte (Zurückholen räumt die leeren weg). */
+export interface ImportProtocol { profile: string; files: number; kinds: Record<string, number>; targets: string[]; folders?: string[] }
 
 export interface BatchRun { id: string; time: number; state: BatchRunState; /** Zahl der Notizen; `null`, solange der Lauf nicht offen ist. */ files: number | null; /** Nur bei einem offenen Import-Lauf. */ protocol?: ImportProtocol }
 

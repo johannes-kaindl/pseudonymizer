@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Engine, TransformScope } from "../core/engine";
 import type { MemoryTable } from "../core/memory-table";
 import type { PluginState } from "../core/status";
@@ -6,7 +6,7 @@ import type { ApiError as PseudonymizerApiError, RestoreResult, TransformRequest
 import { findPlaceholders, placeholderIdFromBytes, restorePlaceholders, type RestoreResult as PlaceholderRestore } from "../../../kit/placeholder";
 import { tableLookup, type PlaceholderTable } from "../../../kit/placeholder-table";
 import { DEFAULT_SETTINGS, type RuleGroup } from "../core/settings";
-import { applyPlan, decisionsOf, knownStillHold, openCandidates, onlyAutoCandidates, planWithPatterns, uniqueCandidates, withMarks, markCandidates, type Answer, type Applied, type Candidate, type Mark, type PlanResult } from "../core/transform";
+import { applyPlan, decisionsOf, knownStillHold, openCandidates, onlyAutoCandidates, planWithPatterns, uniqueCandidates, withMarks, withHumanMarks, markCandidates, marksLeftUncovered, type Answer, type Applied, type Candidate, type Mark, type PlanResult } from "../core/transform";
 import type { PlaceRef, ReviewPart } from "../core/review-model";
 import { UNCHECKED_MESSAGE } from "../core/patterns";
 import type { PatternLoader } from "./pattern-file";
@@ -36,6 +36,8 @@ export interface ReviewContext {
   parts: readonly ReviewPart[];
   known: readonly KnownValue[];
   mark(marks: readonly Mark[]): Candidate[];
+  /** Ob von einem der Werte in `check` mit allen Markierungen `marks` Buchstaben oder Ziffern im Klartext stehen blieben. */
+  partly(marks: readonly Mark[], check: readonly Mark[]): boolean;
 }
 
 /** Die Antwort des Prüffensters: die Antworten nach `candidateKey` und die von Hand markierten Stellen (deren Kandidaten die Engine selbst erzeugt). */
@@ -111,7 +113,8 @@ export class PseudonymizerEngine implements Engine {
     const lang = this.memory.language();
     const idsOnly = scope?.idsOnly === true;
     const planned = await planWithPatterns(req, table, decisionsOf(table), rules, lang, (await this.options.patterns?.()) ?? null, idsOnly);
-    const plan = idsOnly ? onlyAutoCandidates(planned) : planned;
+    const marked = scope?.marks === undefined || scope.marks.length === 0 ? planned : withHumanMarks(req, planned, scope.marks, table, decisionsOf(table), lang);
+    const plan = idsOnly ? onlyAutoCandidates(marked) : marked;
     scope?.onDisplaced?.(req.documentKey, planned.displaced !== undefined);
     // Nicht ganz geprüft heißt nie „nichts gefunden“: kein Ergebnis, der Aufrufer schreibt nichts.
     if (plan.incomplete) return { error: "deferred", message: UNCHECKED_MESSAGE };
@@ -147,6 +150,7 @@ export class PseudonymizerEngine implements Engine {
         parts: req.parts,
         known: knownOf(plan),
         mark: (marks) => markCandidates(req, plan, marks),
+        partly: (marks, check) => marksLeftUncovered(req, withMarks(req, plan, marks), check),
       });
       if (result === null) return { ...CANCELLED };
       answers = result.answers;

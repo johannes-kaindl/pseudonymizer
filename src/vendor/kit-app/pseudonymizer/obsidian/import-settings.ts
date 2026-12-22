@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/import-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Import-Profile im Einstellungs-Tab (Spec pseudonymisierung-im-stapel §6): eine Zeile je Profil, Bearbeiten im Fenster (Kit `named-list-settings`). Nur am Desktop (`settings-tab.ts`).
 import { Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";
@@ -21,9 +21,13 @@ export const normalizeProfiles = (profiles: readonly ImportProfile[]): ImportPro
 
 const isVaultFolder = (value: string): boolean => (loadSettings({ omitFolders: [value] }).omitFolders.length > 0);
 
+/** Ob die Vorlage eines anhängenden Profils im Vault fehlt (`importProfileProblems` prüft nur den Pfad). */
+export const templateMissing = (app: App, p: ImportProfile): boolean => p.rule === "append" && p.template !== "" && app.vault.getFileByPath(p.template) === null;
+
 /** Der Kurzwert einer Zeile: Quellordner, oder was dem Profil fehlt. */
-export function profileSummary(profile: ImportProfile, tableFolder: string): string {
-  const problems = importProfileProblems(profile, tableFolder);
+export function profileSummary(profile: ImportProfile, tableFolder: string, noTemplate = false): string {
+  const found = importProfileProblems(profile, tableFolder);
+  const problems = noTemplate && !found.includes("template") ? [...found, "template" as const] : found;
   return problems.length === 0 ? profile.sourceFolder : t("settings.import.problems", problems.map((p) => t(`settings.import.problem.${p}`)).join(", "));
 }
 
@@ -132,7 +136,7 @@ export function importProfilesDefinition(host: ImportSettingsHost): SettingDefin
     onChange: (items) => host.save(normalizeProfiles(keepRemembered(items, host.profiles()))),
     update: () => { host.update(); },
     name: (p) => p.name,
-    summary: (p) => profileSummary(p, host.tableFolder()),
+    summary: (p) => profileSummary(p, host.tableFolder(), templateMissing(host.app, p)),
     createItem: () => newImportProfile(""),
     fields: importProfileFields(host.app),
   });

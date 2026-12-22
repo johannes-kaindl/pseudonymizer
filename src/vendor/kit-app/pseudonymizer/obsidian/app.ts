@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 // Regel: `reloadSettings` speichert nicht; das vereinigte Import-Register steht bis zum nächsten eigenen Speichern nur im Speicher.
@@ -15,26 +15,28 @@ import { buildDevicesModel, type DevicesModel } from "../core/devices-view";
 import { listPersons } from "../core/forget-plan";
 import { MemoryTable } from "../core/memory-table";
 import { adoptRenamedKey } from "../../../kit/settings";
+import { isRecord } from "../../../kit/is-record";
 import { loadSettings, mergeImported, withImported, type PseudonymizerSettings } from "../core/settings";
 import { createPatternLoader, type PatternLoader } from "./pattern-file";
 import { pickLang, t } from "../../../kit/i18n";
+import { visibleVaultPath } from "../../../kit/visible-path";
 import { readObsidianLanguage } from "../../../kit-obsidian/plugin-language";
 import { createDeviceFiles, defaultDeviceFilePorts, loadOrCreateDeviceId } from "../../../kit-obsidian/device-files";
 import { obsidianSecretStore } from "../../../kit-obsidian/secrets";
 import { openMainView } from "../../../kit-obsidian/sidebar-view";
 import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import { PseudonymizerEngine, scopedPort } from "./engine";
-import { createReviewFn } from "./review-modal";
+import { createReviewFn, KIND_KEY } from "./review-modal";
 import { obsidianBatchPorts } from "./batch-ports";
 import { idsOnlyHostOf, type BatchHost } from "./batch-run";
 import { createRunSeal, type ImportProtocol, type RunStore } from "./batch-undo";
 import { obsidianImportUi, runImportFlow, type ImportUi } from "./import-flow";
 import { obsidianImportPorts } from "./import-ports";
-import { forgetRestored, IMPORT_ORIGIN, type ImportHost, type ImportMemory } from "./import-run";
+import { forgetRestored, IMPORT_ORIGIN, removeImportFolders, type ImportHost, type ImportMemory } from "./import-run";
 import type { ImportProfile } from "../core/settings";
 import { actionNotice } from "../../../kit-obsidian/action-notice";
 import { pickItem } from "../../../kit-obsidian/pick-note";
-import type { RunInfo } from "../../../kit-obsidian/run-snapshot";
+import { listRuns, type RunInfo } from "../../../kit-obsidian/run-snapshot";
 import { pseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 import { pickFolder } from "../../../kit-obsidian/pick-note";
 import { mountRunList, openRunList, type RunListHandle, type RunListOptions } from "../../../kit-obsidian/snapshot-browser";
@@ -84,7 +86,7 @@ function announceProblem(p: FileProblem): void {
 export function runLabel(run: RunInfo): string {
   const protocol = run.manifest.origin === IMPORT_ORIGIN ? (run.manifest.meta?.import as ImportProtocol | undefined) : undefined;
   if (protocol === undefined) return t("modal.runs.origin");
-  const kinds = Object.entries(protocol.kinds).map(([kind, n]) => `${kind} ${n}`).join(", ");
+  const kinds = Object.entries(protocol.kinds).map(([kind, n]) => `${kind in KIND_KEY ? t(KIND_KEY[kind as keyof typeof KIND_KEY]) : kind} ${n}`).join(", ");
   return t("modal.runs.import", protocol.files, protocol.targets.length, kinds === "" ? t("modal.runs.import.none") : kinds);
 }
 
@@ -112,6 +114,8 @@ export class PseudonymizerApp {
   private settingTab: PseudonymizerSettingTab | null = null;
   private stopWatching: (() => void) | null = null;
   private tablesFolder: string | null = null;
+  /** Der Tabellen-Ordner aus einem fremden Stand, dem dieses Gerät noch nicht folgt (im eigenen liegen noch Gerätedateien). Bis dahin steht er beim Speichern in data.json. */
+  private pendingFolder: string | null = null;
   private statusBar: PluginStatusBar | null = null;
   /** Die Lesesicht: Postprozessor und Auffrischen (Aufgabe 16); `setUpLivePreview` hängt die Live Preview über `onRefresh` an (Aufgabe 17). */
   reading!: ReadingHandle;
@@ -124,9 +128,10 @@ export class PseudonymizerApp {
     // D3: `statusBar` heißt jetzt `showStatusBar`; einmal übernehmen und speichern, ein schon gespeicherter neuer Wert gewinnt.
     const renamed = adoptRenamedKey(stored, "statusBar", "showStatusBar");
     this.settings = loadSettings(stored);
-    if (renamed) await this.plugin.saveData(this.settings);
     this.device = createDeviceState(this.app);
     this.keys = createKeyStore(obsidianSecretStore(this.app), KEY_SECRET_ID);
+    await this.stayInUsedFolder(isRecord(stored) && typeof stored.folder === "string" ? visibleVaultPath(stored.folder) : null);
+    if (renamed) await this.persistSettings();
     this.api = createApi(() => this.engine, () => this.device.showPlaintext);
     this.plugin.registerView(VIEW_TYPE_PSEUDONYMIZER, (leaf) => new PseudonymizerView(leaf, {
       state: () => this.state(),
@@ -166,6 +171,17 @@ export class PseudonymizerApp {
     // `.pseudo` ist ein TFile wie `.md`, create/modify/rename/delete feuern auch beim Schreiben von außen; ein Umbenennen von außen kommt als create plus delete.
     this.plugin.registerInterval(window.setInterval(() => { void this.refreshTables(); }, REFRESH_MS));
     this.app.workspace.onLayoutReady(() => { this.startTables(); });
+  }
+
+  /** Beim Start gilt für ein eingerichtetes Gerät dieselbe Regel wie bei einem fremden Stand zur Laufzeit (`reloadSettings`): data.json nennt vielleicht schon den neuen Ordner (`stored`, `null`: keinen
+   *  gültigen), die Dateien liegen noch im zuletzt benutzten. Dann bleibt es dort und merkt den anderen. */
+  private async stayInUsedFolder(stored: string | null): Promise<void> {
+    const used = this.device.tablesFolder;
+    if (used === null || used === this.settings.folder || !this.folderLocked()) return;
+    // Ohne gültigen Ordner in data.json stünde hier nur die Vorgabe: dann gilt der benutzte.
+    if (stored !== null && !(await this.mustStay(used, stored))) return;
+    this.settings.folder = used;
+    this.pendingFolder = stored;
   }
 
   /** Die Befehle am Obsidian-CLI (`pseudonymizer:status` und die Aktionen aus `obsidian/cli.ts`); auf einer App ohne die Schnittstelle meldet die Kit-Hilfe nichts an. */
@@ -233,6 +249,7 @@ export class PseudonymizerApp {
     this.stopWatching = null;
     this.tableStore = null;
     this.tablesFolder = this.settings.folder;
+    this.device.setTablesFolder(this.settings.folder);
     const deviceId = loadOrCreateDeviceId(this.app, `${DEVICE_KEY_PREFIX}device-id`);
     if (deviceId === null) {
       this.memory.lock("storage-failed");
@@ -249,41 +266,99 @@ export class PseudonymizerApp {
       keys: this.keys,
       memory: this.memory,
       deviceName: () => this.device.deviceName,
+      // Ein Umzug läuft Datei für Datei: schriebe dieses Gerät seine verschwundene Datei neu in den alten Ordner, würde er nie leer.
+      holdOwnFile: () => this.pendingFolder !== null,
       replacePending: { read: () => this.device.replacePending, write: (chainId) => { this.device.setReplacePending(chainId); } },
       defaultLanguage: () => this.defaultPlaceholderLanguage(),
       onProblem: (p) => { announceProblem(p); },
     });
-    this.tableStore = store;
+    // Vor jedem Schreiben erst folgen, wenn der Umzug schon da ist: sonst entstünde die eigene Datei im alten Ordner neu und hielte das Gerät dort.
+    const following: TableStore = {
+      ...store,
+      persist: async (change) => {
+        await this.followPendingFolder();
+        const current = this.tableStore;
+        return current !== null && current !== following ? current.persist(change) : store.persist(change);
+      },
+    };
+    this.tableStore = following;
     this.stopWatching = store.watch(() => { this.emitChange(); });
     void this.refreshTables();
   }
 
-  /** Liest die Gerätedateien neu (Zeitgeber, Start, Ordnerwechsel) und meldet die Änderung des Zustands. */
+  /** Liest die Gerätedateien neu (Zeitgeber, Start, Ordnerwechsel) und meldet die Änderung des Zustands. Vorher folgt ein Gerät dem gemerkten Umzug, sobald im eigenen Ordner nichts mehr liegt. */
   async refreshTables(): Promise<void> {
+    if (await this.followPendingFolder()) return;
     const store = this.tableStore;
     if (store === null) return;
     await store.refresh();
     this.emitChange();
   }
 
+  /** Übernimmt den gemerkten fremden Ordner, wenn er jetzt darf; `startTables` liest dann neu (und ruft `refreshTables`, das nichts mehr gemerkt findet). */
+  private async followPendingFolder(): Promise<boolean> {
+    const pending = this.pendingFolder;
+    if (pending === null || (await this.mustStay(this.settings.folder, pending)) || this.pendingFolder !== pending) return false;
+    this.settings.folder = pending;
+    this.pendingFolder = null;
+    this.startTables();
+    this.settingTab?.update();
+    return true;
+  }
+
   /** data.json kam von außen (Sync): derselbe Prüfweg wie beim Start, ohne zu speichern. */
   async reloadSettings(data: Record<string, unknown>): Promise<void> {
     adoptRenamedKey(data, "statusBar", "showStatusBar");
     const next = loadSettings(data);
-    // Ein eingerichtetes Gerät behält seinen Tabellen-Ordner, solange dort Gerätedateien liegen: ein fremder Wert begänne die Tabellen neu. Liegen keine mehr dort, ist der Ordner umgezogen.
-    const keepFolder = next.folder !== this.settings.folder && this.folderLocked() && (await this.hasDeviceFiles(this.settings.folder));
+    // Einem fehlenden oder ungültigen Ordner nie folgen: `loadSettings` setzte sonst die Vorgabe.
+    const remote = typeof data.folder === "string" ? visibleVaultPath(data.folder) : null;
+    if (remote === null) next.folder = this.settings.folder;
+    else if (remote === this.settings.folder) this.pendingFolder = null;
+    else if (this.folderLocked()) {
+      // Ein eingerichtetes Gerät behält seinen Tabellen-Ordner, solange dort Gerätedateien liegen: ein fremder Wert begänne die Tabellen neu. Gemerkt wird er vor dem Prüfen, damit ein Speichern dazwischen ihn stehen lässt.
+      this.pendingFolder = remote;
+      const before = JSON.stringify(this.settings);
+      const keep = await this.mustStay(this.settings.folder, remote);
+      // Hat der Nutzer während des Prüfens etwas geändert, gilt sein Stand: neu einlesen.
+      if (JSON.stringify(this.settings) !== before) {
+        const stored: unknown = await this.plugin.loadData();
+        if (isRecord(stored)) await this.reloadSettings(stored);
+        return;
+      }
+      if (keep) next.folder = this.settings.folder;
+      else this.pendingFolder = null;
+    } else this.pendingFolder = null;
     // Das Import-Register steht neben den Einstellungen: ein älterer Stand vergisst keinen Import dieses Geräts (sonst entstünden Doppel) und hebt kein „Zurückholen“ oder „Vergessen“ auf.
     next.importProfiles = next.importProfiles.map((profile) => {
       const own = this.settings.importProfiles.find((p) => p.name === profile.name);
       return own === undefined ? profile : mergeImported(profile, own);
     });
-    if (keepFolder) next.folder = this.settings.folder;
     this.settings = next;
     if (this.tablesFolder !== null && this.tablesFolder !== this.settings.folder) this.startTables();
     this.statusBar?.item.setVisible(this.settings.showStatusBar);
     this.emitChange();
     this.settingTab?.update();
   }
+
+  /** Ob das Gerät im benutzten Ordner bleibt statt dem neuen zu folgen: solange dort Gerätedateien liegen. Ausnahme: die EIGENE Datei fehlt dort und liegt schon im neuen; dann ist der Umzug für dieses
+   *  Gerät geschehen, was noch zurückliegt (fremde Dateien, Konfliktkopien) hält es nicht. Lässt sich das nicht prüfen, bleibt es. */
+  private async mustStay(used: string, next: string): Promise<boolean> {
+    if (!(await this.hasDeviceFiles(used))) return false;
+    const deviceId = loadOrCreateDeviceId(this.app, `${DEVICE_KEY_PREFIX}device-id`);
+    if (deviceId === null) return true;
+    const ownPathIn = (folder: string): string => createDeviceFiles({ folder, extension: DEVICE_FILE_EXTENSION, deviceId, ports: defaultDeviceFilePorts(this.app) }).ownPath;
+    const exists = (path: string): Promise<boolean> => this.app.vault.adapter.exists(path);
+    const own = ownPathIn(used);
+    try {
+      // Beim Schreiben heißt die eigene Datei kurz `.prev` (replaceFileSafely); der Name wird nach `.prev` noch einmal geprüft, sonst bliebe zwischen den Prüfungen eine Lücke.
+      return (await exists(own)) || (await exists(`${own}.prev`)) || (await exists(own)) || !(await exists(ownPathIn(next)));
+    } catch {
+      return true;
+    }
+  }
+
+  /** Der Ordner aus einem fremden Stand, auf dessen Dateien dieses Gerät noch wartet (für den Hinweis in den Einstellungen), sonst `null`. */
+  waitingFolder(): string | null { return this.pendingFolder; }
 
   /** Ob im Ordner eine Gerätedatei liegt. Lässt er sich nicht lesen, gilt ja (der Ordner bleibt). */
   private async hasDeviceFiles(folder: string): Promise<boolean> {
@@ -297,10 +372,22 @@ export class PseudonymizerApp {
   }
 
   async saveSettings(): Promise<void> {
-    await this.plugin.saveData(this.settings);
-    if (this.tablesFolder !== null && this.tablesFolder !== this.settings.folder) this.startTables();
+    // Hat der Nutzer den Ordner selbst gewählt, ist ein gemerkter fremder überholt.
+    const moved = this.tablesFolder !== null && this.tablesFolder !== this.settings.folder;
+    if (moved) {
+      this.pendingFolder = null;
+      // Vor dem Speichern: ein Abbruch danach holte beim nächsten Start sonst den alten Ordner zurück.
+      this.device.setTablesFolder(this.settings.folder);
+    }
+    await this.persistSettings();
+    if (moved) this.startTables();
     this.statusBar?.item.setVisible(this.settings.showStatusBar);
     this.emitChange();
+  }
+
+  /** Der eine Schreibweg nach data.json: solange ein fremder Ordner gemerkt ist, steht er dort, nicht der eigene. */
+  private async persistSettings(): Promise<void> {
+    await this.plugin.saveData(this.pendingFolder === null ? this.settings : { ...this.settings, folder: this.pendingFolder });
   }
 
   /** Ob der Ordner der Tabelle nicht mehr frei änderbar ist, weil dieses Gerät eingerichtet ist: ein Schlüssel liegt im Schlüsselbund (auch ein beschädigter und auch dann,
@@ -422,8 +509,14 @@ export class PseudonymizerApp {
     }
   }
 
+  /** Die Ordnerwahl ohne den Ordner der Tabelle. */
+  private async chooseFolder(): Promise<string | undefined> {
+    const table = this.settings.folder;
+    return (await pickFolder(this.app, { strings: { lang: pickLang(readObsidianLanguage()) }, filter: (f) => f.path !== table && !f.path.startsWith(`${table}/`) }))?.path;
+  }
+
   async runPseudonymizeFolder(folder?: string): Promise<void> {
-    const path = folder ?? (await pickFolder(this.app, { strings: { lang: pickLang(readObsidianLanguage()) } }))?.path;
+    const path = folder ?? (await this.chooseFolder());
     if (path !== undefined) await this.runBatch(path);
   }
 
@@ -431,7 +524,7 @@ export class PseudonymizerApp {
 
   /** „Nur Kennnummern“ über einen Ordner (ohne Angabe: erst wählen) oder den Vault: ersetzt IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer ohne Prüffenster, alles andere bleibt stehen. */
   async runReplaceIdsFolder(folder?: string): Promise<void> {
-    const path = folder ?? (await pickFolder(this.app, { strings: { lang: pickLang(readObsidianLanguage()) } }))?.path;
+    const path = folder ?? (await this.chooseFolder());
     if (path !== undefined) await this.runBatch(path, true);
   }
 
@@ -447,7 +540,10 @@ export class PseudonymizerApp {
       discardable: true,
       runLabel: (run) => runLabel(run),
       strings: { lang, allRuns: t("modal.runs.title"), sealedRun: t("modal.runs.rotated"), sealedUnavailableRun: t("modal.runs.locked"), noRuns: t("modal.runs.none") },
-      onRestored: (run, restored) => { if (run !== undefined) void this.forgetRestoredImports(run, restored ?? []); this.emitChange(); },
+      onRestored: (run, restored) => {
+        if (run !== undefined) void this.afterRestore(run, restored ?? []);
+        this.emitChange();
+      },
     };
   }
 
@@ -470,7 +566,9 @@ export class PseudonymizerApp {
 
   /** Was ein Import braucht (`import-run.ts`). */
   importHost(): ImportHost {
-    return { ...this.batchHost(), importPorts: obsidianImportPorts(this.app), imports: this.importMemory() };
+    const failed = (): string => t("notice.failed");
+    const marking: NonNullable<ImportHost["marking"]> = (marks) => ({ port: scopedPort(this.engine, { marks }, failed), checkPort: scopedPort(this.engine, { readOnly: true, marks }, failed) });
+    return { ...this.batchHost(), importPorts: obsidianImportPorts(this.app), imports: this.importMemory(), marking };
   }
 
   /** Die gemerkten Importe stehen an den Profilen in den Plugin-Daten. */
@@ -482,9 +580,23 @@ export class PseudonymizerApp {
         // Umbenannt oder gelöscht, während geschrieben wurde: sagen (`unremembered`), nicht still übergehen.
         if (profile === undefined) throw new Error("the import profile is gone");
         Object.assign(profile, withImported(profile, imported));
-        await this.plugin.saveData(this.settings);
+        await this.persistSettings();
       },
     };
+  }
+
+  /** Nach dem Zurückholen: Register, die vom Import angelegten leeren Ordner und, wenn Links nicht nachgezogen werden, ein Hinweis (nur bei zurückbenannten Notizen). */
+  private async afterRestore(id: string, restored: readonly string[]): Promise<void> {
+    await this.forgetRestoredImports(id, restored);
+    try {
+      const run = (await listRuns(this.app, { pluginId: this.plugin.manifest.id, seal: this.runStore().seal })).runs.find((r) => r.id === id);
+      if (run === undefined) return;
+      const protocol = run.manifest.meta?.import as ImportProtocol | undefined;
+      await removeImportFolders(obsidianImportPorts(this.app), protocol?.folders ?? [], restored);
+      if (!linksFollowMoves(this.app) && run.manifest.entries.some((e) => e.movedFrom !== undefined)) new Notice(t("modal.runs.linksOff.after"), 10000);
+    } catch {
+      new Notice(t("notice.failed"));
+    }
   }
 
   /** Ein zurückgeholter Import darf wieder importiert werden. */
