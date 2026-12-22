@@ -2242,7 +2242,7 @@ async function main(): Promise<void> {
         bildAktionen = join(bildDir, "aktionen.png");
         writeFileSync(bildAktionen, await capture(cdp, box ?? undefined, 1));
       }
-      record("AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen", q(knoepfe) === q(["Pseudonymize folder …", "Pseudonymize vault …"]) && zeile !== null && bildAktionen !== "",
+      record("AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen", q(knoepfe) === q(["Pseudonymize folder …", "Pseudonymize the whole vault …"]) && zeile !== null && bildAktionen !== "",
         `Knöpfe=${q(knoepfe)}, Liste=${q(zeile ? zeile.slice(0, 200) : null)}, Bild=${bildAktionen}`);
       const zurueck = zeile ? await clickReal(cdp, ZEILE_KNOPF) : false;
       const frage = zurueck ? await pollUntil<string[]>(cdp, `const b = Array.from(document.querySelectorAll(".modal button")).map((x) => x.textContent.trim()); return b.some((x) => /^Restore/.test(x)) ? b : null;`, 8000, 250) : null;
