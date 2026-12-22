@@ -70,7 +70,7 @@ const PUNKTE = [
   "N Sperren und Entsperren schalten gezeigte Stellen ohne Neuöffnen um: gesperrt nicht lesbar mit Grund und ohne Klartext im DOM, entsperrt wieder Klartext",
   "O Popout-Fenster: Umschalter und Kopieren wirken auch im eigenen document des Popouts",
   "Q Ziehen markierten Texts aus der Lesesicht (dragstart mit vorgefülltem DataTransfer; ein echter Mauszug beginnt über CDP keinen Zug aus Text): der Zug trägt in der Vorgabe den Platzhalter, nie den Klartext",
-  "P PDF-Export (Speicherdialog im Renderer ersetzt): mit „Klartext zeigen“ trägt das PDF den Klartext und nicht den Platzhalter, ohne den Platzhalter und nicht den Klartext",
+  "P PDF-Export (Speicherdialog im Renderer ersetzt): auch mit „Klartext zeigen“ trägt das PDF die Platzhalter und keinen Klartext, ebenso ohne; die Ansicht zeigt danach weiter Klartext",
   "LP1 Live Preview: Platzhalter mitten in der Zeile als Widget mit Klartext (gepunktete Linie, der Platzhalter im Tooltip und im Attribut), nicht lesbare gestrichelt, Unbekanntes bleibt Text, kein Attribut trägt Klartext",
   "LP2 Cursor oder Auswahl auf dem Platzhalter zeigt den Platzhalter (die beiden anderen Stellen der Zeile bleiben Widgets); weg vom Platzhalter kommt das Widget zurück",
   "LP3 Quelltextmodus zeigt die Platzhalter (kein Widget); zurück in Live Preview erscheinen die Widgets wieder, ohne die Notiz neu zu öffnen",
@@ -1395,11 +1395,13 @@ async function main(): Promise<void> {
     let pdfAus: { ok: boolean; grund: string } = { ok: false, grund: "nicht gelaufen" };
     let textAn: string | null = null;
     let textAus: string | null = null;
+    let ansichtDanach = "";
     try {
       const kopierenPdf = await oeffneNotiz(cdp, NOTIZ_KOPIEREN, "preview", 3);
       if (kopierenPdf) {
         pdfAn = await exportiereAlsPdf(cdp, NOTIZ_KOPIEREN, join(pdfOrdner, "an.pdf"));
         textAn = pdfAn.ok ? (pdfText(join(pdfOrdner, "an.pdf")) ?? "") : null;
+        ansichtDanach = await cdp.evaluate<string>(`const c = ${WURZEL(NOTIZ_KOPIEREN)}; return c ? Array.from(c.querySelectorAll(".okit-swap")).map((e) => ${GEZEIGT}(e)).join("|") : "";`);
         await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:toggle-plaintext`)}); return true;`);
         await pollUntil<boolean>(cdp, `const c = ${WURZEL(NOTIZ_KOPIEREN)}; const els = c ? Array.from(c.querySelectorAll(".okit-swap")) : []; return els.length >= 3 && els.every((e) => ${GEZEIGT}(e) === e.getAttribute("data-okit-swap")) ? true : null;`, 8000, 250);
         pdfAus = await exportiereAlsPdf(cdp, NOTIZ_KOPIEREN, join(pdfOrdner, "aus.pdf"));
@@ -1413,11 +1415,12 @@ async function main(): Promise<void> {
       rmSync(pdfOrdner, { recursive: true, force: true });
     }
     const glatt = (t: string | null): string => (t ?? "").replace(/\s+/g, " ");
-    record("P PDF-Export (Speicherdialog im Renderer ersetzt): mit „Klartext zeigen“ trägt das PDF den Klartext und nicht den Platzhalter, ohne den Platzhalter und nicht den Klartext",
+    record("P PDF-Export (Speicherdialog im Renderer ersetzt): auch mit „Klartext zeigen“ trägt das PDF die Platzhalter und keinen Klartext, ebenso ohne; die Ansicht zeigt danach weiter Klartext",
       pdfAn.ok && pdfAus.ok && textAn !== null && textAus !== null && textAn !== "" && textAus !== ""
-        && glatt(textAn).includes("Max Mustermann") && glatt(textAn).includes("Berta Beispiel") && glatt(textAn).includes("max@example.org") && !glatt(textAn).includes(MAX) && !glatt(textAn).includes(`Person_${FREMD2_ID}`)
+        && glatt(textAn).includes(MAX) && glatt(textAn).includes(`Person_${FREMD2_ID}`) && !KLARTEXT.test(glatt(textAn))
+        && ansichtDanach.includes("Max Mustermann")
         && glatt(textAus).includes(MAX) && glatt(textAus).includes(`Person_${FREMD2_ID}`) && !KLARTEXT.test(glatt(textAus)),
-      `Export an=${pdfAn.ok ? "ja" : pdfAn.grund}, Export aus=${pdfAus.ok ? "ja" : pdfAus.grund}, pdftotext=${textAn === "" ? "fehlt oder leer" : "da"}, PDF an enthält Klartext=${glatt(textAn).includes("Max Mustermann")} und Platzhalter=${glatt(textAn).includes(MAX)}, PDF aus enthält Platzhalter=${glatt(textAus).includes(MAX)} und Klartext=${KLARTEXT.test(glatt(textAus))}`);
+      `Export an=${pdfAn.ok ? "ja" : pdfAn.grund}, Export aus=${pdfAus.ok ? "ja" : pdfAus.grund}, pdftotext=${textAn === "" ? "fehlt oder leer" : "da"}, PDF an enthält Klartext=${KLARTEXT.test(glatt(textAn))} und Platzhalter=${glatt(textAn).includes(MAX)}, Ansicht danach mit Klartext=${ansichtDanach.includes("Max Mustermann")}, PDF aus enthält Platzhalter=${glatt(textAus).includes(MAX)} und Klartext=${KLARTEXT.test(glatt(textAus))}`);
     await cdp.evaluate(`const l = ${BLATT(NOTIZ_KOPIEREN)}; if (l) l.detach(); return true;`);
     await clearNotices(cdp);
 
@@ -2242,7 +2245,7 @@ async function main(): Promise<void> {
         bildAktionen = join(bildDir, "aktionen.png");
         writeFileSync(bildAktionen, await capture(cdp, box ?? undefined, 1));
       }
-      record("AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen", q(knoepfe) === q(["Pseudonymize folder …", "Pseudonymize vault …"]) && zeile !== null && bildAktionen !== "",
+      record("AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen", q(knoepfe) === q(["Pseudonymize folder …", "Pseudonymize the whole vault …"]) && zeile !== null && bildAktionen !== "",
         `Knöpfe=${q(knoepfe)}, Liste=${q(zeile ? zeile.slice(0, 200) : null)}, Bild=${bildAktionen}`);
       const zurueck = zeile ? await clickReal(cdp, ZEILE_KNOPF) : false;
       const frage = zurueck ? await pollUntil<string[]>(cdp, `const b = Array.from(document.querySelectorAll(".modal button")).map((x) => x.textContent.trim()); return b.some((x) => /^Restore/.test(x)) ? b : null;`, 8000, 250) : null;
