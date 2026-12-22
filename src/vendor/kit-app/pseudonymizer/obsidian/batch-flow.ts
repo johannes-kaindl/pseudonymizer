@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/batch-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/batch-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Lauf über Ordner oder Vault mit seinen Fenstern (Spec pseudonymisierung-im-stapel §4): sammeln, Gesamtprüfung, Vorschau, schreiben, Ergebnis. Der Lauf selbst steht in `batch-run.ts`; hier sind Fortschritt, Fenster und Meldungen.
 // Keine Meldung trägt Pfad, Name oder Inhalt: nur Zahlen und Gründe.
 import { Notice } from "obsidian";
@@ -32,7 +32,7 @@ export interface BatchUi {
   /** Eine Meldung; `undo` fügt den Knopf zum Zurückholen an. */
   report(text: string, undo?: () => void): void;
   /** Das Fenster „Namen bleiben stehen“ nach dem Lauf. */
-  remaining(list: readonly Remaining[]): void;
+  remaining(list: readonly Remaining[], idsOnly?: boolean): void;
 }
 
 /** Kit `export-progress` mit Abbruch als `AbortSignal` (so nimmt ihn der Lauf). */
@@ -55,7 +55,7 @@ export function obsidianBatchUi(app: App): BatchUi {
     progress: (label) => startRunProgress(label),
     review: (open, table, lang) => openBatchReview(app, open, table, lang),
     preview: (preview, diff, decided) => openBatchPreview(app, preview, diff, decided),
-    remaining: (list) => { openBatchRemaining(app, list); },
+    remaining: (list, idsOnly) => { openBatchRemaining(app, list, idsOnly); },
     report: (text, undo) => {
       if (undo === undefined) new Notice(text, 10_000);
       else actionNotice(text, [{ label: t("batch.result.undo"), run: undo }]);
@@ -74,7 +74,7 @@ export function resultText(o: RunOutcome): string {
   if (o.errors > 0) lines.push(t("batch.result.errors", o.errors));
   if (o.stopped !== undefined) lines.push(`${t("batch.result.stopped", o.done, o.total)} ${t(`batch.stopped.${o.stopped}`)}`);
   if (o.linkBlocked > 0) lines.push(t("batch.result.linkBlocked", o.linkBlocked));
-  if (o.remaining.length > 0) lines.push(t("batch.result.remaining", o.remaining.length));
+  if (o.remaining.length > 0) lines.push(t(o.idsOnly ? "batch.result.remainingIds" : "batch.result.remaining", o.remaining.length));
   if (o.snapshotIncomplete === true) lines.push(t("batch.result.incomplete"));
   return lines.join("\n");
 }
@@ -106,13 +106,15 @@ export async function runBatchFlow(host: BatchHost, filter: FileFilter, ui: Batc
       const decided = await applyDecisions(host, scan.open, answers);
       if (!decided.ok) { ui.report(t(`batch.decide.${decided.reason}`)); return; }
     }
+    // Mit „Kennnummern ohne Rückfrage“ legt schon die Vorschau Einträge an; der Hinweis folgt dem, was die Tabelle wirklich bekommen hat.
+    const tableBefore = host.memory.table();
     const preview = await withProgress(ui, "batch.progress.preview", (p) => previewRun(host, scan, ctl(p)));
     if (preview.stopped === "aborted") { ui.report(t("batch.cancelled")); return; }
-    const go = await ui.preview(preview, (path) => previewNote(host, path), idsOnly || scan.open.length > 0);
+    const go = await ui.preview(preview, (path) => previewNote(host, path), idsOnly || scan.open.length > 0 || host.memory.table() !== tableBefore);
     if (!go) { if (preview.changes.length > 0) ui.report(t("batch.cancelled")); return; }
     const outcome = await withProgress(ui, "batch.progress.write", (p) => writeRun(host, preview, ctl(p)));
     ui.report(resultText(outcome), outcome.runId === undefined ? undefined : undo);
-    if (outcome.remaining.length > 0) ui.remaining(outcome.remaining);
+    if (outcome.remaining.length > 0) ui.remaining(outcome.remaining, outcome.idsOnly);
   } catch {
     // Die Meldung eines Fehlers kann Pfade nennen: nur der feste Satz.
     ui.report(t("notice.failed"));

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Import von außerhalb des Vaults ohne Fenster (Spec pseudonymisierung-im-stapel §4 bis §6). Dieselbe Pipeline wie der Ordner-Lauf (`batch-run.ts`), nur Quelle und Schreiben sind andere: sammeln
 // (`collectImport`), entscheiden (`applyDecisions`), Vorschau (`previewImport`), schreiben (`writeImport`, versiegelter Lauf, zurückholbar über `batch-undo.ts`). Kein `obsidian`-Laufzeit-Import.
 //
@@ -38,6 +38,7 @@ import { decisionsOf, markCandidates, openCandidates, planWithPatterns, type Can
 import { isMailNote } from "./note-actions";
 import { eachPath, hashOf, heldCheck, newIdOf, type BatchHost, type RunControl, type RunPreview } from "./batch-run";
 import type { ImportProtocol } from "./batch-undo";
+import { noteName } from "../../../kit/rel-path";
 
 export const IMPORT_ORIGIN = "pseudonymize-import";
 /** Der Quellordner: nur Dateien direkt darin werden gelesen, nichts wird geschrieben. */
@@ -106,7 +107,6 @@ export type ImportCollectResult =
 const loadedOf = (scan: ImportScan): Loaded[] => scan.files as Loaded[];
 const fold = (path: string): string => path.normalize("NFC").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 const matches = (pattern: string, name: string): boolean => pattern !== "" && globMatch(pattern.toLowerCase(), name.toLowerCase());
-const baseOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 
 /** Die Dateien des Vaults, die Ziel-Notiz sein dürfen (nie Tabelle oder Konfiguration). */
 const targetFiles = (h: ImportHost): ReturnType<BatchHost["ports"]["files"]> => {
@@ -348,7 +348,7 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
     const owners = writing.filter((r) => r.file.role === "append" && (sameMoment(profile, r.file.stamp, file.stamp) || sameMoment(profile, file.stamp, r.file.stamp)));
     const owner = owners.length === 1 ? owners[0] : undefined;
     if (owner === undefined) out.unlinked.push(file.source);
-    else links.set(owner.file, [...(links.get(owner.file) ?? []), `[[${baseOf(paths.get(file) ?? "")}]]`]);
+    else links.set(owner.file, [...(links.get(owner.file) ?? []), `[[${noteName(paths.get(file) ?? "")}]]`]);
   }
 
   let template: string | null = null;

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/note-actions-ui.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, parseYaml } from "obsidian";
 import type { App } from "obsidian";
 import { filterPersons, type PersonOption } from "../core/forget-plan";

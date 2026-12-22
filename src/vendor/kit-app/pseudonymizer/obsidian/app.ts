@@ -1,6 +1,7 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
+// Regel: `reloadSettings` speichert nicht; das vereinigte Import-Register steht bis zum nächsten eigenen Speichern nur im Speicher.
 import { createSignal } from "../../../kit/typed-emitter";
 import { Notice, Platform } from "obsidian";
 import type { Plugin } from "obsidian";
@@ -14,7 +15,7 @@ import { buildDevicesModel, type DevicesModel } from "../core/devices-view";
 import { listPersons } from "../core/forget-plan";
 import { MemoryTable } from "../core/memory-table";
 import { adoptRenamedKey } from "../../../kit/settings";
-import { loadSettings, type PseudonymizerSettings } from "../core/settings";
+import { loadSettings, mergeImported, withImported, type PseudonymizerSettings } from "../core/settings";
 import { createPatternLoader, type PatternLoader } from "./pattern-file";
 import { pickLang, t } from "../../../kit/i18n";
 import { readObsidianLanguage } from "../../../kit-obsidian/plugin-language";
@@ -22,10 +23,10 @@ import { createDeviceFiles, defaultDeviceFilePorts, loadOrCreateDeviceId } from 
 import { obsidianSecretStore } from "../../../kit-obsidian/secrets";
 import { openMainView } from "../../../kit-obsidian/sidebar-view";
 import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
-import { PseudonymizerEngine } from "./engine";
+import { PseudonymizerEngine, scopedPort } from "./engine";
 import { createReviewFn } from "./review-modal";
 import { obsidianBatchPorts } from "./batch-ports";
-import type { BatchHost } from "./batch-run";
+import { idsOnlyHostOf, type BatchHost } from "./batch-run";
 import { createRunSeal, type ImportProtocol, type RunStore } from "./batch-undo";
 import { obsidianImportUi, runImportFlow, type ImportUi } from "./import-flow";
 import { obsidianImportPorts } from "./import-ports";
@@ -34,7 +35,7 @@ import type { ImportProfile } from "../core/settings";
 import { actionNotice } from "../../../kit-obsidian/action-notice";
 import { pickItem } from "../../../kit-obsidian/pick-note";
 import type { RunInfo } from "../../../kit-obsidian/run-snapshot";
-import { pseudonymizePort, type PseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
+import { pseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 import { pickFolder } from "../../../kit-obsidian/pick-note";
 import { mountRunList, openRunList, type RunListHandle, type RunListOptions } from "../../../kit-obsidian/snapshot-browser";
 import { linksFollowMoves } from "../../../kit-obsidian/link-update-setting";
@@ -108,6 +109,7 @@ export class PseudonymizerApp {
   /** Der Schlüssel dieses Geräts im Schlüsselbund; angelegt beim Laden. */
   keys!: KeyStore;
   private deviceId = "";
+  private settingTab: PseudonymizerSettingTab | null = null;
   private stopWatching: (() => void) | null = null;
   private tablesFolder: string | null = null;
   private statusBar: PluginStatusBar | null = null;
@@ -150,7 +152,8 @@ export class PseudonymizerApp {
     registerCopyHandlers(this.plugin, this.app, { options: swap, copyMode: () => this.settings.copyMode });
     // Einblenden in Live Preview (Aufgabe 17): dieselben Optionen; das Auffrischen der Lesesicht zeichnet auch die Editoren neu (Kit-Kopf, B4).
     setUpLivePreview(this.plugin, this.reading, { app: this.app, options: swap, copyMode: () => this.settings.copyMode });
-    this.plugin.addSettingTab(new PseudonymizerSettingTab(this.app, this));
+    this.settingTab = new PseudonymizerSettingTab(this.app, this);
+    this.plugin.addSettingTab(this.settingTab);
     this.statusBar = createPluginStatusBar({
       plugin: this.plugin,
       visible: this.settings.showStatusBar,
@@ -263,6 +266,36 @@ export class PseudonymizerApp {
     this.emitChange();
   }
 
+  /** data.json kam von außen (Sync): derselbe Prüfweg wie beim Start, ohne zu speichern. */
+  async reloadSettings(data: Record<string, unknown>): Promise<void> {
+    adoptRenamedKey(data, "statusBar", "showStatusBar");
+    const next = loadSettings(data);
+    // Ein eingerichtetes Gerät behält seinen Tabellen-Ordner, solange dort Gerätedateien liegen: ein fremder Wert begänne die Tabellen neu. Liegen keine mehr dort, ist der Ordner umgezogen.
+    const keepFolder = next.folder !== this.settings.folder && this.folderLocked() && (await this.hasDeviceFiles(this.settings.folder));
+    // Das Import-Register steht neben den Einstellungen: ein älterer Stand vergisst keinen Import dieses Geräts (sonst entstünden Doppel) und hebt kein „Zurückholen“ oder „Vergessen“ auf.
+    next.importProfiles = next.importProfiles.map((profile) => {
+      const own = this.settings.importProfiles.find((p) => p.name === profile.name);
+      return own === undefined ? profile : mergeImported(profile, own);
+    });
+    if (keepFolder) next.folder = this.settings.folder;
+    this.settings = next;
+    if (this.tablesFolder !== null && this.tablesFolder !== this.settings.folder) this.startTables();
+    this.statusBar?.item.setVisible(this.settings.showStatusBar);
+    this.emitChange();
+    this.settingTab?.update();
+  }
+
+  /** Ob im Ordner eine Gerätedatei liegt. Lässt er sich nicht lesen, gilt ja (der Ordner bleibt). */
+  private async hasDeviceFiles(folder: string): Promise<boolean> {
+    try {
+      const { adapter } = this.app.vault;
+      if (!(await adapter.exists(folder))) return false;
+      return (await adapter.list(folder)).files.some((f) => f.endsWith(DEVICE_FILE_EXTENSION));
+    } catch {
+      return true;
+    }
+  }
+
   async saveSettings(): Promise<void> {
     await this.plugin.saveData(this.settings);
     if (this.tablesFolder !== null && this.tablesFolder !== this.settings.folder) this.startTables();
@@ -356,6 +389,8 @@ export class PseudonymizerApp {
       ...this.runStore(),
       memory: this.memory,
       port: pseudonymizePort(this.app, "required"),
+      // Die Prüfung auf Reste liest nur, in jedem Lauf: sonst schriebe sie mit „Kennnummern ohne Rückfrage“ in die Tabelle.
+      checkPort: scopedPort(this.engine, { readOnly: true }, () => t("notice.failed")),
       persist: (change) => this.tableStore?.persist(change) ?? Promise.resolve({ error: "not-ready" }),
       rules: () => this.settings.rules,
       autoIds: () => this.settings.replaceIds,
@@ -364,6 +399,10 @@ export class PseudonymizerApp {
       ports: obsidianBatchPorts(this.app),
       changed: () => { this.emitChange(); },
     };
+  }
+
+  private idsOnlyHost(): BatchHost {
+    return idsOnlyHostOf(this.batchHost(), this.engine, () => t("notice.failed"));
   }
 
   /** Ein Lauf zur Zeit: ein zweiter Aufruf während eines Laufs (auch während seiner Fenster) sagt das und tut nichts. */
@@ -377,7 +416,7 @@ export class PseudonymizerApp {
     try {
       const ui = this.batchUi ?? obsidianBatchUi(this.app);
       const filter = await ui.filter(folder);
-      if (filter !== null) await runBatchFlow(idsOnly ? { ...this.batchHost(), port: this.idsOnlyPort() } : this.batchHost(), filter, ui, () => { void this.runRestoreRun(); }, idsOnly);
+      if (filter !== null) await runBatchFlow(idsOnly ? this.idsOnlyHost() : this.batchHost(), filter, ui, () => { void this.runRestoreRun(); }, idsOnly);
     } finally {
       this.batchBusy = false;
     }
@@ -397,22 +436,6 @@ export class PseudonymizerApp {
   }
 
   async runReplaceIdsVault(): Promise<void> { await this.runBatch("", true); }
-
-  /** Der Weg zur Engine für „Nur Kennnummern“: dieselbe Abbildung der Antworten wie `pseudonymizeFor`, aber mit dem Umfang, den die Plugin-API nicht kennt. */
-  private idsOnlyPort(): PseudonymizePort {
-    return async (req) => {
-      try {
-        const out = await this.engine.transform(req, { idsOnly: true });
-        if ("error" in out) {
-          if (out.error === "invalid-input") return { kind: "error", reason: "invalid-input", message: out.message };
-          return { kind: "wait", reason: out.error === "locked" ? "locked" : out.error === "deferred" || out.error === "cancelled" || out.error === "storage-failed" ? out.error : "not-ready", message: out.message };
-        }
-        return { kind: "pseudonymized", result: out };
-      } catch {
-        return { kind: "wait", reason: "storage-failed", message: t("notice.failed") };
-      }
-    };
-  }
 
   /** Was Fenster und Reiter an der Liste der Läufe gemeinsam haben. */
   private runListOptions(): RunListOptions {
@@ -458,7 +481,7 @@ export class PseudonymizerApp {
         const profile = this.settings.importProfiles.find((p) => p.name === name);
         // Umbenannt oder gelöscht, während geschrieben wurde: sagen (`unremembered`), nicht still übergehen.
         if (profile === undefined) throw new Error("the import profile is gone");
-        profile.imported = imported;
+        Object.assign(profile, withImported(profile, imported));
         await this.plugin.saveData(this.settings);
       },
     };

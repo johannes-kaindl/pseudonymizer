@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/index.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer als App im Kit (Welle 42): ersetzt personenbezogene Daten durch stabile Platzhalter, hält die Zuordnung verschlüsselt in einer Gerätedatei je Gerät und setzt den Klartext beim Anzeigen und Kopieren
  *  wieder ein; Befehle, Ansicht, Einstellungs-Tab, Statusleiste, Obsidian-CLI und die Plugin-API v1 (Vertrag `pure/pseudonymizer-source`). Das Plugin trägt nur noch Manifest, `main.ts`
  *  (`extends Plugin`, ruft `mountPseudonymizer`), `styles.css` (Kopie von `PSEUDONYMIZER_CSS` aus `./css`, nicht aus diesem Index) und Doku; vendort wird `src/apps/pseudonymizer/` über `tools/kit-sync` nach
@@ -11,6 +11,7 @@ import { exposeSeam } from "../../kit-obsidian/expose-seam";
 import { initPluginLanguage } from "../../kit-obsidian/plugin-language";
 import { PSEUDONYMIZER_STRINGS } from "./strings";
 import { PseudonymizerApp } from "./obsidian/app";
+import { watchExternalSettings } from "../../kit-obsidian/external-settings";
 
 export { PSEUDONYMIZER_STRINGS, PSEUDONYMIZER_STRINGS_EN, PSEUDONYMIZER_STRINGS_DE } from "./strings";
 export { PseudonymizerApp } from "./obsidian/app";
@@ -32,6 +33,9 @@ export async function mountPseudonymizer(plugin: Plugin): Promise<PseudonymizerA
   initPluginLanguage({ strings: PSEUDONYMIZER_STRINGS });
   const app = new PseudonymizerApp(plugin);
   exposeSeam(plugin, app, [...FIELDS, ...METHODS]);
+  // Vor dem ersten loadData: Sync vom anderen Gerät neu einlesen (Kit `external-settings`).
+  const external = watchExternalSettings(plugin, () => app.settings, (data) => app.reloadSettings(data));
   await app.load();
+  external.ready();
   return app;
 }

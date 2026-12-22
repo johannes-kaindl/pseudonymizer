@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -106,7 +106,9 @@ export interface EntitySlot { value: string; field: PlaceholderField | null; kin
 export interface PlannedEntity { name?: EntitySlot; email?: EntitySlot }
 
 /** `replacements`: Wortlaut eines bekannten Werts, wie er im Text stand, zu seinem Platzhalter. `candidates`: Entities zuerst, dann nach Teil und Stelle. */
-export type PlanResult = { replacements: Map<string, string>; candidates: Candidate[]; edits: PlannedEdit[]; entities: PlannedEntity[]; incomplete?: true };
+export type PlanResult = { replacements: Map<string, string>; candidates: Candidate[]; edits: PlannedEdit[]; entities: PlannedEntity[]; incomplete?: true;
+  /** Nur mit `idsFirst`: Teile, in denen von einem offenen Fund etwas im Klartext stehen bleibt. Kein Wert. */
+  displaced?: string[] };
 
 /** Die Antwort zu einem Kandidaten (eine Karte je Wert, `candidateKey`). `replace`: bei Person oder Organisation neuer Eintrag mit `carrier` (Vorgabe: Person) oder ein weiterer Name für `entry`;
  *  bei Adresse, Telefon, Mail oder IBAN gehört der Wert `owner`: dem vorgeschlagenen Besitzer (`"suggested"`, Vorgabe wenn es einen gibt), niemandem (`"nobody"`, sonst Vorgabe) oder einem Eintrag. */
@@ -536,8 +538,8 @@ function patternTexts(part: TransformRequest["parts"][number], view: string): Se
 }
 
 /** `planTransform` mit den Mustern der Muster-Datei: erst alle Texte im Worker lesen (ein gemeinsames Zeitbudget), dann planen. */
-export async function planWithPatterns(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternSet | null = null): Promise<PlanResult> {
-  if (patterns === null) return planTransform(req, table, decisions, enabled, lang);
+export async function planWithPatterns(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternSet | null = null, idsFirst = false): Promise<PlanResult> {
+  if (patterns === null) return planTransform(req, table, decisions, enabled, lang, null, idsFirst);
   const run = startPatternRun(patterns);
   const found = new Map<string, PatternFound>();
   for (const part of req.parts) {
@@ -546,7 +548,7 @@ export async function planWithPatterns(req: TransformRequest, table: Placeholder
     if (ranges.length === 0) continue;
     for (const text of patternTexts(part, view)) if (!found.has(text)) found.set(text, await run(text));
   }
-  return planTransform(req, table, decisions, enabled, lang, { fileError: patterns.fileError !== null, of: (text) => found.get(text) ?? { hits: [], complete: false } });
+  return planTransform(req, table, decisions, enabled, lang, { fileError: patterns.fileError !== null, of: (text) => found.get(text) ?? { hits: [], complete: false } }, idsFirst);
 }
 
 /**
@@ -554,7 +556,7 @@ export async function planWithPatterns(req: TransformRequest, table: Placeholder
  * Tabelle schon kennt (ein bekannter Wert verschwindet nicht, weil eine Gruppe aus ist). `lang` ist die Sprache der Platzhalter-Wörter (Spec 8.1).
  * `patterns` sind die Fundstellen der eigenen Muster der Muster-Datei; ihre Fundstellen gehen in dieselbe Auflösung wie die der Erkenner. `incomplete`: mindestens ein Teil ist damit nicht ganz geprüft.
  */
-export function planTransform(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternReads | null = null): PlanResult {
+export function planTransform(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternReads | null = null, idsFirst = false): PlanResult {
   const keep = keepMatcher(req.keep ?? [], decisions, req.documentKey);
   const lookup = (field: PlaceholderField | null, text: string): string | null => formatFound(tableFindValue(table, field, text), lang);
 
@@ -630,6 +632,7 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
 
   let incomplete = patterns !== null && patterns.fileError;
 
+  const displaced: string[] = [];
   for (const part of req.parts) {
     if (part.value === "") continue;
     const { view, ranges } = viewOf(part);
@@ -684,9 +687,18 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       }
     }
     // Überlappung: der längere gewinnt, bei Gleichstand der Rang; `applyEdits` ist die Quelle der Regel.
-    const resolved = applyEdits(view, hits.map((h, i): Edit => ({ start: h.start, end: h.end, insert: String(i), priority: h.rank }))).applied;
+    // `idsFirst` (Lauf „Nur Kennnummern“): eine Kennnummer gewinnt auch gegen einen längeren offenen Fund, sonst bliebe sie unter ihm stehen (`Tel +49 <Steuer-ID>`). Bekanntes und Bewahrtes behält den Vorrang.
+    const pool = idsFirst ? hits.filter((h) => h.auto || h.kept || h.placeholder !== null || !hits.some((a) => a.auto && a.start < h.end && h.start < a.end)) : hits;
+    const resolved = applyEdits(view, pool.map((h, i): Edit => ({ start: h.start, end: h.end, insert: String(i), priority: h.rank }))).applied;
+    // `idsFirst`: ein offener Fund, von dem außerhalb dessen, was ersetzt oder bewahrt wird, etwas stehen bleibt (von der Kennnummer verdrängt oder direkt daneben). Die Restprüfung sieht ihn neben dem neuen
+    // Platzhalter nicht immer (`Hallo Erika <Steuer-ID>`), deshalb wird er hier gemeldet, auf dem Text vor der Ersetzung.
+    if (idsFirst) {
+      const settled = resolved.map((r) => pool[Number(r.insert)]).filter((h): h is Hit => h !== undefined && (h.auto || h.kept || h.placeholder !== null));
+      const bare = (i: number): boolean => isAlnum(view.charAt(i)) && !settled.some((h) => h.start <= i && i < h.end);
+      if (hits.some((h) => !h.auto && !h.kept && h.placeholder === null && Array.from({ length: h.end - h.start }, (_, i) => h.start + i).some(bare))) displaced.push(part.id);
+    }
     for (const r of resolved) {
-      const h = hits[Number(r.insert)];
+      const h = pool[Number(r.insert)];
       if (h === undefined || h.kept) continue;
       if (h.placeholder !== null) {
         replacements.set(h.text, h.placeholder);
@@ -698,7 +710,7 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       }
     }
   }
-  return { replacements, candidates, edits, entities, ...(incomplete ? { incomplete: true as const } : {}) };
+  return { replacements, candidates, edits, entities, ...(incomplete ? { incomplete: true as const } : {}), ...(displaced.length > 0 ? { displaced } : {}) };
 }
 
 // ---- Von Hand markierte Stellen ------------------------------------------------------------------------------------------------------------------

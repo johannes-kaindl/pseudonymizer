@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { readImportLedger, type ImportedEntry } from "../../../kit/import-ledger";
 import { isFrontmatterKeyName } from "../../../kit/frontmatter-patch";
 import { isRecord } from "../../../kit/is-record";
@@ -39,6 +39,30 @@ export interface ImportProfile {
   fallbackFolder: string;
   /** Gemerkte Importe (nur Hashes, Kit `import-ledger`): was darin steht, kommt nicht noch einmal hinein. */
   imported: ImportedEntry[];
+  /** Freigegebene Einträge (zurückgeholt oder vergessen): ein Stand von einem anderen Gerät bringt sie nicht wieder. Fehlt, solange nichts freigegeben ist. */
+  released?: ReleasedEntry[];
+}
+
+export interface ReleasedEntry { run: string; target: string }
+
+const releasedKey = (e: ReleasedEntry): string => `${e.run}\n${e.target}`;
+
+const readReleased = (raw: unknown): ReleasedEntry[] =>
+  (Array.isArray(raw) ? raw : []).flatMap((x): ReleasedEntry[] => (isRecord(x) && typeof x.run === "string" && typeof x.target === "string" ? [{ run: x.run, target: x.target }] : []));
+
+/** Das Profil mit dem Register `next`; was dabei wegfällt, wird als freigegeben gemerkt. */
+export function withImported(profile: ImportProfile, next: ImportedEntry[]): ImportProfile {
+  const kept = new Set(next.map(releasedKey));
+  const released = new Map([...(profile.released ?? []), ...profile.imported.filter((e) => !kept.has(releasedKey(e)))].map((e) => [releasedKey(e), { run: e.run, target: e.target }]));
+  return { ...profile, imported: next, ...(released.size === 0 ? {} : { released: [...released.values()] }) };
+}
+
+/** Vereinigt das Register eines Profils von außen (`theirs`) mit dem eigenen: Einträge beider Seiten, ohne die auf einer Seite freigegebenen. */
+export function mergeImported(theirs: ImportProfile, own: ImportProfile): ImportProfile {
+  const released = new Map([...(theirs.released ?? []), ...(own.released ?? [])].map((e) => [releasedKey(e), e]));
+  const entryKey = (e: ImportedEntry): string => [e.content, e.path, e.target, e.run].join("\n");
+  const all = new Map([...theirs.imported, ...own.imported].map((e) => [entryKey(e), e]));
+  return { ...theirs, imported: [...all.values()].filter((e) => !released.has(releasedKey(e))), ...(released.size === 0 ? {} : { released: [...released.values()] }) };
 }
 
 export function newImportProfile(name: string): ImportProfile {
@@ -113,6 +137,7 @@ function loadProfiles(raw: unknown): ImportProfile[] {
       template: vaultFolder(r.template),
       fallbackFolder: vaultFolder(r.fallbackFolder),
       imported: readImportLedger(r.imported),
+      ...(readReleased(r.released).length === 0 ? {} : { released: readReleased(r.released) }),
     });
   }
   return out;

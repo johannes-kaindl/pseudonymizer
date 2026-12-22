@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */
@@ -443,7 +443,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "modal.preview.heading.many": "{0} notes will be changed",
     "modal.preview.traces": "Plain text stays where the plugin cannot reach it: Obsidian's file recovery, the version history of Obsidian Sync and Git in the vault. Nothing is deleted there.",
     "modal.preview.recent": "Obsidian also keeps the names of recently opened files in workspace.json in the configuration folder, and its own cache can keep old names too.",
-    "modal.preview.entries": "The decisions are already in the table and stay there if you cancel.",
+    "modal.preview.entries": "The new entries are already in the table and stay there if you cancel.",
     "modal.preview.group.change": "Will be changed: {0}",
     "modal.preview.group.rename": "Will be renamed: {0}",
     "modal.preview.group.unchanged": "Unchanged: {0}",
@@ -475,9 +475,13 @@ export const PSEUDONYMIZER_STRINGS = {
     "modal.preview.group.linkOnlyHint": "In these notes only the links to renamed notes change. They are saved with the run and restored with it.",
     "modal.preview.group.linkBlocked": "Not renamed, a linking note is not UTF-8 text: {0}",
     "batch.result.remaining": "Names stay in notes: {0}",
+    "batch.result.remainingIds": "Notes that keep open values: {0}",
     "modal.remaining.title": "Names stay in place",
+    "modal.remaining.titleIds": "Open values stay in place",
     "modal.preview.group.remaining": "Names stay in place: {0}",
     "modal.preview.group.remainingHint": "A known name or an open finding stays there, because comments, code, link targets, tags and property names are not replaced. Change these places by hand.",
+    "modal.preview.group.remainingIds": "Open values stay in place: {0}",
+    "modal.preview.group.remainingIdsHint": "“Only IDs” replaces IDs only. Other open values stay there; a normal run asks about them.",
     "modal.preview.place": "Place: {0}",
     "modal.preview.place.property-name": "property name",
     "modal.preview.place.comment": "comment",
@@ -1067,7 +1071,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "modal.preview.heading.many": "{0} Notizen werden geändert",
     "modal.preview.traces": "Klartext bleibt an Orten, die das Plugin nicht erreicht: Obsidians Dateiwiederherstellung, der Versionsverlauf von Obsidian Sync und Git im Vault. Dort wird nichts gelöscht.",
     "modal.preview.recent": "Obsidian behält außerdem die Namen zuletzt geöffneter Dateien in der workspace.json im Konfigurationsordner, und auch sein eigener Zwischenspeicher kann alte Namen behalten.",
-    "modal.preview.entries": "Die Entscheidungen stehen schon in der Tabelle und bleiben dort, auch wenn du abbrichst.",
+    "modal.preview.entries": "Die neuen Einträge stehen schon in der Tabelle und bleiben dort, auch wenn du abbrichst.",
     "modal.preview.group.change": "Wird geändert: {0}",
     "modal.preview.group.rename": "Wird umbenannt: {0}",
     "modal.preview.group.unchanged": "Unverändert: {0}",
@@ -1099,9 +1103,13 @@ export const PSEUDONYMIZER_STRINGS = {
     "modal.preview.group.linkOnlyHint": "In diesen Notizen ändern sich nur die Links auf umbenannte Notizen. Sie werden mit dem Lauf gesichert und mit ihm zurückgeholt.",
     "modal.preview.group.linkBlocked": "Wird nicht umbenannt, eine verlinkende Notiz ist kein UTF-8: {0}",
     "batch.result.remaining": "Notizen, in denen Namen stehen bleiben: {0}",
+    "batch.result.remainingIds": "Notizen, in denen offene Werte stehen bleiben: {0}",
     "modal.remaining.title": "Namen bleiben stehen",
+    "modal.remaining.titleIds": "Offene Werte bleiben stehen",
     "modal.preview.group.remaining": "Namen bleiben stehen: {0}",
     "modal.preview.group.remainingHint": "Dort bleibt ein bekannter Name oder offener Fund stehen, weil Kommentare, Code, Link-Ziele, Tags und Eigenschaftsnamen nicht ersetzt werden. Diese Stellen änderst du von Hand.",
+    "modal.preview.group.remainingIds": "Offene Werte bleiben stehen: {0}",
+    "modal.preview.group.remainingIdsHint": "„Nur Kennnummern“ ersetzt nur Kennnummern. Andere offene Werte bleiben dort stehen; ein normaler Lauf fragt nach ihnen.",
     "modal.preview.place": "Stelle: {0}",
     "modal.preview.place.property-name": "Eigenschaftsname",
     "modal.preview.place.comment": "Kommentar",

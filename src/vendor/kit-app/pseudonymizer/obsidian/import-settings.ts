@@ -1,11 +1,11 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/import-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/import-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Import-Profile im Einstellungs-Tab (Spec pseudonymisierung-im-stapel §6): eine Zeile je Profil, Bearbeiten im Fenster (Kit `named-list-settings`). Nur am Desktop (`settings-tab.ts`).
 import { Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";
 import { confirmAction } from "../../../kit-obsidian/confirm";
 import { FolderSuggest } from "../../../kit-obsidian/folder-suggest";
 import { namedListSettingDefinition, type NamedListField } from "../../../kit-obsidian/named-list-settings";
-import { importProfileProblems, loadSettings, newImportProfile, type ImportProfile } from "../core/settings";
+import { importProfileProblems, loadSettings, newImportProfile, type ImportProfile, withImported } from "../core/settings";
 
 export interface ImportSettingsHost {
   app: App;
@@ -111,13 +111,16 @@ export async function forgetImports(host: ImportSettingsHost, name: string): Pro
     title: t("settings.import.forget"), message: t("settings.import.forgetConfirm", name), confirmLabel: t("settings.import.forget"), cancelLabel: t("modal.cancel"),
   });
   if (!ok) return;
-  await host.save(host.profiles().map((p) => (p.name === name ? { ...p, imported: [] } : p)));
+  await host.save(host.profiles().map((p) => (p.name === name ? withImported(p, []) : p)));
   host.update();
 }
 
 /** Das Bearbeitungsfenster hält eine Kopie vom Öffnen: gemerkte Importe gelten, wie sie jetzt stehen. */
 const keepRemembered = (items: readonly ImportProfile[], now: readonly ImportProfile[]): ImportProfile[] =>
-  items.map((p) => ({ ...p, imported: now.find((x) => x.name === p.name)?.imported ?? p.imported }));
+  items.map((p) => {
+    const current = now.find((x) => x.name === p.name);
+    return current === undefined ? p : { ...p, imported: current.imported, ...(current.released === undefined ? {} : { released: current.released }) };
+  });
 
 export function importProfilesDefinition(host: ImportSettingsHost): SettingDefinitionItem {
   return namedListSettingDefinition<ImportProfile>({

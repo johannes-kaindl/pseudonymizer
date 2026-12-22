@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import type { Engine } from "../core/engine";
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+import type { Engine, TransformScope } from "../core/engine";
 import type { MemoryTable } from "../core/memory-table";
 import type { PluginState } from "../core/status";
 import type { ApiError as PseudonymizerApiError, RestoreResult, TransformRequest, TransformResult } from "../../../kit/pseudonymizer-source";
@@ -11,6 +11,7 @@ import type { PlaceRef, ReviewPart } from "../core/review-model";
 import { UNCHECKED_MESSAGE } from "../core/patterns";
 import type { PatternLoader } from "./pattern-file";
 import type { PersistResult, TableChange } from "./table-store";
+import type { PseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 
 /** Was die Engine vom Baustein der Gerätedateien braucht (`createTableStore`). */
 export interface TableStorePort {
@@ -103,21 +104,31 @@ export class PseudonymizerEngine implements Engine {
   /** `transform` (Spec 8.7), ohne Fenster: Zustand prüfen, planen, bei offenen Kandidaten `deferred` (unbeaufsichtigt, oder ohne Prüffenster) oder das Prüffenster fragen, dann neue Einträge in EINEM
    *  `persist` schreiben und erst danach das Ergebnis liefern. Scheitert das Schreiben, trägt auch die Tabelle im Arbeitsspeicher nichts davon (alles oder nichts, Review-Fokus 5).
    *  Die Form der Anfrage prüft die API (`api.ts`) vor dem Aufruf; die Engine verlässt sich darauf. */
-  async transform(req: TransformRequest, scope?: { idsOnly?: boolean }): Promise<TransformResult | PseudonymizerApiError> {
+  async transform(req: TransformRequest, scope?: TransformScope): Promise<TransformResult | PseudonymizerApiError> {
     const table = this.memory.table();
     if (table === null) return this.memory.state() === "locked" ? { ...LOCKED } : { ...NOT_READY };
     const rules = this.options.rules?.() ?? DEFAULT_SETTINGS.rules;
     const lang = this.memory.language();
     const idsOnly = scope?.idsOnly === true;
-    const planned = await planWithPatterns(req, table, decisionsOf(table), rules, lang, (await this.options.patterns?.()) ?? null);
+    const planned = await planWithPatterns(req, table, decisionsOf(table), rules, lang, (await this.options.patterns?.()) ?? null, idsOnly);
     const plan = idsOnly ? onlyAutoCandidates(planned) : planned;
+    scope?.onDisplaced?.(req.documentKey, planned.displaced !== undefined);
     // Nicht ganz geprüft heißt nie „nichts gefunden“: kein Ergebnis, der Aufrufer schreibt nichts.
     if (plan.incomplete) return { error: "deferred", message: UNCHECKED_MESSAGE };
     const random = this.options.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
     const newId = (): string => placeholderIdFromBytes(random(7)) ?? "";
     const done = (a: Applied): TransformResult | PseudonymizerApiError => (a.ok ? { parts: a.parts, entities: a.entities, applied: a.applied } : { ...STORAGE_FAILED });
 
-    if (plan.candidates.length === 0) return done(applyPlan(req, plan, table, new Map(), newId, lang));
+    if (scope?.readOnly === true && plan.candidates.length > 0) return deferred(uniqueCandidates(plan.candidates).length);
+
+    if (plan.candidates.length === 0) {
+      // The pattern search may take a while: an entry the plan relies on can be forgotten meanwhile. Then nothing is replaced with it (K3).
+      const current = this.memory.table();
+      // Locked meanwhile: the table read before the search must not be used any more.
+      if (current === null) return this.memory.state() === "locked" ? { ...LOCKED } : { ...NOT_READY };
+      if (!knownStillHold(plan, current, lang)) return { ...TABLE_CHANGED };
+      return done(applyPlan(req, plan, table, new Map(), newId, lang));
+    }
 
     // Kennnummern sind bei eingeschalteter Einstellung keine offenen Kandidaten: sie bekommen die Vorgabe der Engine (`applyPlan` ohne Antwort), und ihre neuen Einträge werden wie die der Antworten in EINEM `persist` geschrieben.
     const open = openCandidates(plan.candidates, idsOnly || (this.options.autoIds?.() ?? false));
@@ -168,4 +179,20 @@ export class PseudonymizerEngine implements Engine {
 
   /** Eine Frage an den Text allein: sie braucht keine Tabelle und gilt auch, solange das Plugin gesperrt oder nicht eingerichtet ist. */
   containsPlaceholder(text: string): boolean { return findPlaceholders(text).length > 0; }
+}
+
+/** Die Engine als Weg eines Laufs mit einem Umfang, den die Plugin-API nicht kennt: dieselbe Abbildung der Antworten wie `pseudonymizeFor`. `failed` ist die feste Meldung, wenn `transform` wirft. */
+export function scopedPort(engine: Pick<PseudonymizerEngine, "transform">, scope: TransformScope, failed: () => string): PseudonymizePort {
+  return async (req) => {
+    try {
+      const out = await engine.transform(req, scope);
+      if ("error" in out) {
+        if (out.error === "invalid-input") return { kind: "error", reason: "invalid-input", message: out.message };
+        return { kind: "wait", reason: out.error === "locked" ? "locked" : out.error === "deferred" || out.error === "cancelled" || out.error === "storage-failed" ? out.error : "not-ready", message: out.message };
+      }
+      return { kind: "pseudonymized", result: out };
+    } catch {
+      return { kind: "wait", reason: "storage-failed", message: failed() };
+    }
+  };
 }

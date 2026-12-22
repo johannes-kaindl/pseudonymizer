@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
@@ -33,6 +33,7 @@ import type { RuleGroup } from "../core/settings";
 import { decisionsOf, openCandidates, planWithPatterns, type Answer } from "../core/transform";
 import { isMailNote } from "./note-actions";
 import type { PersistResult, TableChange } from "./table-store";
+import { scopedPort } from "./engine";
 
 export const RUN_ORIGIN = "pseudonymize-batch";
 
@@ -59,6 +60,12 @@ export interface BatchHost {
   /** Der Weg zu `api.transform` (`pseudonymizePort(app, "required")`). */
   port: PseudonymizePort;
   persist(change: TableChange): Promise<PersistResult>;
+  /** Nur im Lauf „Nur Kennnummern“: der lesende Weg mit normalem Umfang für die Restprüfung. Ohne ihn prüft `port`. */
+  checkPort?: PseudonymizePort;
+  /** Lauf „Nur Kennnummern“ (`idsOnlyHostOf`). */
+  idsOnly?: true;
+  /** Ließ der letzte Lauf „Nur Kennnummern“ über diesen Pfad einen offenen Fund stehen? */
+  displaced?(path: string): boolean;
   rules(): Record<RuleGroup, boolean>;
   /** „Kennnummern ohne Rückfrage ersetzen“: die Gesamtprüfung zeigt sie dann nicht, die Engine ersetzt sie beim Schreiben (`openCandidates`). */
   autoIds?(): boolean;
@@ -215,6 +222,8 @@ export interface RunPreview {
   linkOnly: string[];
   /** Werden nicht umbenannt, weil eine verlinkende Notiz kein UTF-8 ist (der Link-Nachzug zerstörte sie, `non-utf8-linkers`). */
   linkBlocked: string[];
+  /** Lauf „Nur Kennnummern“: was stehen bleibt, sind offene Werte, nicht nur Namen. */
+  idsOnly?: true;
 }
 
 /** Die Notizen, die nur der Link-Nachzug der geplanten Umbenennungen ändert (`metadataCache.resolvedLinks`, so aktuell wie Obsidians Cache). */
@@ -225,13 +234,20 @@ function linkOnlyOf(h: BatchHost, changes: readonly PreviewFile[], blocked: Read
   return [...linkSourcesTo(resolved, (target) => moved.has(target), { skip: (source) => planned.has(source) }).keys()].sort();
 }
 
+/** „Nur Kennnummern“: ersetzt wird nur mit diesem Umfang, die Prüfung auf Reste läuft mit dem normalen Umfang und liest nur. */
+export function idsOnlyHostOf(base: BatchHost, engine: Parameters<typeof scopedPort>[0], failed: () => string): BatchHost {
+  const rest = new Set<string>();
+  const onDisplaced = (path: string, has: boolean): void => { if (has) rest.add(path); else rest.delete(path); };
+  return { ...base, idsOnly: true, port: scopedPort(engine, { idsOnly: true, onDisplaced }, failed), checkPort: scopedPort(engine, { readOnly: true }, failed), displaced: (path) => rest.has(path) };
+}
+
 /** Eine Notiz, in der etwas stehen bleibt: Pfad und Art der Stelle, nie der Wert. */
 export interface Remaining { path: string; places: HeldPlace[] }
 
 /** Die Prüfung eines fertigen Ergebnisses durch dieselbe Engine (Kit `held-places`). Der Dokument-Schlüssel ist der Pfad: „hier lassen“ zählt nicht als stehen geblieben. */
 export const heldCheck = (h: BatchHost, path: string) => async (part: TransformPart): Promise<HeldCheck> => {
   try {
-    const o = await h.port({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: path, interactive: false, parts: [part] });
+    const o = await (h.checkPort ?? h.port)({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: path, interactive: false, parts: [part] });
     if (o.kind === "wait") return "found";
     if (o.kind !== "pseudonymized") return "failed";
     return o.result.parts.find((p) => p.id === part.id)?.value === part.value ? "clean" : "found";
@@ -242,7 +258,8 @@ export const heldCheck = (h: BatchHost, path: string) => async (part: TransformP
 
 /** Was der Lauf täte: `previewPseudonymizeBatch` (unbeaufsichtigt), nichts wird geschrieben. Ein Abbruch steht als `stopped: "aborted"` da. */
 export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = {}): Promise<RunPreview> {
-  const preview: RunPreview = { changes: [], unchanged: [], waiting: [], errors: [], skipped: [...scan.skipped], uncovered: scan.uncovered, partial: scan.partial, remaining: [], linkOnly: [], linkBlocked: [] };
+  const preview: RunPreview = { changes: [], unchanged: [], waiting: [], errors: [], skipped: [...scan.skipped], uncovered: scan.uncovered, partial: scan.partial, remaining: [], linkOnly: [], linkBlocked: [], ...(h.idsOnly ? { idsOnly: true as const } : {}) };
+  const displaced = new Set<string>();
   /** Beanstandete Ergebnisse; nach den Umbenennungen noch einmal geprüft, weil der Link-Nachzug Namen in Linkzielen ersetzt. */
   const flagged = new Map<string, string>();
   let current: Doc | null = null;
@@ -258,6 +275,7 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
     const outcome = await h.port(req);
     const doc = current;
     if (outcome.kind !== "pseudonymized" || doc === null) return outcome;
+    if (h.displaced?.(doc.path)) displaced.add(doc.path);
     const next = rewrite(doc, outcome.result.parts);
     if (!next.ok) preview.errors.push(doc.path);
     else if (next.text === null && next.name === null) preview.unchanged.push(doc.path);
@@ -301,6 +319,7 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
     if (after !== text && (await check(checkPart("check", after))) === "clean") continue;
     preview.remaining.push({ path, places: await locateHeldPlaces(after, check) });
   }
+  for (const path of displaced) if (!preview.remaining.some((x) => x.path === path)) preview.remaining.push({ path, places: ["outside"] });
   const held = new Set(preview.remaining.map((x) => x.path));
   preview.unchanged = preview.unchanged.filter((path) => !held.has(path));
   return preview;
@@ -338,12 +357,13 @@ export interface RunOutcome {
   snapshotIncomplete?: true;
   /** Wie in der Vorschau, mit dem Pfad nach dem Umbenennen: Daten für das Fenster, nie für eine Meldung. */
   remaining: Remaining[];
+  idsOnly?: true;
 }
 
 /** Schreibt, was die Vorschau unter `changes` nennt. Vorher werden ALLE Vorabstände versiegelt gesichert; scheitert das, wird nichts geschrieben. Wirft nicht. */
 export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunControl = {}): Promise<RunOutcome> {
   const planned = new Map(preview.changes.map((c) => [c.path, c]));
-  const out: RunOutcome = { changed: 0, renamed: 0, skipped: 0, waiting: 0, errors: 0, linkBlocked: preview.linkBlocked.length, done: 0, total: planned.size, remaining: preview.remaining };
+  const out: RunOutcome = { changed: 0, renamed: 0, skipped: 0, waiting: 0, errors: 0, linkBlocked: preview.linkBlocked.length, done: 0, total: planned.size, remaining: preview.remaining, ...(preview.idsOnly ? { idsOnly: true as const } : {}) };
   if (planned.size === 0) return out;
   // Hier und nicht nur im Fenster: mit geplanten Umbenennungen und ausgeschaltetem Link-Nachzug wird gar nichts geschrieben.
   if (preview.changes.some((c) => c.newName !== null) && !h.ports.linksFollowMoves()) return { ...out, stopped: "links-off" };

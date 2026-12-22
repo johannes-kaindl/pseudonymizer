@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.159.6, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.160.0, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Vorschau eines Laufs (Spec pseudonymisierung-im-stapel §4 Schritt 4): Plan-Karte mit Gruppen (Kit `plan-card`), der Pflichttext zu Klartext-Resten, je Notiz auf Wunsch der Unterschied (nur Anzeige).
 // Pfade sind hier Daten für das Fenster; sie gehen in keine Meldung. Das Fenster schreibt nichts.
 import { ButtonComponent, Modal, Notice } from "obsidian";
@@ -34,22 +34,22 @@ class DiffModal extends Modal {
 }
 
 /** Die Gruppe „Namen bleiben stehen“: Pfad und Art der Stelle, nie der Wert. */
-function remainingGroup(remaining: readonly Remaining[]): PlanCardGroup[] {
+function remainingGroup(remaining: readonly Remaining[], idsOnly = false): PlanCardGroup[] {
   if (remaining.length === 0) return [];
   return [{
-    id: "remaining", open: true, label: t("modal.preview.group.remaining", remaining.length), hint: t("modal.preview.group.remainingHint"),
+    id: "remaining", open: true, label: t(idsOnly ? "modal.preview.group.remainingIds" : "modal.preview.group.remaining", remaining.length), hint: t(idsOnly ? "modal.preview.group.remainingIdsHint" : "modal.preview.group.remainingHint"),
     rows: remaining.map((r) => ({ key: `remaining:${r.path}`, label: r.path, note: t("modal.preview.place", r.places.map((p) => t(`modal.preview.place.${p}`)).join(", ")) })),
   }];
 }
 
 /** Nach dem Lauf: wo etwas stehen geblieben ist. */
 class RemainingModal extends Modal {
-  constructor(app: App, private readonly remaining: readonly Remaining[]) { super(app); }
+  constructor(app: App, private readonly remaining: readonly Remaining[], private readonly idsOnly: boolean) { super(app); }
 
   onOpen(): void {
     this.modalEl.addClass("pseu-review-modal");
-    this.titleEl.setText(t("modal.remaining.title"));
-    renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: t("batch.result.remaining", this.remaining.length), groups: remainingGroup(this.remaining) }, { moreText: (rest) => t("modal.preview.more", rest) });
+    this.titleEl.setText(t(this.idsOnly ? "modal.remaining.titleIds" : "modal.remaining.title"));
+    renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: t(this.idsOnly ? "batch.result.remainingIds" : "batch.result.remaining", this.remaining.length), groups: remainingGroup(this.remaining, this.idsOnly) }, { moreText: (rest) => t("modal.preview.more", rest) });
     const btns = this.contentEl.createDiv({ cls: "modal-button-container" });
     new ButtonComponent(btns).setButtonText(t("modal.preview.close")).onClick(() => { this.close(); });
   }
@@ -57,8 +57,8 @@ class RemainingModal extends Modal {
   onClose(): void { this.contentEl.empty(); }
 }
 
-export function openBatchRemaining(app: App, remaining: readonly Remaining[]): void {
-  new RemainingModal(app, remaining).open();
+export function openBatchRemaining(app: App, remaining: readonly Remaining[], idsOnly = false): void {
+  new RemainingModal(app, remaining, idsOnly).open();
 }
 
 /** Was eine Vorschau zeigt; der Lauf über Ordner und der Import (`import-modals.ts`) teilen das Fenster. */
@@ -149,7 +149,7 @@ function runGroups(p: RunPreview, showDiff: (path: string) => void): PlanCardGro
     ...group("rename", p.changes.filter((c) => c.newName !== null).map((c) => withDiff(`rename:${c.path}`, c.path, `${c.path} → ${c.newName ?? ""}`)), { open: true }),
     ...group("linkOnly", plain("linkOnly", p.linkOnly), { open: true, hint: t("modal.preview.group.linkOnlyHint") }),
     ...group("linkBlocked", plain("linkBlocked", p.linkBlocked), { open: true }),
-    ...remainingGroup(p.remaining),
+    ...remainingGroup(p.remaining, p.idsOnly),
     ...group("errors", plain("errors", p.errors), { open: true }),
     ...group("waiting", plain("waiting", p.waiting), { open: true }),
     ...group("partial", plain("partial", p.partial), { hint: t("modal.preview.group.partialHint") }),
