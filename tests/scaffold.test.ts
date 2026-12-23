@@ -10,7 +10,7 @@ describe("scaffold", () => {
     expect(manifest.id).toBe("pseudonymizer");
     expect(manifest.name).toBe("Pseudonymizer");
     expect(manifest.isDesktopOnly).toBe(false);
-    expect(manifest.minAppVersion).toBe("1.15.1");
+    expect(manifest.minAppVersion).toBe("1.16.2");
     expect(manifest.author).toBe("Johannes Kaindl");
   });
   it("package.json matches the manifest and the licence", () => {

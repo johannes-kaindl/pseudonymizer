@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Requires Obsidian 1.16.2 or later.
+
+### Fixed
+
+- Docs: the security policy now names folder and vault runs, the import from a source folder outside the vault (read only) and the sealed run copies.
+
 ## [0.7.1] — 2026-12-22
 
 ### Changed
