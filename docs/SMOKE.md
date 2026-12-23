@@ -1,3 +1,9 @@
+---
+plugin: pseudonymizer
+bereich: internal
+summary: "Checklist of the GUI smoke run for maintainers."
+---
+
 # GUI smoke checklist (maintainer material)
 
 Runs with `npm run smoke:gui -- --port <port>` against a second Obsidian instance with its own profile; one call with `tools/obsidian-cdp/messlauf.sh` in the parent workspace builds, sets up the staging vault, starts the instance, runs the driver and stops the instance (recipe and lock in the header of `scripts/gui-smoke.ts`). The fixture vault is `fixtures/vault/` and is rebuilt by `npm run smoke:gui -- --setup`. All values in the fixture are invented (`Person_k3x9m2ab7q`, `Person_k3x9m2ab7q_Mail`).
