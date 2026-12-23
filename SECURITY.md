@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Pseudonymizer is under construction and has no release yet. Once there is one, security updates are provided for the most recently released version only.
+Security updates are provided for the most recently released version only.
 
 ## Reporting a Vulnerability
 
@@ -10,12 +10,13 @@ Please do **not** report security vulnerabilities through public issues. Report 
 
 ## Data Handling / Scope
 
-Pseudonymizer is meant to be a fully local plugin:
+Pseudonymizer is a fully local plugin:
 
 - **No network access.** The plugin makes no outbound requests.
 - **No telemetry, no analytics, no remote logging.**
-- **Reads and writes notes** of the vault only when you ask it to pseudonymize a selection or a note.
-- **Stores** its settings (`data.json`, never a name or a value) and an encrypted table in a folder of the vault. The key stays in the secret storage of your Obsidian profile.
-- **Cryptography** uses WebCrypto (AES-256-GCM, HKDF-SHA-256) through building blocks that get a security review before any release.
+- **Changes notes** of the vault only when you start an action: pseudonymizing a selection, a note, a folder or the whole vault (which can also rename files), restoring such a run, or importing files. Reading view and Live Preview show the plain text without changing the file.
+- **Outside the vault** (desktop only) it reads the files that lie directly in a source folder named in an import profile. It never writes there.
+- **Stores** its settings (`data.json`, never a name or a value from your notes), an encrypted table in a folder of the vault and, for folder, vault and import runs, sealed copies of the previous state in its plugin folder. The key stays in the secret storage of your Obsidian profile.
+- **Cryptography** uses WebCrypto (AES-256-GCM, HKDF-SHA-256) through the shared building blocks of obsidian-kit; the plugin has no scheme of its own.
 
 If you have questions about the plugin's data handling beyond what is described here, the same private contact applies.
