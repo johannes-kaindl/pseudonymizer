@@ -52,6 +52,7 @@ const PUNKTE_NEU = {
   im: "IM Import-Vorschau: eine nur teilweise geltende Markierung steht mit „Remove mark“ in der Vorschau, der Knopf nimmt die Gruppe weg, Abbrechen schreibt nichts",
   ci: "CI CLI check-ids: nennt die Notiz mit einer IBAN im Klartext und die Zahl, gibt weder Nummer noch Platzhalter aus",
   mp: "MP Modell-Prüfung auf Deutsch: Bereich mit Schalter (aus per Voreinstellung, wirkt auf die Einstellung) und Endpunkt-/Modellwahl ist gezeichnet; Bild selbst anzusehen",
+  nv: "NV Ordner-Lauf, verschriebener bekannter Name (Tomas Schmitt zu Thomas Schmidt): die Karte zeigt „ähnlich wie“, kein Kästchen, Vorgabe „Nicht übernehmen“; ohne Wahl bleiben Datei und Tabelle, „Ersetzen“ ersetzt die Schreibung, Zurückholen stellt sie byte-gleich her; Bild selbst anzusehen",
 } as const;
 
 const PUNKTE = [
@@ -119,6 +120,7 @@ const PUNKTE = [
   PUNKTE_NEU.im,
   PUNKTE_NEU.ci,
   PUNKTE_NEU.mp,
+  PUNKTE_NEU.nv,
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -2402,7 +2404,9 @@ async function main(): Promise<void> {
       try {
         await neuLaden("de");
 
-        await punkt(PUNKTE_NEU.ci, async () => {
+        // CLI-Punkte laufen nur auf ausdrücklichen Wunsch (`--mit-cli`): ein CLI-Aufruf kann die reguläre App starten.
+        if (!args.has("mit-cli")) bilanz.skipped(PUNKTE_NEU.ci, "CLI-Punkt, nur mit --mit-cli");
+        else await punkt(PUNKTE_NEU.ci, async () => {
           await cdp.evaluate(LEGE_NOTIZ_AN("Smoke-Ids.md", `Konto ${IBAN} bitte.\n`));
           await warte(1000);
           const aus = await cdp.evaluate<string>(`const reg = window.__pseuCli || {}; const k = Object.keys(reg).find((x) => x.endsWith("check-ids")); if (!k) return "KEIN HANDLER: " + Object.keys(reg).join(","); return String(await reg[k]({}));`);
@@ -2443,6 +2447,84 @@ async function main(): Promise<void> {
           await schliesseEinstellungen(cdp);
           return { ok: Boolean(da) && vor === false && an === true && wieder === false && wahl !== null && wahl.namen.includes("Modell") && wahl.felder >= 2 && wahl.ueberlauf <= 1 && bild !== "",
             detail: `Schalter=${q([vor, an, wieder])}, Gruppe=${q(wahl)}, Bild=${bild}` };
+        });
+
+        // Scheibe 2 (Namensvarianten), deutsche Oberfläche.
+        await punkt(PUNKTE_NEU.nv, async () => {
+          const vorher = "Gestern sprach Tomas Schmitt lange darüber.\n";
+          const rel = "Variante/Variante-Notiz.md";
+          const MODAL = `(Array.from(document.querySelectorAll(".modal")).pop() || document.createElement("div"))`;
+          const TITEL = (t: string): string => `const m = ${MODAL}; const h = m.querySelector(".modal-title"); return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
+          const KNOPF = (re: string): string => `(Array.from(${MODAL}.querySelectorAll("button")).find((b) => ${re}.test(b.textContent.trim())) || null)`;
+          // Bekannter Name: über das Prüffenster der API in die Tabelle.
+          await cdp.evaluate(`void ${P}.api.transform(${PRUEF_ANFRAGE("Hallo Thomas Schmidt,\nbis bald.", "smoke-variante", true)}); return true;`);
+          const bekanntKarte = await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal .okit-review-card") ? true : null;`, 10_000, 250);
+          const bekannt = bekanntKarte ? await clickReal(cdp, LETZTER_KNOPF) : false;
+          await warte(2000);
+          const eigeneId = (await cdp.evaluate<string | null>(`const p = ${P}; return p ? p.deviceId : null;`)) ?? "";
+          const schluessel = await leseSchluessel(cdp);
+          const tabelle = async (): Promise<string> => (schluessel ? (await oeffneEigeneDatei(info.basePath, eigeneId, schluessel))?.tabelle ?? "" : "");
+          await cdp.evaluate(`if (!app.vault.getAbstractFileByPath("Variante")) await app.vault.createFolder("Variante"); ${LEGE_NOTIZ_AN(rel, vorher)}`);
+          await warte(500);
+
+          const bisKarte = async (): Promise<boolean> => {
+            await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:pseudonymize-folder`)}); return true;`);
+            const ORDNER_ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((e) => e.textContent.trim() === "Variante") || null)`;
+            const da = await pollUntil<boolean>(cdp, `return ${ORDNER_ZEILE} ? true : null;`, 8000, 200);
+            if (!da || !(await clickReal(cdp, ORDNER_ZEILE))) return false;
+            if (!(await pollUntil<string>(cdp, TITEL("Lauf eingrenzen"), 8000, 200))) return false;
+            if (!(await clickReal(cdp, KNOPF("/^Prüfen$/")))) return false;
+            return Boolean(await pollUntil<string>(cdp, TITEL("Neue Fundstellen entscheiden"), 10_000, 250));
+          };
+          const karte = `return Array.from(${MODAL}.querySelectorAll(".okit-review-card")).map((c) => ({ text: c.querySelector(".okit-review-meta").textContent, kaestchen: c.querySelectorAll('input[type="checkbox"]').length, wahl: Array.from(c.querySelectorAll(".okit-segmented-btn.is-active")).map((b) => b.textContent.trim()) }));`;
+          type Karte = { text: string; kaestchen: number; wahl: string[] };
+          const tabVor = await tabelle();
+
+          // 1. Ohne Wahl weiter.
+          const da1 = await bisKarte();
+          const karten = da1 ? await cdp.evaluate<Karte[]>(karte) : [];
+          let bild = "";
+          if (da1) {
+            await warte(500);
+            bild = join(bilder, "variante-karte-de.png");
+            writeFileSync(bild, await capture(cdp, undefined, 1));
+          }
+          const weiter1 = da1 ? await clickReal(cdp, KNOPF("/^Weiter$/")) : false;
+          const vorschau1 = weiter1 ? await pollUntil<string>(cdp, TITEL("Vorschau des Laufs"), 10_000, 250) : null;
+          const schreibenDa = vorschau1 ? await cdp.evaluate<boolean>(`return Boolean(${KNOPF("/schreiben$/")});`) : null;
+          await schliesseDialog(cdp);
+          await warte(1500);
+          const datei1 = platte(rel);
+          const tab1 = await tabelle();
+          await clearNotices(cdp);
+
+          // 2. Mit „Ersetzen“.
+          const da2 = await bisKarte();
+          const gewaehlt = da2 ? await clickReal(cdp, `(Array.from(${MODAL}.querySelectorAll(".okit-review-card .okit-segmented-btn")).find((b) => b.textContent.trim() === "Ersetzen") || null)`) : false;
+          const weiter2 = gewaehlt ? await clickReal(cdp, KNOPF("/weiter$/i")) : false;
+          const vorschau2 = weiter2 ? await pollUntil<string>(cdp, TITEL("Vorschau des Laufs"), 10_000, 250) : null;
+          const geschrieben = vorschau2 ? await clickReal(cdp, KNOPF("/^1 Notiz schreiben$/")) : false;
+          const nachher = geschrieben ? await warteAuf(() => platte(rel), (t) => t !== vorher) : platte(rel);
+          // Die weitere Schreibung bekommt den Zähler: `Person_<zehn Zeichen>_2`.
+          const ersetzt = !nachher.includes("Tomas Schmitt") && /sprach Person_[0-9a-z]{10}_2 lange/.test(nachher);
+          await warte(1000);
+          await schliesseDialog(cdp);
+          await clearNotices(cdp);
+
+          // 3. Zurückholen (neuester Lauf steht oben).
+          await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:open-view`)}); await new Promise((r) => setTimeout(r, 600)); const l = app.workspace.getLeavesOfType("pseudonymizer-view")[0]; if (l && l.view.showTab) l.view.showTab("actions"); await new Promise((r) => setTimeout(r, 500)); return true;`);
+          const ZEILE_KNOPF = `(Array.from(document.querySelectorAll(".pseu-root .pseu-actions button")).find((b) => /^Ganzen Lauf zurückholen/.test(b.textContent.trim())) || null)`;
+          const zeile = await pollUntil<boolean>(cdp, `return ${ZEILE_KNOPF} ? true : null;`, 8000, 250);
+          const zurueck = zeile ? await clickReal(cdp, ZEILE_KNOPF) : false;
+          const frage = zurueck ? await pollUntil<boolean>(cdp, `return ${KNOPF("/zurückholen$/")} ? true : null;`, 8000, 250) : null;
+          const bestaetigt = frage ? await clickReal(cdp, KNOPF("/zurückholen$/")) : false;
+          const danach = bestaetigt ? await warteAuf(() => platte(rel), (t) => t === vorher) : platte(rel);
+
+          const k = karten[0];
+          const okKarte = karten.length === 1 && k !== undefined && k.text.includes("ähnlich wie Thomas Schmidt") && k.kaestchen === 0 && q(k.wahl) === q(["Nicht übernehmen"]);
+          const okOhne = weiter1 && datei1 === vorher && tabVor.includes("Thomas Schmidt") && tab1 === tabVor && !tab1.includes("Tomas Schmitt");
+          return { ok: bekannt && okKarte && okOhne && ersetzt && bestaetigt && danach === vorher,
+            detail: `bekannt=${bekannt}, Karten=${q(karten)}, ohne Wahl: Vorschau=${Boolean(vorschau1)}, Schreibknopf=${q(schreibenDa)}, Datei gleich=${datei1 === vorher}, Tabelle gleich=${tab1 === tabVor} (${tabVor.length} Zeichen); mit Ersetzen: Datei=${q(nachher)}, Zurückholen: Knopf=${q(zeile)}, Dialog=${q(frage)}, byte-gleich=${danach === vorher}, Bild=${bild}` };
         });
       } finally {
         await neuLaden(vorherSprache);
