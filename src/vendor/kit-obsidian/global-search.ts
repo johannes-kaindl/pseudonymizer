@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/obsidian/global-search.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/obsidian/global-search.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** global-search — opens Obsidian's built-in search (core plugin `global-search`) with a query. That interface is not public API, so the
  *  access lives here alone: every step is optional and a failure is `false`, never an exception. Lifted from app `pseudonymizer`. */
 import type { App } from "obsidian";

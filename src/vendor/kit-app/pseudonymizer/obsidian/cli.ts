@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`pseudonymizer:<name>`), under the contract of the kit (`cli-actions`).
 // The plain text the plugin protects counts as a secret: no parameter carries it, and no answer, error or status holds a value
 // from a note or from the table, a placeholder, a mapping between the two or a key. Nothing of a caught exception leaves, because
@@ -11,6 +11,10 @@ import { importProfileProblems, type ImportProfile, type PseudonymizerSettings }
 import { cliTargetNote, type CliAction, type CliCall } from "../../../kit-obsidian/cli-actions";
 import { CliActionError, cliSealed, cliSealedSync, cliStateText, type CliOutcome } from "../../../kit/cli-contract";
 import { readNoteText } from "../../../kit/note-edit";
+import { selectSources, type SourceRules } from "../core/batch-source";
+import { identifierSpots, ID_DETECTORS } from "../core/identifiers";
+import { EMPTY_FILE_FILTER, type FileCandidate } from "../../../kit/file-filter";
+import { findPlaceholders } from "../../../kit/placeholder";
 import { PSEUDONYMIZER_API_VERSION } from "../../../kit/pseudonymizer-source";
 import { collectImport, previewImport, type ImportHost } from "./import-run";
 import type { NoteHost } from "./note-actions";
@@ -27,6 +31,8 @@ export interface CliHost {
   importHost(): ImportHost;
   /** A run or an import is under way (its windows included). */
   busy(): boolean;
+  /** The files of the vault and what no run touches. */
+  idSources(): { files: readonly FileCandidate[]; rules: SourceRules };
   /** Tells the user in Obsidian that an import waits for review. */
   announceImport(profile: string): void;
 }
@@ -98,6 +104,42 @@ async function containsPlaceholder(host: CliHost, call: CliCall): Promise<CliOut
   };
 }
 
+/** Nine or more digits, with the usual separators between them. */
+const LONG_DIGITS = /\d(?:[\s._/()+-]*\d){8}/;
+
+/** Counts identification numbers that stand as plain text. Reads the notes and no table; the answer holds paths and counts. */
+async function checkIds(host: CliHost): Promise<CliOutcome> {
+  const { files, rules } = host.idSources();
+  const notes: { path: string; count: number }[] = [];
+  let checked = 0;
+  let unreadable = 0;
+  let withheld = 0;
+  for (const path of selectSources(files, EMPTY_FILE_FILTER, rules).paths) {
+    let count: number;
+    try {
+      count = identifierSpots(await readNoteText(host.notes.ports(), path)).length;
+    } catch {
+      unreadable++;
+      continue;
+    }
+    checked++;
+    if (count === 0) continue;
+    // A path can itself carry a number or a placeholder: it is not repeated. The path is read raw (a backtick or a link form protects nothing in a file name),
+    // and any run of nine or more digits counts as a number, separators ignored: rather withhold a date-named path than repeat a number.
+    const loose = path.replace(/[_/]|\.md$/gi, " ");
+    const clean = Object.values(ID_DETECTORS).every((detect) => detect(path).length === 0 && detect(loose).length === 0) && !LONG_DIGITS.test(path) && findPlaceholders(path).length === 0;
+    if (!clean) withheld++;
+    notes.push({ path: clean ? path : `(path withheld ${String(withheld)})`, count });
+  }
+  const total = notes.reduce((sum, n) => sum + n.count, 0);
+  return {
+    summary: `${String(total)} identification number(s) in plain text in ${String(notes.length)} note(s); ${String(checked)} note(s) checked, ${String(unreadable)} unreadable.`,
+    details: notes.map((n) => `${n.path}: ${String(n.count)}`),
+    effect: "none",
+    data: { total, notes, notes_checked: checked, notes_unreadable: unreadable },
+  };
+}
+
 /** Reads the files and computes the preview, and answers with neither: whatever the preview holds depends on the protected table for
  *  content the caller can choose (the files of the source folder), and it holds plain text. */
 async function previewOfImport(host: CliHost, call: CliCall): Promise<CliOutcome> {
@@ -131,6 +173,12 @@ export function pseudonymizerCliActions(host: CliHost): CliAction[] {
       writes: false,
       scope: ["path", "file"],
       run: (call) => withoutLeaks(() => containsPlaceholder(host, call)),
+    },
+    {
+      name: "check-ids",
+      description: "List the notes that hold an identification number (IBAN, German tax ID, pension insurance number with a valid check digit) as plain text, with the number of places per note. Reads no table and shows no value and no placeholder.",
+      writes: false,
+      run: () => withoutLeaks(() => checkIds(host)),
     },
     {
       name: "import",

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/core/import-match.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/import-match.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Ziel-Notiz zu einer importierten Datei finden (Spec pseudonymisierung-im-stapel §6, Zielregel „anhängen“). Rein: kein `obsidian`-Import.
 // Gleich heißt: derselbe Tag und, wenn die Quelle eine Uhrzeit trägt, eine Uhrzeit der Ziel-Notiz höchstens `windowMinutes` davon entfernt. Über Mitternacht wird nicht gerechnet.
 // Tag und Uhrzeit der Quelle: Feld `dateField`, sonst Datum im Dateinamen; Uhrzeit im Dateinamen, sonst im Feld `timeField`. Der Ziel-Notiz: `dateField`, sonst Datum in `timeField`, sonst im Namen; Uhrzeit aus

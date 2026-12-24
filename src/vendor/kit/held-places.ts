@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/pure/held-places.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/pure/held-places.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: `apps/docs-mirror/obsidian/protect` (Welle 47, Gegenprüfung des ganzen Ergebnisses), hier gehoben für den zweiten Verbraucher `apps/pseudonymizer` (Lauf über Ordner und Vault).
 //
 // Die Ersetzung durch den Pseudonymizer lässt Code, Link-Ziele, URLs, Tags, Kommentare und Eigenschaftsnamen aus. Wer wissen will, ob dort ein bekannter Wert oder offener Fund steht,

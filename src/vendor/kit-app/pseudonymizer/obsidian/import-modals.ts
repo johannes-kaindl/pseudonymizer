@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Fenster des Imports (Spec pseudonymisierung-im-stapel §6): Ziel-Wahl und Vorschau (dasselbe Fenster wie beim Ordner-Lauf, `batch-preview-modal.ts`).
 // Dateinamen der Quelle sind Klartext: sie stehen nur in diesen Fenstern, nie in einer Meldung.
 import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
@@ -7,7 +7,7 @@ import { getLang, t, tn } from "../../../kit/i18n";
 import type { PlanCardGroup, PlanCardRow } from "../../../kit-obsidian/plan-card";
 import type { OpenValue } from "../core/batch-scan";
 import type { CandidateKind, Mark } from "../core/transform";
-import { diffRow, openPreviewChoice, type PreviewCard } from "./batch-preview-modal";
+import { diffRow, openPreviewChoice, type PreviewCard, type PreviewChoice } from "./batch-preview-modal";
 import { IMPORT_MARK_KINDS, importDiff, type ImportFile, type ImportPreview, type MarkSearch } from "./import-run";
 import { KIND_KEY } from "./review-modal";
 
@@ -87,7 +87,7 @@ export function openImportTargets(app: App, files: readonly ImportFile[]): Promi
   return new Promise((resolve) => { new TargetModal(app, files, resolve).open(); });
 }
 
-function importGroups(p: ImportPreview, showDiff: (path: string) => void): PlanCardGroup[] {
+function importGroups(p: ImportPreview, showDiff: (path: string) => void, partly: readonly Mark[], choose?: (choice: PreviewChoice) => void): PlanCardGroup[] {
   const existing = new Set(p.targets.filter((x) => x.existing).map((x) => x.path));
   const rows = (append: boolean): PlanCardRow[] => p.changes.filter((c) => existing.has(c.newName ?? "") === append)
     .map((c) => ({ ...diffRow(`change:${c.path}`, c.path, `${c.path} → ${c.newName ?? ""}`, showDiff), ...(p.again.has(c.path) ? { note: t("import.preview.again") } : {}) }));
@@ -101,7 +101,14 @@ function importGroups(p: ImportPreview, showDiff: (path: string) => void): PlanC
     ...p.present.map((path) => ({ key: `present:${path}`, label: path, note: t("import.preview.skip.present") })),
     ...p.skipped.map((s) => ({ key: `skipped:${s.path}`, label: s.path, note: t(s.reason === "mail" ? "import.preview.skip.mail" : `modal.preview.skip.${s.reason}`) })),
   ];
+  // Die aktiven Teil-Markierungen halten Dateien zurück; nur der Knopf nimmt eine weg. Der Wortlaut steht wie die Dateinamen nur im Fenster.
+  const partlyRows: PlanCardRow[] = partly.map((mark, i) => ({
+    key: `partly:${String(i)}`, label: mark.value, note: t(KIND_KEY[mark.kind]),
+    action: { label: t("import.preview.partly.remove"), ariaLabel: t("import.preview.partly.removeLabel", mark.value), run: () => { choose?.({ removeMark: mark }); } },
+  }));
   return [
+    ...group("import.preview.group.partly", partlyRows, { open: true, hint: t("import.preview.group.partlyHint") }),
+    ...group("import.preview.group.stays", plain("stays", p.stays), { open: true, hint: t("import.preview.group.staysHint") }),
     ...group("import.preview.group.new", rows(false), { open: true }),
     ...group("import.preview.group.append", rows(true), { open: true }),
     // Nur die Art der Stelle, nie der Wert.
@@ -120,7 +127,7 @@ function importGroups(p: ImportPreview, showDiff: (path: string) => void): PlanC
 }
 
 /** Die Vorschau eines Imports. Wurde sie angehalten (`stopped`), gibt es keinen Knopf zum Schreiben. */
-export function importCard(preview: ImportPreview, decided: boolean): PreviewCard {
+export function importCard(preview: ImportPreview, decided: boolean, partly: readonly Mark[] = []): PreviewCard {
   const count = preview.changes.length;
   const notes = decided ? [t("modal.preview.entries")] : [];
   if (preview.stopped !== undefined) notes.unshift(t(`batch.stopped.${preview.stopped}`));
@@ -129,7 +136,7 @@ export function importCard(preview: ImportPreview, decided: boolean): PreviewCar
     heading: tn("import.preview.heading", count),
     reasons: [t("import.preview.memory"), t("import.preview.source"), t("import.preview.markHint")],
     notes,
-    groups: (showDiff) => importGroups(preview, showDiff),
+    groups: (showDiff, choose) => importGroups(preview, showDiff, partly, choose),
     diff: (source) => Promise.resolve(importDiff(preview, source)),
     diffName: (source) => ({ key: "import.preview.targetNote", value: preview.changes.find((c) => c.path === source)?.newName ?? null }),
     write: count > 0 && preview.stopped === undefined ? { label: tn("import.preview.write", count), disabled: false } : null,
@@ -139,9 +146,10 @@ export function importCard(preview: ImportPreview, decided: boolean): PreviewCar
   };
 }
 
-/** `true`: schreiben; `"mark"`: der Knopf „Weitere Namen markieren“ (danach kommt eine neue Vorschau). */
-export async function openImportPreview(app: App, preview: ImportPreview, decided: boolean): Promise<boolean | "mark"> {
-  const choice = await openPreviewChoice(app, importCard(preview, decided));
+/** `true`: schreiben; `"mark"`: der Knopf „Weitere Namen markieren“; `{ removeMark }`: eine Teil-Markierung entfernen (in beiden Fällen kommt eine neue Vorschau). */
+export async function openImportPreview(app: App, preview: ImportPreview, decided: boolean, partly: readonly Mark[] = []): Promise<boolean | "mark" | { removeMark: Mark }> {
+  const choice = await openPreviewChoice(app, importCard(preview, decided, partly));
+  if (typeof choice === "object") return choice;
   return choice === "more" ? "mark" : choice === "write";
 }
 

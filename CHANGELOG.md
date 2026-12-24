@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Identification numbers you finish typing are replaced when "Replace identification numbers without asking" is on; Undo brings them back.
+- CLI command pseudonymizer:check-ids lists notes with identification numbers in plain text (path and count only).
+- Create or extend a contact in Calendar & Contact Notes from a person in the review window, with preview and confirmation.
+- Optional check of folder runs and imports with a local model (off by default, desktop only, every finding needs your decision, never follows redirects).
+- Marks that only partly apply are listed in the import preview and can be removed.
+
+### Fixed
+
+- IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected.
+- Import no longer treats texts that differ only in a link to another note as already present.
+
 ## [0.7.2] — 2026-12-23
 
 ### Changed

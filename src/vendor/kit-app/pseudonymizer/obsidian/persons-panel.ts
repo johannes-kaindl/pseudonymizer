@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/persons-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { createPrivateField, createPrivateText } from "../../../kit-obsidian/snapshot-private";
 import type { PersonOption } from "../core/forget-plan";
 import { filterPersons } from "../core/forget-plan";

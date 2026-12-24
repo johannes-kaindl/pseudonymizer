@@ -1,9 +1,12 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 // Regel: `reloadSettings` speichert nicht; das vereinigte Import-Register steht bis zum nächsten eigenen Speichern nur im Speicher.
+import { EMPTY_FILE_FILTER } from "../../../kit/file-filter";
+import { selectSources, type SourceRules } from "../core/batch-source";
+import { createTypingIds } from "./typing-ids";
 import { createSignal } from "../../../kit/typed-emitter";
-import { Notice, Platform } from "obsidian";
+import { Notice, Platform, parseYaml } from "obsidian";
 import type { Plugin } from "obsidian";
 import { createApi } from "../core/api";
 import type { Engine } from "../core/engine";
@@ -28,6 +31,7 @@ import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import { PseudonymizerEngine, scopedPort } from "./engine";
 import { createReviewFn, KIND_KEY } from "./review-modal";
 import { obsidianBatchPorts } from "./batch-ports";
+import { createModelAsk, type ModelHost } from "./model-client";
 import { idsOnlyHostOf, type BatchHost } from "./batch-run";
 import { createRunSeal, type ImportProtocol, type RunStore } from "./batch-undo";
 import { obsidianImportUi, runImportFlow, type ImportUi } from "./import-flow";
@@ -46,8 +50,7 @@ import { cliStateWithoutLeaks, pseudonymizerCliActions } from "./cli";
 import { registerCliActions } from "../../../kit-obsidian/cli-actions";
 import { registerCommands, registerFolderMenu, runCommand } from "./commands";
 import { createDeviceState, type DeviceState } from "./device";
-import { KEY_SECRET_ID } from "../core/constants";
-import { createKeyStore, type KeyStore } from "../../../kit/key-store";
+import { createVaultKeyStore, type VaultKeyStore } from "./vault-key-store";
 import { runForget } from "./forget";
 import { createPersonsApi, type PersonsApi } from "./persons-actions";
 import { createPersonsUi } from "./persons-ui";
@@ -109,7 +112,7 @@ export class PseudonymizerApp {
   /** Öffnet, vereinigt und schreibt die Gerätedateien (Aufgabe 11); `null`, solange sich keine Geräte-ID festhalten lässt. */
   tableStore: TableStore | null = null;
   /** Der Schlüssel dieses Geräts im Schlüsselbund; angelegt beim Laden. */
-  keys!: KeyStore;
+  keys!: VaultKeyStore;
   private deviceId = "";
   private settingTab: PseudonymizerSettingTab | null = null;
   private stopWatching: (() => void) | null = null;
@@ -129,7 +132,13 @@ export class PseudonymizerApp {
     const renamed = adoptRenamedKey(stored, "statusBar", "showStatusBar");
     this.settings = loadSettings(stored);
     this.device = createDeviceState(this.app);
-    this.keys = createKeyStore(obsidianSecretStore(this.app), KEY_SECRET_ID);
+    this.keys = createVaultKeyStore({
+      secrets: obsidianSecretStore(this.app),
+      device: this.device,
+      salt: () => this.settings.vaultSalt,
+      setSalt: (salt) => { this.settings.vaultSalt = salt; },
+      saveSalt: () => this.persistSettings(),
+    });
     await this.stayInUsedFolder(isRecord(stored) && typeof stored.folder === "string" ? visibleVaultPath(stored.folder) : null);
     if (renamed) await this.persistSettings();
     this.api = createApi(() => this.engine, () => this.device.showPlaintext);
@@ -150,6 +159,7 @@ export class PseudonymizerApp {
     }));
     registerCommands(this.plugin, this);
     registerFolderMenu(this.plugin, this);
+    this.watchTyping();
     this.registerCli();
     // Einblenden in der Lesesicht und Kopieren (Spec 8.6): ein Postprozessor, ein Kopier-Handler je Fenster, Auffrischen bei jeder Änderung von Schalter, Zustand und Tabelle.
     const swap = swapOptions(this.memory, () => this.device.showPlaintext);
@@ -184,6 +194,25 @@ export class PseudonymizerApp {
     this.pendingFolder = stored;
   }
 
+  /** Was nie Teil eines Laufs ist (auch nicht beim Tippen und in der Prüfung am CLI). */
+  private sourceRules(): SourceRules {
+    return { tableFolder: this.settings.folder, configDir: this.app.vault.configDir, omitFolders: this.settings.omitFolders };
+  }
+
+  /** „Kennnummern ohne Rückfrage ersetzen“ beim Tippen (`typing-ids.ts`). */
+  private watchTyping(): void {
+    const typing = createTypingIds({
+      enabled: () => this.settings.replaceIds,
+      ready: () => !this.batchBusy && this.memory.table() !== null,
+      excluded: (path) => selectSources([{ path, tags: [], frontmatter: {} }], EMPTY_FILE_FILTER, this.sourceRules()).paths.length === 0,
+      engine: { transform: (req, scope) => this.engine.transform(req, scope) },
+      parseYaml: (yaml) => parseYaml(yaml) as unknown,
+      changed: () => { this.emitChange(); },
+    });
+    this.plugin.registerEvent(this.app.workspace.on("editor-change", (editor, info) => { typing.onChange(editor, info); }));
+    this.plugin.register(() => { typing.stop(); });
+  }
+
   /** Die Befehle am Obsidian-CLI (`pseudonymizer:status` und die Aktionen aus `obsidian/cli.ts`); auf einer App ohne die Schnittstelle meldet die Kit-Hilfe nichts an. */
   private registerCli(): void {
     const actions = pseudonymizerCliActions({
@@ -193,6 +222,7 @@ export class PseudonymizerApp {
       profiles: () => this.settings.importProfiles,
       importHost: () => this.importHost(),
       busy: () => this.batchBusy,
+      idSources: () => ({ files: obsidianBatchPorts(this.app).files(), rules: this.sourceRules() }),
       announceImport: (name) => { this.announceImport(name); },
     });
     registerCliActions(this.plugin, actions, {
@@ -292,6 +322,8 @@ export class PseudonymizerApp {
     const store = this.tableStore;
     if (store === null) return;
     await store.refresh();
+    // Der Schlüssel hat die Tabelle geöffnet: erst jetzt zieht er unter die Kennung dieses Vaults um. Scheitert das, bleibt er, wo er ist.
+    if (this.state() === "ready") await this.keys.settle().catch(() => undefined);
     this.emitChange();
   }
 
@@ -310,6 +342,8 @@ export class PseudonymizerApp {
   async reloadSettings(data: Record<string, unknown>): Promise<void> {
     adoptRenamedKey(data, "statusBar", "showStatusBar");
     const next = loadSettings(data);
+    // Ein Stand ohne Salz (ältere Fassung auf dem anderen Gerät) nimmt das eigene nicht weg.
+    if (next.vaultSalt === "") next.vaultSalt = this.settings.vaultSalt;
     // Einem fehlenden oder ungültigen Ordner nie folgen: `loadSettings` setzte sonst die Vorgabe.
     const remote = typeof data.folder === "string" ? visibleVaultPath(data.folder) : null;
     if (remote === null) next.folder = this.settings.folder;
@@ -478,14 +512,20 @@ export class PseudonymizerApp {
       port: pseudonymizePort(this.app, "required"),
       // Die Prüfung auf Reste liest nur, in jedem Lauf: sonst schriebe sie mit „Kennnummern ohne Rückfrage“ in die Tabelle.
       checkPort: scopedPort(this.engine, { readOnly: true }, () => t("notice.failed")),
+      marking: (marks) => ({ port: scopedPort(this.engine, { marks }, () => t("notice.failed")), checkPort: scopedPort(this.engine, { readOnly: true, marks }, () => t("notice.failed")) }),
       persist: (change) => this.tableStore?.persist(change) ?? Promise.resolve({ error: "not-ready" }),
       rules: () => this.settings.rules,
       autoIds: () => this.settings.replaceIds,
       patterns: () => this.patterns(),
-      sources: () => ({ tableFolder: this.settings.folder, configDir: this.app.vault.configDir, omitFolders: this.settings.omitFolders }),
+      ...(this.settings.modelCheck ? { model: { ask: createModelAsk(this.modelHost()) } } : {}),
+      sources: () => this.sourceRules(),
       ports: obsidianBatchPorts(this.app),
       changed: () => { this.emitChange(); },
     };
+  }
+
+  modelHost(): ModelHost {
+    return { app: this.app, pluginId: this.plugin.manifest.id, settings: () => this.settings, save: () => this.saveSettings() };
   }
 
   private idsOnlyHost(): BatchHost {
@@ -566,9 +606,7 @@ export class PseudonymizerApp {
 
   /** Was ein Import braucht (`import-run.ts`). */
   importHost(): ImportHost {
-    const failed = (): string => t("notice.failed");
-    const marking: NonNullable<ImportHost["marking"]> = (marks) => ({ port: scopedPort(this.engine, { marks }, failed), checkPort: scopedPort(this.engine, { readOnly: true, marks }, failed) });
-    return { ...this.batchHost(), importPorts: obsidianImportPorts(this.app), imports: this.importMemory(), marking };
+    return { ...this.batchHost(), importPorts: obsidianImportPorts(this.app), imports: this.importMemory() };
   }
 
   /** Die gemerkten Importe stehen an den Profilen in den Plugin-Daten. */

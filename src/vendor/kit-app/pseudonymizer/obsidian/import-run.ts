@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Import von außerhalb des Vaults ohne Fenster (Spec pseudonymisierung-im-stapel §4 bis §6). Dieselbe Pipeline wie der Ordner-Lauf (`batch-run.ts`), nur Quelle und Schreiben sind andere: sammeln
 // (`collectImport`), entscheiden (`applyDecisions`), Vorschau (`previewImport`), schreiben (`writeImport`, versiegelter Lauf, zurückholbar über `batch-undo.ts`). Kein `obsidian`-Laufzeit-Import.
 //
@@ -36,7 +36,7 @@ import { matchTargets, sameMoment, sourceStamp, type Stamp } from "../core/impor
 import { importProfileProblems, type ImportProfile } from "../core/settings";
 import { decisionsOf, markCandidates, marksLeftUncovered, openCandidates, planWithPatterns, withMarks, type CandidateKind, type Mark } from "../core/transform";
 import { isMailNote } from "./note-actions";
-import { eachPath, hashOf, heldCheck, newIdOf, type BatchHost, type RunControl, type RunPreview } from "./batch-run";
+import { leftUncovered, marksFor, eachPath, hashOf, heldCheck, newIdOf, type BatchHost, type RunControl, type RunPreview } from "./batch-run";
 import type { ImportProtocol } from "./batch-undo";
 import { noteName } from "../../../kit/rel-path";
 
@@ -70,10 +70,8 @@ export interface ImportPorts {
 export type ImportHost = BatchHost & {
   importPorts: ImportPorts;
   imports: ImportMemory;
-  /** Die Wege, die von Hand markierte Stellen kennen (die Liste gilt, wie sie beim Aufruf steht). */
-  marking?: (marks: readonly Mark[]) => Pick<BatchHost, "port" | "checkPort">;
-  /** Alles, was der Mensch in der Vorschau markiert hat (auch was nur teilweise frei steht): bleibt davon etwas stehen, wird die Datei nicht importiert. */
-  marks?: readonly Mark[];
+  /** Aus der Vorschau genommene Markierungen: sie halten keine Datei mehr zurück; `replaced` wird weiter ersetzt, und wo ein Wert aus `values` stehen bleibt, nennt die Vorschau die Datei. */
+  released?: { values: readonly Mark[]; replaced: readonly Mark[] };
 };
 
 /** `new`: eigene Notiz; `append`: an eine Ziel-Notiz; `companion`: eigene Notiz, die in der Ziel-Notiz verlinkt wird. */
@@ -92,6 +90,9 @@ export interface ImportFile {
 }
 
 interface Loaded extends ImportFile { marker: string; docKey: string; bytes: string; before: string; split: NoteSplit; req: TransformRequest }
+
+/** Die Anfragen der gelesenen Quelldateien (für die Modell-Prüfung). */
+export const importRequests = (scan: ImportScan): TransformRequest[] => (scan.files as Loaded[]).map((f) => f.req);
 
 export interface ImportScan {
   profile: ImportProfile;
@@ -212,9 +213,6 @@ export interface MarkSearch { values: OpenValue[]; problem?: "locked" | "failed"
 /** Die Arten, die eine Markierung im Import tragen kann. Telefon, IBAN und Nummern schlägt die Engine nicht in der Tabelle nach: sie gelten, weil der Lauf die Markierungen mitgibt (`ImportHost.marking`). */
 export const IMPORT_MARK_KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "address", "phone", "iban", "number"];
 
-/** Die Markierungen, die für diese Datei noch gelten: ohne die, die „hier“ oder „immer lassen“ heißen. */
-const marksFor = (marks: readonly Mark[], decisions: ReturnType<typeof decisionsOf>, docKey: string): Mark[] => marks.filter((m) => !decisions.isException(m.value) && !decisions.keepHere(docKey, m.value));
-
 /** Die Stellen, die der Mensch in der Vorschau von Hand markiert hat („Weitere Namen markieren“): jeder Wortlaut an allen freien Stellen der Dateien, die dieser Import schreibt, als offene Werte
  *  (mit den Schlüsseln der Dateien, damit „hier lassen“ wie bei den übrigen Funden auf die Ziel-Notiz wandert). Was die Tabelle schon kennt, ein offener Fund schon belegt oder eine frühere Entscheidung
  *  (hier oder immer lassen) behält, kommt nicht noch einmal vor. Schreibt nichts; die Antworten legt `applyDecisions` in EINEM `persist` ab, danach ersetzt die Vorschau die Stellen wie jeden bekannten Wert. Wirft nicht. */
@@ -269,6 +267,8 @@ interface Composed {
   remaining: RunPreview["remaining"];
   /** Unter `remaining`, weil ein markierter Wert nur teilweise ersetzt würde. */
   partlyMarked: string[];
+  /** Werden geschrieben, obwohl ein Wert stehen bleibt, dessen Markierung in der Vorschau entfernt wurde. */
+  stays: string[];
   /** Begleitdateien, für die keine eine Ziel-Notiz eindeutig ist, und Ziel-Notizen, deren Listenfeld keine Textliste ist. */
   unlinked: string[];
   /** Nicht importiert, weil der Text schon wörtlich in der Ziel-Notiz steht (oder eine gleiche Notiz unter dem Namen liegt). */
@@ -283,10 +283,16 @@ interface Composed {
   elsewhere: string[];
 }
 
-/** Zum Vergleichen ohne Link-Ziele: sie heißen bei jedem Import anders. */
-const bare = (text: string): string => plainNoteText(text).replace(/\[\[[^\]\n]*\]\]/g, "[[]]").trim();
+/** Zum Vergleichen: die Ziele von Links auf die Dateien dieses Imports leer, sie heißen bei jedem Import anders (Marke, Name oder die Ziel-Datei eines früheren Laufs, auch eine nummerierte). Nur genau diese Namen:
+ *  eine Zahl hinter einem eigenen Namen („Protokoll 2024“) ist sonst ein fremdes Ziel. Alle anderen Ziele, Ordner und Anzeigetexte zählen. */
+function comparer(own: readonly string[]): (text: string) => string {
+  const fold = (name: string): string => name.slice(name.lastIndexOf("/") + 1).replace(/\.md$/i, "").normalize("NFC").trim().toLowerCase();
+  const names = new Set(own.map(fold));
+  const isOwn = (target: string): boolean => names.has(fold(target));
+  return (text) => plainNoteText(text).replace(/(\[\[(?:[^[\]\n|#^]*\/)?)([^[\]\n|#^/]*)/g, (whole: string, open: string, target: string) => (isOwn(target) ? open : whole)).trim();
+}
 
-/** Kürzere Texte (ohne Link-Ziele) gelten nicht als „steht schon da“: „Ja, so.“ träfe in fast jeder Notiz. */
+/** Kürzere Texte (ohne eigene Link-Ziele) gelten nicht als „steht schon da“: „Ja, so.“ träfe in fast jeder Notiz. */
 const MIN_COMPARED = 40;
 const SECTION_END = "zzpseusectionend";
 const HEADING_LINE = /^ {0,3}#{1,6}[ \t]/;
@@ -310,7 +316,7 @@ function sectionUnder(note: string, heading: string, piece: string): string {
 }
 
 /** Steht `piece` als ganze Zeilen schon in `section`? */
-function alreadyIn(section: string, piece: string): boolean {
+function alreadyIn(bare: (text: string) => string, section: string, piece: string): boolean {
   const wanted = bare(piece);
   return wanted !== "" && `\n${bare(section)}\n`.includes(`\n${wanted}\n`);
 }
@@ -350,23 +356,13 @@ function fallbackNote(profile: ImportProfile, template: string, head: string, bo
 
 async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<string, Parts>, choices: ReadonlyMap<string, string | null>): Promise<Composed> {
   const { profile } = scan;
-  const out: Composed = { targets: [], pieces: new Map(), errors: [], remaining: [], partlyMarked: [], unlinked: [], present: [], linkedEarlier: [], shortRepeat: [], elsewhere: [], noTemplate: [] };
+  const out: Composed = { targets: [], pieces: new Map(), errors: [], remaining: [], partlyMarked: [], stays: [], unlinked: [], present: [], linkedEarlier: [], shortRepeat: [], elsewhere: [], noTemplate: [] };
   const files = loadedOf(scan);
   const ready: { file: Loaded; content: string; name: string }[] = [];
-  const table = h.memory.table();
-  const patterns = h.marks === undefined || h.marks.length === 0 ? null : ((await h.patterns?.()) ?? null);
-  /** Ob in der Quelle ein markierter Wert nur teilweise ersetzt würde (das Ergebnis enthält dann keinen ganzen Wortlaut mehr, die Prüfung unten fände ihn nicht). */
-  const partly = async (file: Loaded): Promise<boolean> => {
-    if (table === null || h.marks === undefined || h.marks.length === 0) return false;
-    const decisions = decisionsOf(table);
-    const plan = await planWithPatterns(file.req, table, decisions, h.rules(), h.memory.language(), patterns);
-    const marks = marksFor(h.marks, decisions, file.docKey);
-    return marksLeftUncovered(file.req, withMarks(file.req, plan, marks), marks);
-  };
   for (const file of files) {
     const parts = results.get(file.docKey);
     if (parts === undefined) continue;
-    if (await partly(file)) { out.remaining.push({ path: file.source, places: ["outside"] }); out.partlyMarked.push(file.source); continue; }
+    if (h.marks !== undefined && (await leftUncovered(h, file.req, h.marks))) { out.remaining.push({ path: file.source, places: ["outside"] }); out.partlyMarked.push(file.source); continue; }
     const next = rewriteNote(file.split, parts);
     if (!next.ok) { out.errors.push(file.source); continue; }
     const name = h.importPorts.safeName(parts.find((p) => p.id === NOTE_NAME_PART_ID)?.value ?? file.source);
@@ -376,6 +372,7 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
     const verdict = await heldCheck(h, file.docKey)(checkPart("check", written));
     if (verdict === "failed") { out.errors.push(file.source); continue; }
     if (verdict === "found") { out.remaining.push({ path: file.source, places: await locateHeldPlaces(written, heldCheck(h, file.docKey)) }); continue; }
+    if (h.released !== undefined && (await leftUncovered(h, file.req, h.released.values, h.released.replaced))) out.stays.push(file.source);
     ready.push({ file, content: next.text, name });
   }
 
@@ -389,6 +386,14 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
   const paths = new Map<Loaded, string>();
   const existing = new Set<string>();
   const twins = new Set<Loaded>();
+  // Was frühere Läufe dieses Profils geschrieben haben: ihre Namen (auch nummerierte) sind eigene.
+  const ledger = h.imports.all().find((p) => p.name === profile.name)?.imported ?? [];
+  const earlier = new Map<string, string>(scan.absent.length === 0 && ledger.length === 0 && !files.some((f) => f.previous) ? [] : h.ports.files().map((f): [string, string] => [ledgerKey(f.path), f.path]));
+  const bare = comparer([
+    ...files.map((f) => f.marker), ...scan.absent.map((a) => a.marker), ...ready.map((r) => r.name),
+    ...[...files.map((f) => f.previous?.target), ...scan.absent.map((a) => a.target)].flatMap((t) => earlier.get(t ?? "") ?? []),
+    ...ledger.flatMap((e) => earlier.get(e.target) ?? []),
+  ]);
   for (const { file, name, content } of ready) {
     // Ohne Register (vergessen, neues Profil): liegt unter dem Namen schon eine Notiz mit genau diesem Inhalt, entsteht keine zweite.
     const same = `${profile.targetFolder}/${name}`;
@@ -405,7 +410,6 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
 
   // Marken auf die neuen Namen. Eine Datei, die nicht importiert wird, bekommt einen neutralen Namen, nie ihren alten.
   // Eine früher importierte Datei behält ihre Ziel-Datei, wenn es sie noch gibt.
-  const earlier = new Map<string, string>(scan.absent.length === 0 && !files.some((f) => f.previous) ? [] : h.ports.files().map((f): [string, string] => [ledgerKey(f.path), f.path]));
   const moves = [
     ...files.map((f, i): [string, string] => [`${f.marker}.md`, paths.get(f) ?? earlier.get(f.previous?.target ?? "") ?? `import-${i}.md`]),
     ...scan.absent.map((a, i): [string, string] => [`${a.marker}.md`, earlier.get(a.target ?? "") ?? `import-${files.length + i}.md`]),
@@ -463,12 +467,12 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
       else if (existing.has(path)) {
         const before = target?.before ?? (await readNoteText(h.ports.notes, path));
         if (target === undefined && !(await h.ports.isText(path))) throw new Error("not text");
-        const known = added.get(path)?.has(bare(body)) === true;
-        const inSection = alreadyIn(sectionUnder(before, profile.heading, body), body);
+        const twin = added.get(path)?.has(bare(body)) === true;
+        const inSection = alreadyIn(bare, sectionUnder(before, profile.heading, body), body);
         const long = bare(body).length >= MIN_COMPARED;
-        if (known || (inSection && long)) { out.present.push(file.source); there.set(file, target?.after ?? before); continue; }
+        if (twin || (inSection && long)) { out.present.push(file.source); there.set(file, target?.after ?? before); continue; }
         if (inSection) out.shortRepeat.push(file.source);
-        else if (long && alreadyIn(before, body)) out.elsewhere.push(file.source);
+        else if (long && alreadyIn(bare, before, body)) out.elsewhere.push(file.source);
         added.set(path, (added.get(path) ?? new Set()).add(bare(body)));
         after = withBody(target?.after ?? before, profile.heading, body);
         target ??= { path, existing: true, before, after: before, sources: [] };
@@ -521,6 +525,7 @@ export interface ImportPreview extends RunPreview {
   elsewhere: string[];
   noTemplate: string[];
   partlyMarked: string[];
+  stays: string[];
   /** Die ausdrücklich noch einmal gewählten unter den geänderten Dateien. */
   again: ReadonlySet<string>;
 }
@@ -547,7 +552,7 @@ export async function previewImport(h: ImportHost, scan: ImportScan, choices: Re
     return piece === undefined ? [] : [{ path: f.source, hash: f.bytes, content: true, newName: piece.target, applied: applied.get(f.docKey) ?? 0 }];
   });
   return {
-    scan, choices, again, targets: c.targets, pieces: c.pieces, unlinked: c.unlinked, present: c.present, linkedEarlier: c.linkedEarlier, shortRepeat: c.shortRepeat, elsewhere: c.elsewhere, noTemplate: c.noTemplate, partlyMarked: c.partlyMarked, changes, unchanged: [], waiting: r.waiting.map((w) => w.key), errors: [...c.errors, ...r.errors.map((e) => e.key)],
+    scan, choices, again, targets: c.targets, pieces: c.pieces, unlinked: c.unlinked, present: c.present, linkedEarlier: c.linkedEarlier, shortRepeat: c.shortRepeat, elsewhere: c.elsewhere, noTemplate: c.noTemplate, partlyMarked: c.partlyMarked, stays: c.stays, changes, unchanged: [], waiting: r.waiting.map((w) => w.key), errors: [...c.errors, ...r.errors.map((e) => e.key)],
     skipped: [...scan.skipped], uncovered: [], partial: [], remaining: c.remaining, linkOnly: [], linkBlocked: [], ...(r.stopped ? { stopped: r.stopped.reason } : {}),
   };
 }

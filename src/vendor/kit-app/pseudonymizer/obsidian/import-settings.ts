@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Import-Profile im Einstellungs-Tab (Spec pseudonymisierung-im-stapel §6): eine Zeile je Profil, Bearbeiten im Fenster (Kit `named-list-settings`). Nur am Desktop (`settings-tab.ts`).
 import { Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";

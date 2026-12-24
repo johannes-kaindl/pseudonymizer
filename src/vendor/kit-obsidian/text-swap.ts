@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/obsidian/text-swap.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.164.4, src/obsidian/text-swap.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Textersatz in der Lesesicht (Welle 36, kp1c, Bestellung 11 der Design-Linie pseudonymizer, Spec 2026-11-18 § 8.6): ein Markdown-Postprozessor ersetzt Fundstellen in Textknoten durch ein Element,
 // das beide Fassungen kennt (Platzhalter und Klartext) und ohne Neuaufbau zwischen ihnen umschaltet; dazu ein Kopier-Handler, der die Fassung der Zwischenablage bestimmt.
 //
@@ -12,7 +12,7 @@
 //   über den Platzhalter ist, und eine Formel hat keinen Text, den man ersetzen dürfte.
 // - **Klartext steht nur, solange er sichtbar ist, und nur im Shadow Root (Welle 48, `snapshot-private`).** Das Element trägt den Platzhalter im Attribut `data-okit-swap` und als Text im Licht-DOM; der
 //   Klartext steht nur in der Stellung „Klartext“ im Shadow Root und wird beim Ausblenden verworfen. Grund: Obsidian kopiert das Licht-DOM in seinen Fenster-Abzug (`<Profil>/snapshots/`). Folge: ein
-//   Exporter, der das DOM serialisiert (`outerHTML`), sieht immer den Platzhalter; was die Rendering-Engine zeichnet (Bildschirm, Drucken), zeigt den Klartext.
+//   Exporter, der das DOM serialisiert (`outerHTML`), sieht immer den Platzhalter; der Bildschirm zeigt den Klartext, Gedrucktes immer den Platzhalter (`setScreenPrivateText`, Welle 50, auch wenn der Abschnitt erst lose gerendert und dann eingehängt wurde).
 // - **Der Kopier-Handler arbeitet an Elementen, nicht an Text.** Er klont die Auswahl, ersetzt jedes `.okit-swap` des Klons anhand seines Attributs durch die gewünschte Fassung und baut Text und HTML
 //   aus dem Klon. Zwei gleiche Texte nebeneinander (`Anna Beispiel` und `Anna Beispiel`) bleiben so zwei Stellen mit je ihrem Platzhalter; ein Textvergleich würde den zweiten Treffer anders behandeln
 //   oder beide auf den ersten abbilden.
@@ -36,7 +36,7 @@
 // er nicht schon hätte, denn der Platzhalter selbst als Text würde ersetzt, nur wird die Auflösung über das Attribut ebenfalls angewandt; der Aufrufer löst nur auf, was er auch im Text auflösen würde.
 
 import { findPlaceholders, type Placeholder } from "../kit/placeholder";
-import { setPrivateText } from "./snapshot-private";
+import { setScreenPrivateText } from "./snapshot-private";
 
 /** Was die Auflösung zu einem Platzhalter sagt: bekannt (Klartext), vergessen, oder noch nicht lesbar (gesperrt, Gerät hat noch nicht nachgezogen; `reason` steht im Tooltip). */
 export type SwapResolution =
@@ -139,7 +139,7 @@ function paint(el: HTMLElement, o: TextSwapOptions): void {
     reason = res.reason;
   }
   // Klartext nur im Shadow Root (`snapshot-private`), im Licht-DOM immer der Platzhalter.
-  setPrivateText(el, text, raw);
+  setScreenPrivateText(el, text, raw);
   el.classList.toggle("is-shown", state === "shown");
   el.classList.toggle("is-forgotten", state === "forgotten");
   el.classList.toggle("is-unreadable", state === "unreadable");
@@ -274,6 +274,10 @@ export function textSwapCopyHandler(o: TextSwapCopyOptions): (ev: ClipboardEvent
  *  Die Linie ist ein Rand, keine Textdekoration: der Store-Lint meldet jede Eigenschaft `text-decoration` (auch die Einzelteile) als teilweise unterstützt (gemessen 2026-11-19). Ein Rand an
  *  einem Inline-Element ändert die Zeilenhöhe nicht. */
 export const TEXT_SWAP_CSS = `
+@media screen {
+  .okit-swap::part(plain) { display: inline; }
+  .okit-swap::part(light) { display: none; }
+}
 .okit-swap.is-shown { border-bottom: 1px dotted currentcolor; user-select: all; }
 .okit-swap.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.131.1, src/ts/pure/key-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.138.1, src/ts/pure/key-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** One key of a device in the keychain, kept in the text form of the recovery code (`recovery-code`: chain id, stand and 32
  *  bytes with a check symbol), so a damaged entry is seen when it is read.
  *

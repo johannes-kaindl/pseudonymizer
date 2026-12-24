@@ -1,4 +1,7 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.161.2, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.164.4, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+body:not(.is-phone) .okit-titled-modal .modal-title { padding-inline-end: var(--size-4-8); }
+body.is-phone .okit-titled-modal .modal-title { padding-inline: var(--size-4-16); white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+
 /* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */
 
 .okit-segmented {
@@ -55,10 +58,9 @@
   flex: 0 0 auto;
   border-bottom: 1px solid var(--background-modifier-border);
 }
-/* box-shadow: none nimmt dem nativen <button> nur seinen Ruhe-Schatten. Obsidians
-   Fokusring bleibt: button:focus-visible { box-shadow: 0 0 0 3px … } hat mit (0,1,1) die
-   höhere Spezifität als .okit-hub-tab (0,1,0) — geprüft in Obsidians app.css. */
-.okit-hub-tab {
+/* Selektor button.okit-hub-tab (0,1,1) statt .okit-hub-tab (0,1,0): Obsidians 'button'-Regel (0,1,1) malte sonst den Knopfgrund in die Leiste. So stark wie Obsidians 'button:focus-visible'
+   und später im Stylesheet, hebt box-shadow: none auch dessen Fokusring auf; darum setzt die Regel 'button.okit-hub-tab:focus-visible' ihn unten selbst. */
+button.okit-hub-tab {
   display: flex;
   flex: 1 1 auto;                  /* (2) Basis = Inhaltsbreite, sonst bricht nichts um */
   min-width: 0;                    /* (3) hebt min-width:auto auf, sonst sprengt ein langes Label die Zeile */
@@ -83,8 +85,9 @@
 /* Option iconOnlyBelow (seit Welle 40): unter der Breite zeigt jeder Tab nur das Icon; das Label-Element ist weg, der Name steht im aria-label am Tab. */
 .okit-hub-tabs.is-icon-only .okit-hub-tab-label { display: none; }
 .okit-hub-tabs.is-icon-only .okit-hub-tab { min-width: calc(var(--size-4-10) + var(--size-4-1)); padding-inline: var(--size-4-2); }   /* 44 px Tippfläche */
-.okit-hub-tab:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
-.okit-hub-tab.is-active { color: var(--text-normal); border-bottom-color: var(--interactive-accent); }
+button.okit-hub-tab:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+button.okit-hub-tab:focus-visible { box-shadow: 0 0 0 3px var(--background-modifier-border-focus); }
+button.okit-hub-tab.is-active { color: var(--text-normal); border-bottom-color: var(--interactive-accent); }
 /* Menü-Modus (Option overflow "menu", seit 0.107.0): die Leiste bleibt einzeilig, was nicht passt, liegt hinter dem Knopf.
    Die Tabs behalten Flex-Basis auto und dürfen nur schrumpfen, wenn ein einzelner Tab breiter ist als die Zeile (dann kürzt das Label-Span). is-measuring
    zwingt die natürliche Breite, mit der das Skript misst; is-overflow nimmt einen Tab aus der Zeile, er bleibt über das Menü erreichbar. */
@@ -284,6 +287,10 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 /* Kit: text-swap (obsidian-kit 0.106.0) */
 /* Eingeblendete Stelle in der Lesesicht: die Art steht in der Linie (gepunktet = Klartext, gestrichelt = nicht lesbar, doppelt = vergessen), nicht in der Farbe. */
 
+@media screen {
+  .okit-swap::part(plain) { display: inline; }
+  .okit-swap::part(light) { display: none; }
+}
 .okit-swap.is-shown { border-bottom: 1px dotted currentcolor; user-select: all; }
 .okit-swap.is-unreadable { border-bottom: 1px dashed currentcolor; opacity: 0.7; }
 .okit-swap.is-forgotten { border-bottom: 3px double currentcolor; opacity: 0.7; }
@@ -606,6 +613,17 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .theme-dark .okit-redline-del[data-author="0"], .theme-dark .okit-redline-ins[data-author="0"] { color: color-mix(in srgb, var(--color-blue) 75%, var(--text-normal)); }
 .theme-dark .okit-redline-del[data-author="5"], .theme-dark .okit-redline-ins[data-author="5"] { color: color-mix(in srgb, var(--color-pink) 90%, var(--text-normal)); }
 
+.okit-diff-table { width: 100%; border-collapse: collapse; margin: var(--size-4-2) 0; }
+.okit-diff-table th,
+.okit-diff-table td { text-align: left; vertical-align: top; padding: var(--size-4-1) var(--size-4-2); border-bottom: 1px solid var(--background-modifier-border); overflow-wrap: anywhere; }
+.okit-diff-table th { color: var(--text-muted); font-weight: var(--font-medium); }
+/* Ohne feste Anteile schrumpft die Tabelle die kurzen Spalten auf einzelne Buchstaben, sobald eine Zelle einen langen Wert trägt. */
+.okit-diff-table th:not(:first-child) { width: 40%; }
+.okit-diff-table th:first-child,
+.okit-diff-table td:first-child { overflow-wrap: break-word; }
+.okit-diff-hint { color: var(--text-muted); }
+.okit-diff-error { color: var(--text-error); }
+
 /* Prüffenster für neue Fundstellen (Spec 8.5): Kopfzeile, Karten (Kit review-list), Text zum Markieren. Die Art steht in der Form (Rahmen, Unterstreichung), nicht in der Farbe. */
 .modal.pseu-review-modal { width: min(var(--size-4-18) * 8, 100%); }
 .pseu-review { display: flex; flex-direction: column; gap: var(--size-4-3); min-height: 0; }
@@ -614,6 +632,7 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .pseu-review-summary + .pseu-review-scroll { margin-top: var(--size-4-3); }
 .pseu-review-known-list { flex: 1 0 100%; margin: 0; padding-inline-start: var(--size-4-5); color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .pseu-review-scroll { display: flex; flex-direction: column; gap: var(--size-4-3); max-height: 60vh; overflow-y: auto; }
+.pseu-review-contact { align-self: flex-start; min-height: calc(var(--size-4-10) + var(--size-4-1)); }
 .pseu-review-toggle { align-self: flex-start; min-height: calc(var(--size-4-10) + var(--size-4-1)); }
 .pseu-review-textview { display: flex; flex-direction: column; gap: var(--size-4-2); }
 .pseu-review-part { color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -870,10 +889,155 @@ textarea.okit-prompt-field { resize: vertical; min-height: calc(var(--size-4-12)
 .is-phone .modal .setting-item.okit-overview-jump .setting-item-control { width: auto; justify-content: flex-end; }
 
 .okit-setting-status-host { flex-wrap: wrap; }
-.okit-setting-status-host > .setting-item-info { flex: 1 1 0; }
+.okit-setting-status-host > .setting-item-info { flex: 1 1 12em; }
+.okit-setting-status-host > .setting-item-control { flex: 0 1 auto; margin-inline-start: auto; }
 .okit-setting-status { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--size-4-1); margin-top: var(--size-4-1); }
 .okit-setting-status:empty { display: none; }
 .okit-setting-status .okit-status-label { overflow-wrap: anywhere; }
 
 .okit-private-field::part(field) { box-sizing: border-box; width: 100%; height: var(--input-height); margin: 0; padding: var(--size-4-1) var(--size-4-2); font-family: inherit; font-size: var(--font-ui-small); color: var(--text-normal); background: var(--background-modifier-form-field); border: var(--input-border-width) solid var(--background-modifier-border); border-radius: var(--input-radius); }
 .okit-private-field::part(field):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+
+.okit-collapsible-header {
+  display: flex; align-items: center; gap: var(--size-4-2);
+  cursor: pointer; padding: var(--size-4-2) 0;
+  font-weight: var(--font-semibold); color: var(--text-normal);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.okit-collapsible-header:hover { color: var(--text-accent); }
+.okit-collapsible-header:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+.okit-collapsible-chevron { display: inline-flex; color: var(--text-muted); }
+.okit-collapsible-body { padding-top: var(--size-4-2); }
+.okit-collapsible-body.is-collapsed { display: none; }
+
+/* Pro-Zeile-Status der Endpunkt-Fallback-Liste: Form trägt die Bedeutung, Farbe sekundär (WCAG 1.4.1). */
+.okit-ep-status { display: inline-flex; align-items: center; margin-right: 8px; vertical-align: middle; color: var(--text-muted); }
+.okit-ep-status svg { width: 14px; height: 14px; }
+.okit-ep-status.is-ok { color: var(--text-success); }
+.okit-ep-status.is-error { color: var(--text-error); }
+/* Die Zeile „weiteren Endpunkt anlegen“ hat kein Status-Symbol: der leere Platz samt Abstand rückte ihr Feld um 16 px gegen die Zeilen darüber ein (gemessen 1.15.1). */
+.okit-ep-row > .setting-item-control > .okit-ep-status:empty { display: none; }
+.okit-ep-warn { display: inline-flex; align-items: center; margin-right: 8px; vertical-align: middle; color: var(--text-warning); }
+.okit-ep-warn svg { width: 14px; height: 14px; }
+/* Drittanbieter-Hinweis (Schlüssel gesetzt): sachlicher Hinweis, keine Fehler-Warnung — bewusst
+   gedämpfter als .okit-ep-warn, Bedeutung trägt das Dreieck + der Tooltip, nicht die Farbe. */
+.okit-ep-thirdparty { display: inline-flex; align-items: center; margin-right: 8px; vertical-align: middle; color: var(--text-muted); }
+.okit-ep-thirdparty svg { width: 14px; height: 14px; }
+.okit-ep-secret { color: var(--text-muted); font-size: var(--font-ui-small); margin-right: 8px; }
+/* Vorlagen und Verbindungstest stehen in einer Reihe: im schmalen Fenster bricht sie um, statt rechts aus der Karte zu ragen (560 px, 1.15.1). */
+.okit-ep-presets > .setting-item-control { flex-wrap: wrap; }
+/* Der Zusatzcontainer sitzt im Control der Zeile und erbte dessen text-align: end; die Namen der Zusatzzeilen standen im schmalen Fenster rechtsbündig, versetzt zum Schalter (gemessen in llm-endpoint-manager f0d4a69, Fenster 610 px). */
+.okit-ep-extra { flex: 0 0 100%; order: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; text-align: start; }
+/* Rolle der Zeile als Text unter den Feldern: „aktiv" / „erreichbar, aber Platz N" / … .
+   Erreichbarkeit trägt das Icon (Form), die Rolle dieser Text — keins von beiden über Farbe
+   allein (WCAG 1.4.1). Die frühere Auszeichnung saß auf dem Icon-Container und war wirkungslos:
+   font-weight greift auf einem SVG nicht.
+   flex-basis: 100% erzwingt den Umbruch im ohnehin umbrechenden .setting-item-control.
+   stateEl wird VOR warnIcon/thirdPartyIcon angelegt (Erst-Render-Reihenfolge in
+   buildEndpointList) — ohne order würden die beiden Icons hinter die volle-Breite-Zeile
+   rutschen statt in der Feldreihe zu bleiben. order:1 hält die Rolle visuell zuletzt,
+   unabhängig davon, was später noch an controlEl angehängt wird. */
+.okit-ep-row > .setting-item-control .okit-ep-state {
+  flex: 0 0 100%;
+  order: 1;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+/* Kontextlänge des Zeilen-Modells: eigene Zeile unter der Rolle, nur wenn der Server die Zahl nennt. */
+.okit-ep-row > .setting-item-control .okit-ep-context {
+  flex: 0 0 100%;
+  order: 2;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.okit-ep-row > .setting-item-control .okit-ep-state.is-active {
+  color: var(--text-normal);
+  font-weight: var(--font-bold);
+}
+/* Speicher-/Lösch-Fenster: die gerenderten Zeilen-Indizes sind stale, bis der Re-Render kommt —
+   Eingaben und Icon-Buttons (divs, kein disabled) sind solange gesperrt. */
+.okit-ep-busy { pointer-events: none; opacity: 0.6; }
+/* Endpunkt-Zeile: drei Felder (Adresse · Schlüssel · Modell) brauchen die volle Breite.
+   Die Beschriftung steht als eigene Zeile darüber, deshalb ist der Info-Block hier leer und
+   darf keinen Platz beanspruchen — sonst quetscht er die Felder (gemeldet 2026-08-04).
+   Kindselektor (>), kein Nachkomme: der extraRow-Host sitzt in controlEl, und ein Setting
+   darin verlor sonst seine Beschriftung (gemessen 2026-09-25, llm-endpoint-manager). */
+.okit-ep-row > .setting-item-info {
+  display: none;
+}
+.okit-ep-row > .setting-item-control {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--size-4-2);
+  width: 100%;
+}
+.okit-ep-row > .setting-item-control input[type="text"],
+.okit-ep-row > .setting-item-control input[type="password"] {
+  flex: 1 1 12em;
+  min-width: 8em;
+}
+.okit-ep-row > .setting-item-control input[type="password"] {
+  flex-basis: 13em;
+  min-width: 13em;
+}
+/* Modell-Platz, Aktionsknöpfe (nach oben, Papierkorb) und Hinweis-Icons sitzen in einem Block
+   (okit-ep-tail, darin okit-ep-actions): die Felder dürfen umbrechen, der Block bleibt zusammen
+   und steht beim Umbruch rechtsbündig in Zeile zwei, auch wenn nur der Papierkorb da ist.
+   Adresse und Modell-ID sind die Hauptinformation der Zeile: eine abgeschnittene Adresse oder ID
+   liest sich wie ein anderer Port oder ein anderes Modell. Deshalb behält die Adresse 12em und
+   der Modell-Platz mindestens 12em (Basis 14em, reicht für eine typische ID wie
+   qwen/qwen3.8-27b); das Schlüsselfeld bekommt mindestens 13em (rund 170 px bei 13 px Schrift): der
+   deutsche Platzhalter „API-Schlüssel (optional)" passt in 10em nicht, der englische lief bei 5em bis
+   6em abgeschnitten aus dem Feld; wird die Zeile zu schmal, bricht eher das Feld um, als dass es zuschneidet. Eine längere ID endet mit einer Ellipse, die Auswahlliste zeigt sie voll. */
+.okit-ep-row > .setting-item-control > .okit-ep-tail {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.okit-ep-row > .setting-item-control > .okit-ep-tail > .okit-ep-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  flex: 0 0 auto;
+}
+.okit-ep-row > .setting-item-control > .okit-ep-tail > .okit-ep-actions > .clickable-icon,
+.okit-ep-row > .setting-item-control > .okit-ep-tail > .okit-ep-actions > .okit-ep-warn,
+.okit-ep-row > .setting-item-control > .okit-ep-tail > .okit-ep-actions > .okit-ep-thirdparty {
+  flex: 0 0 auto;
+  margin-right: 0;
+}
+/* Reservierter Platz für das Modell-Dropdown (Auffüllen der Zeile erst nach dem geladenen
+   Promise, siehe buildEndpointList). Selbst ein Flex-Container, damit Dropdown/Freitext + der
+   „Modelle abrufen"-Knopf innerhalb genauso mitwachsen wie URL/Schlüssel daneben. */
+.okit-ep-row > .setting-item-control .okit-model-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  flex: 1 1 14em;
+  min-width: 12em;
+}
+.okit-ep-row > .setting-item-control .okit-model-slot select,
+.okit-ep-row > .setting-item-control .okit-model-slot input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.okit-request-warning { color: var(--text-warning); margin: var(--size-4-2) 0; }
+.okit-request-note { color: var(--text-muted); font-size: var(--font-ui-small); }
+.okit-request-own { border-color: var(--interactive-accent); }
+.okit-request-last { font-size: var(--font-ui-smaller); background: var(--background-secondary); padding: var(--size-4-2); border-radius: var(--radius-s); white-space: pre-wrap; }
+.okit-request-status { display: flex; gap: var(--size-4-2); align-items: center; margin-top: var(--size-4-2); }
+.okit-request-status.is-ok { color: var(--text-success); }
+.okit-request-status.is-warning { color: var(--text-warning); }
+.okit-request-status.is-error { color: var(--text-error); }
+.okit-request-deviation-action { margin-inline-start: var(--size-4-2); }
+.okit-request-deviation { color: var(--text-muted); font-size: var(--font-ui-small); padding-left: var(--size-4-6); }
