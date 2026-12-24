@@ -61,7 +61,7 @@ Everything below is a command in the command palette. Commands carry an icon, so
 
 <img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/review.png" width="600" alt="The review window: two new findings, each with the ways Replace, Keep here and Always keep and a choice of whom it belongs to">
 
-**Persons and devices.** *Open persons and devices* has three tabs. *Persons* searches by any form of a value, shows values and forms of an entry, merges two entries (both identifiers keep resolving; this version does not split them again), detaches a value and starts forgetting. *Exceptions* is the list of texts that are never replaced. *Devices and keys* shows the state per device, the state of the saved recovery code and what is still missing after a forgetting. *Search by plain name* opens Obsidian's search with all placeholders of an entry; the search index itself stays free of plain text. *Look up placeholder* shows who a placeholder stands for.
+**Persons and devices.** *Open persons and devices* has three tabs. *Persons* searches by any form of a value, shows values and forms of an entry, merges two entries (both identifiers keep resolving; this version does not split them again), detaches a value and starts forgetting. *Exceptions* is the list of texts the plugin leaves alone when it looks for names and values itself; *Pseudonymize selection* does not ask this list, because there you choose the text. *Devices and keys* shows the state per device, the state of the saved recovery code and what is still missing after a forgetting. *Search by plain name* opens Obsidian's search with all placeholders of an entry; the search index itself stays free of plain text. *Look up placeholder* shows who a placeholder stands for.
 
 <img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/persons.png" width="600" alt="The tab Persons with one entry opened: name, mail address and phone number, each with its placeholder and a button to detach the value">
 
@@ -189,7 +189,7 @@ Each of these is known and not hidden.
 - A removed device loses whatever only it knew if its file could not be read any more.
 - Two devices that forget at the same time may need to turn forward once more; the plugin does that by itself.
 - Obsidian Sync leaves files with the extension `.pseudo` out unless *Sync all other types* is on (see Requirements); with the setting on at both devices, the file arrived byte for byte (measured once, Mac to iPhone).
-- The phone shows plain text like the desktop. Measured once on an iPhone (iOS 18.7, Obsidian 1.15.1): Obsidian's secret storage keeps the key across a restart of the app, and WebCrypto (AES-GCM, HKDF, HMAC, AES-KW, PBKDF2) is available and fast. Live Preview with cursor and keyboard on the phone is **not measured yet**.
+- The phone is meant to show plain text like the desktop, but the display there, in Reading view and in Live Preview with cursor and keyboard, is **not measured yet**. Measured once on an iPhone (iOS 18.7, Obsidian 1.15.1) is what it needs: Obsidian's secret storage keeps the key across a restart of the app, and WebCrypto (AES-GCM, HKDF, HMAC, AES-KW, PBKDF2) is available and fast.
 - If every device and every saved code are lost, the placeholders can never be turned back into names. The notes stay readable.
 
 ## Documentation
