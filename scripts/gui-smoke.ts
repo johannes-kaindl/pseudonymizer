@@ -52,6 +52,9 @@ const PUNKTE_NEU = {
   im: "IM Import-Vorschau: eine nur teilweise geltende Markierung steht mit „Remove mark“ in der Vorschau, der Knopf nimmt die Gruppe weg, Abbrechen schreibt nichts",
   ci: "CI CLI check-ids: nennt die Notiz mit einer IBAN im Klartext und die Zahl, gibt weder Nummer noch Platzhalter aus",
   mp: "MP Modell-Prüfung auf Deutsch: Bereich mit Schalter (aus per Voreinstellung, wirkt auf die Einstellung) und Endpunkt-/Modellwahl ist gezeichnet; Bild selbst anzusehen",
+  us: "US Diese Notiz pseudonymisieren mit `_Name_` und `__Name__` eines bekannten Umlaut-Namens: ersetzt wird mit `*` bzw. `**`, der Rückweg liefert den Namen",
+  nd: "ND Bekannter Umlaut-Name in zerlegter Schreibweise (NFD): im Notiztext ersetzt und im Dateinamen-Teil (API, `kind: filename`) ersetzt",
+  uv: "UV `Name:_____Name` und `_Name_` im Frontmatter bleiben unverändert, der Name im Text derselben Frontmatter-Notiz wird ersetzt",
   nv: "NV Ordner-Lauf, verschriebener bekannter Name (Tomas Schmitt zu Thomas Schmidt): die Karte zeigt „ähnlich wie“, kein Kästchen, Vorgabe „Nicht übernehmen“; ohne Wahl bleiben Datei und Tabelle, „Ersetzen“ ersetzt die Schreibung, Zurückholen stellt sie byte-gleich her; Bild selbst anzusehen",
 } as const;
 
@@ -121,6 +124,9 @@ const PUNKTE = [
   PUNKTE_NEU.ci,
   PUNKTE_NEU.mp,
   PUNKTE_NEU.nv,
+  PUNKTE_NEU.us,
+  PUNKTE_NEU.nd,
+  PUNKTE_NEU.uv,
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -2525,6 +2531,65 @@ async function main(): Promise<void> {
           const okOhne = weiter1 && datei1 === vorher && tabVor.includes("Thomas Schmidt") && tab1 === tabVor && !tab1.includes("Tomas Schmitt");
           return { ok: bekannt && okKarte && okOhne && ersetzt && bestaetigt && danach === vorher,
             detail: `bekannt=${bekannt}, Karten=${q(karten)}, ohne Wahl: Vorschau=${Boolean(vorschau1)}, Schreibknopf=${q(schreibenDa)}, Datei gleich=${datei1 === vorher}, Tabelle gleich=${tab1 === tabVor} (${tabVor.length} Zeichen); mit Ersetzen: Datei=${q(nachher)}, Zurückholen: Knopf=${q(zeile)}, Dialog=${q(frage)}, byte-gleich=${danach === vorher}, Bild=${bild}` };
+        });
+
+        // Unterstrich-Auszeichnung und zerlegte Schreibweise bei einem bekannten Umlaut-Namen.
+        const UMLAUT = "Jürgen Müller";
+        const ID_PH = "Person_[0-9a-z]{10}";
+        const umlautBekannt = async (): Promise<boolean> => {
+          const kennt = await cdp.evaluate<{ parts?: { value: string }[] } | null>(`return await ${P}.api.transform(${PRUEF_ANFRAGE(`Gestern kam ${UMLAUT} vorbei.`, "smoke-umlaut-probe", false)});`);
+          if (kennt?.parts?.[0] && !kennt.parts[0].value.includes(UMLAUT)) return true;
+          await cdp.evaluate(`void ${P}.api.transform(${PRUEF_ANFRAGE(`Hallo ${UMLAUT},\nbis bald.`, "smoke-umlaut", true)}); return true;`);
+          const karte = await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal .okit-review-card") ? true : null;`, 10_000, 250);
+          const ok = karte ? await clickReal(cdp, LETZTER_KNOPF) : false;
+          await warte(2000);
+          return ok;
+        };
+        const restoreText = async (text: string): Promise<string> => (await cdp.evaluate<{ text?: string } | null>(`return ${P}.api.restore(${q(text)}, { caller: "gui-smoke" });`))?.text ?? "";
+        const notizLauf = async (rel: string, inhalt: string): Promise<{ nachher: string; notice: string | null; fenster: boolean }> => {
+          await clearNotices(cdp);
+          await cdp.evaluate(LEGE_NOTIZ_AN(rel, inhalt));
+          await warte(500);
+          if (!(await oeffneNotiz(cdp, rel, "preview", 0))) return { nachher: "<Notiz nicht offen>", notice: null, fenster: false };
+          await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:pseudonymize-note`)}); return true;`);
+          const fenster = Boolean(await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal") ? true : null;`, 3000, 250));
+          if (fenster) await clickReal(cdp, LETZTER_KNOPF);
+          const notice = await pollUntil<string>(cdp, NOTICE_MIT(""), 8000, 200);
+          await warte(2500);
+          return { nachher: platte(rel), notice, fenster };
+        };
+
+        await punkt(PUNKTE_NEU.us, async () => {
+          const bekannt = await umlautBekannt();
+          const vorher = `Gestern sprach _${UMLAUT}_ und dann __${UMLAUT}__ lange.\n`;
+          const r = await notizLauf("Smoke-Unterstrich.md", vorher);
+          const form = new RegExp(`^Gestern sprach \\*(${ID_PH})\\* und dann \\*\\*(${ID_PH})\\*\\* lange\\.\\n$`).test(r.nachher);
+          const zurueck = form ? await restoreText(r.nachher) : "";
+          const soll = `Gestern sprach *${UMLAUT}* und dann **${UMLAUT}** lange.\n`;
+          return { ok: bekannt && form && zurueck === soll, detail: `bekannt=${bekannt}, Datei=${q(r.nachher)}, restore=${q(zurueck)}, Fenster=${r.fenster}, Notice=${q(r.notice)}` };
+        });
+
+        await punkt(PUNKTE_NEU.nd, async () => {
+          const bekannt = await umlautBekannt();
+          const nfd = UMLAUT.normalize("NFD");
+          const r = await notizLauf("Smoke-NFD.md", `Gestern sprach ${nfd} lange.\n`);
+          const form = new RegExp(`^Gestern sprach ${ID_PH} lange\\.\\n$`).test(r.nachher);
+          const zurueck = form ? (await restoreText(r.nachher)).normalize("NFC") : "";
+          const datei = `Protokoll ${nfd}.md`;
+          const name = await cdp.evaluate<{ parts?: { value: string }[] } | null>(`return await ${P}.api.transform(${q({ caller: "gui-smoke", documentKey: "smoke-nfd-name", interactive: false, parts: [{ id: "f", kind: "filename", value: datei }] })});`);
+          const neu = name?.parts?.[0]?.value ?? "";
+          const nameOk = new RegExp(`^Protokoll.${ID_PH}\\.md$`).test(neu);
+          return { ok: bekannt && nfd !== UMLAUT && form && zurueck === `Gestern sprach ${UMLAUT} lange.\n` && nameOk, detail: `bekannt=${bekannt}, Datei=${q(r.nachher)}, restore=${q(zurueck)}, Dateinamen-Teil=${q(neu || name)}, Notice=${q(r.notice)}` };
+        });
+
+        await punkt(PUNKTE_NEU.uv, async () => {
+          const bekannt = await umlautBekannt();
+          const linie = `Name:_____${UMLAUT}\n`;
+          const a = await notizLauf("Smoke-Linie.md", linie);
+          const fm = `---\ntitle: _${UMLAUT}_\n---\nGestern sprach ${UMLAUT} lange.\n`;
+          const b = await notizLauf("Smoke-FM.md", fm);
+          const fmOk = new RegExp(`^---\\ntitle: _${UMLAUT}_\\n---\\nGestern sprach ${ID_PH} lange\\.\\n$`).test(b.nachher);
+          return { ok: bekannt && a.nachher === linie && a.notice !== null && fmOk, detail: `bekannt=${bekannt}, Linie: Datei=${q(a.nachher)}, Notice=${q(a.notice)}; Frontmatter: Datei=${q(b.nachher)}, Notice=${q(b.notice)}` };
         });
       } finally {
         await neuLaden(vorherSprache);
