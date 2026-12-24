@@ -1,6 +1,6 @@
 /**
  * GUI-Smoke — fährt die Prüfpunkte aus docs/SMOKE.md gegen ein LAUFENDES Obsidian (CORE-TEST-02 b).
- * Stand: Welle 37 am 2026-11-24 (54 Punkte, grün; Gegenprobe 54 rot, `docs/SMOKE.md` § Runs; neu SU und NF). Fehlersuche: `--stop-nach <Punkt>` hält den Treiber nach einem Punkt an (weiter mit `touch /tmp/pseu-weiter`). Der Treiber misst, was das Plugin von außen zeigt (Befehle, API, Ansicht, Statusleiste) und, seit Aufgabe 11/12,
+ * Stand: Welle 37 am 2026-11-24 (54 Punkte, grün; Gegenprobe 54 rot, `docs/SMOKE.md` § Runs; neu SU und NF); Welle 50 am 2026-12-24: 78 Punkte, T1 bis T10 neu und noch nicht gefahren. Fehlersuche: `--stop-nach <Punkt>` hält den Treiber nach einem Punkt an (weiter mit `touch /tmp/pseu-weiter`). Der Treiber misst, was das Plugin von außen zeigt (Befehle, API, Ansicht, Statusleiste) und, seit Aufgabe 11/12,
  * die Gerätedateien: Einrichten (Abbruch, Kontrollkästchen, Datei und Schlüssel), eine fremde Fassung im Ordner, den Reiter „Geräte und Schlüssel“,
  * die Sperre nach gelöschtem Schlüssel und die Code-Eingabe, dazu (Teil b) „Trotzdem einrichten“, Schlüssel ersetzen, Person vergessen (die Gerätedatei auf der Platte
  * wird mit dem Schlüssel im Treiber geöffnet und auf Klartext geprüft) und Gerät entfernen; seit Aufgabe 16 die Lesesicht (Einblenden, Umschalter, Sperren, Vergessen, Kopieren, Kopier-Befehle, Popout, Zug mit der Maus, PDF-Export). Live Preview folgt mit Aufgabe 17.
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cwd } from "node:process";
 
-import { createBilanz, parseArgs, runDriver } from "../../../tools/obsidian-cdp/bilanz.js";
+import { createBilanz, parseArgs, runDriver, Vorbedingung } from "../../../tools/obsidian-cdp/bilanz.js";
 import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, oeffnePluginEinstellungen, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
 import { messeErreichbarkeit } from "../../../tools/obsidian-cdp/pflichtpunkte.js";
 import { istZerstoerendJs } from "../../../tools/obsidian-cdp/knoepfe.js";
@@ -49,6 +49,16 @@ const PUNKTE_NEU = {
   kk: "KK Prüffenster ohne calendar-notes: die Personenkarte trägt keinen Kontakt-Knopf",
   ti: "TI Kennnummer tippen (Ersetzen ohne Rückfrage an): die Datei trägt den Platzhalter statt der Nummer, Cmd+Z stellt die Nummer wieder her und sie bleibt stehen",
   tt: "TT Kennnummer in einer Tabellenzelle der Live Preview tippen: die Datei trägt den Platzhalter in der Zelle, die Tabelle bleibt eine Tabelle",
+  t1: "T1 Kennnummer tippen und in der Tipp-Pause umbenennen: sie wird in der umbenannten Notiz ersetzt, unter dem alten Namen liegt keine Datei",
+  t2: "T2 Nach dem Ersetzen umbenennen, Cmd+Z, weitertippen: die Nummer bleibt in der Datei, eine danach getippte zweite wird ersetzt (Positivkontrolle)",
+  t3: "T3 In der Tipp-Pause in einen ausgelassenen Ordner verschieben: die Nummer bleibt in der Datei; zurückgeschoben und weitergetippt wird sie ersetzt (Positivkontrolle)",
+  t4: "T4 Lange Notiz mit 60 Ersätzen: Cmd+Z und sofort weitertippen, alle 60 Nummern bleiben in der Datei, eine danach getippte wird ersetzt (Positivkontrolle)",
+  t5: "T5 Lange Notiz mit 60 Ersätzen: einen Platzhalter löschen und dieselbe Nummer zügig neu tippen, sie wird wieder ersetzt",
+  t6: "T6 Vier Nummern einfügen und ersetzen lassen, einmal Cmd+Z: alle vier sind zurück und bleiben, eine danach getippte wird ersetzt (Positivkontrolle)",
+  t7: "T7 Zwei Bereiche derselben Notiz: genau ein Ersetzen, nach Cmd+Z zeigen beide die Nummer und sie bleibt, eine danach getippte wird einmal ersetzt (Positivkontrolle)",
+  t8: "T8 In B tippen und in der Tipp-Pause im selben Tab zu A wechseln und zurück: A bleibt byte-gleich, obwohl dort eine Nummer steht; weitergetippt wird in B und zuletzt in A ersetzt (Positivkontrolle)",
+  t9: "T9 Tab in der Tipp-Pause schließen: die Datei behält die Nummer, der Lauf „nur Kennnummern“ über den Ordner findet und ersetzt sie",
+  t10: "T10 Canvas-Textkarte: eine getippte Nummer bleibt in der Datei, kein Fehler in der Konsole; in einer Notiz wird dieselbe Nummer ersetzt (Positivkontrolle)",
   im: "IM Import-Vorschau: eine nur teilweise geltende Markierung steht mit „Remove mark“ in der Vorschau, der Knopf nimmt die Gruppe weg, Abbrechen schreibt nichts",
   ci: "CI CLI check-ids: nennt die Notiz mit einer IBAN im Klartext und die Zahl, gibt weder Nummer noch Platzhalter aus",
   mp: "MP Modell-Prüfung auf Deutsch: Bereich mit Schalter (aus per Voreinstellung, wirkt auf die Einstellung) und Endpunkt-/Modellwahl ist gezeichnet; Bild selbst anzusehen",
@@ -120,6 +130,16 @@ const PUNKTE = [
   PUNKTE_NEU.kk,
   PUNKTE_NEU.ti,
   PUNKTE_NEU.tt,
+  PUNKTE_NEU.t1,
+  PUNKTE_NEU.t2,
+  PUNKTE_NEU.t3,
+  PUNKTE_NEU.t4,
+  PUNKTE_NEU.t5,
+  PUNKTE_NEU.t6,
+  PUNKTE_NEU.t7,
+  PUNKTE_NEU.t8,
+  PUNKTE_NEU.t9,
+  PUNKTE_NEU.t10,
   PUNKTE_NEU.im,
   PUNKTE_NEU.ci,
   PUNKTE_NEU.mp,
@@ -561,6 +581,55 @@ const LETZTER_KNOPF = `(Array.from(document.querySelectorAll(".modal.pseu-review
 /** Die erste Zeile des Vorschlagsdialogs (immer „neu“). */
 const ERSTER_VORSCHLAG = `(document.querySelector(".prompt .suggestion-item") || null)`;
 
+// ---- Kennnummern beim Tippen (Punkte T1 bis T10) ----
+
+/** Die Tipp-Pause des Plugins, hier eigens aufgeschrieben (der Treiber prüft das Plugin, nicht seine eigene Quelle). */
+const TIPP_PAUSE_MS = 1500;
+/** Weiter als das darf ein Auslöser „in der Tipp-Pause“ nicht hinter der letzten Änderung liegen; darüber ist der Punkt nicht gemessen. */
+const LUECKE_MAX_MS = 1400;
+/** So lange wartet der Treiber, bevor er „nichts ersetzt“ liest. */
+const NACH_PAUSE_MS = TIPP_PAUSE_MS + 900;
+const PLATZHALTER = /\b[A-Za-z]+_[0-9a-z]{10}(?:_[A-Za-z]+)?(?:_[0-9]+)?\b/g;
+const maskiert = (text: string): string => text.replace(PLATZHALTER, "<PH>");
+const AUSGELASSEN = "Smoke-Ausgelassen";
+const LAUF_ORDNER = "Smoke-Lauf";
+
+/** Erfundene deutsche IBAN mit gültiger Prüfziffer (98 minus Rest modulo 97). Die Bankleitzahl beginnt mit 9, solche vergibt niemand. */
+function erfundeneIban(n: number): string {
+  const bban = `99999999${String(n).padStart(10, "0")}`;
+  const roh = `DE${String(98n - (BigInt(`${bban}131400`) % 97n)).padStart(2, "0")}${bban}`;
+  return (roh.match(/.{1,4}/g) ?? []).join(" ");
+}
+
+/** Ein Eintrag der Mitschrift, Zeit nach der Uhr des Renderers. `da`: steht die n-te gefragte Nummer im Text, `ersatz`: Zahl der Platzhalter, `ansicht`: Marke des Blatts (`null` in einer Canvas-Karte). */
+interface TippEreignis { t: number; art: "text" | "rename" | "schreiben"; pfad: string | null; ansicht: string | null; da: boolean[]; ersatz: number }
+
+/** Schreibt jede Änderung eines Editors und jedes Umbenennen mit; nie den Text, nur was `TippEreignis` nennt. */
+const MITSCHRIFT_AN = (nummern: readonly string[]): string => `
+  if (window.__pseuTipp) window.__pseuTipp.aus();
+  const nummern = ${q(nummern)};
+  const re = new RegExp(${q(PLATZHALTER.source)}, "g");
+  const log = [];
+  const text = app.workspace.on("editor-change", (editor, info) => {
+    const inhalt = editor.getValue();
+    log.push({ t: performance.now(), art: "text", pfad: info && info.file ? info.file.path : null, ansicht: info && info.containerEl ? info.containerEl.getAttribute("data-pseu-smoke") : null,
+      da: nummern.map((n) => inhalt.includes(n)), ersatz: (inhalt.match(re) || []).length });
+  });
+  const name = app.vault.on("rename", (f) => { log.push({ t: performance.now(), art: "rename", pfad: f.path, ansicht: null, da: [], ersatz: 0 }); });
+  window.__pseuTipp = { log, aus: () => { app.workspace.offref(text); app.vault.offref(name); delete window.__pseuTipp; } };
+  return true;
+`;
+/** Mitschrift aus, Einstellung, Wegwerf-Dateien, Ordner und Kernplugin Canvas zurück. Vorher die Blätter schließen. */
+const TIPP_ZURUECK = `
+  if (window.__pseuTipp) window.__pseuTipp.aus();
+  const p = ${P};
+  if (p) p.settings.omitFolders = [];
+  for (const f of app.vault.getFiles().filter((x) => /^Smoke-T\\d/.test(x.name))) await app.vault.delete(f);
+  for (const o of ${q([AUSGELASSEN, LAUF_ORDNER])}) { const f = app.vault.getAbstractFileByPath(o); if (f) await app.vault.delete(f, true); }
+  if (window.__pseuCanvasAn) { await app.internalPlugins.getPluginById("canvas").disable(true); delete window.__pseuCanvasAn; }
+  return true;
+`;
+
 // ---- Prüffenster (Aufgabe 14) ----
 
 /** Das Prüffenster mit allem, was die Punkte B1 bis B5 lesen. */
@@ -734,6 +803,7 @@ async function main(): Promise<void> {
       await cdp.evaluate(`for (const l of app.workspace.getLeavesOfType("pseudonymizer-view")) l.detach(); return true;`);
       // Aufgabe 16: Notizen und Popout-Fenster des Treibers zu, Schalter und Einstellung zurück, Zwischenablage und Speicherdialog wiederherstellen, Netzmitschnitt aus.
       await cdp.evaluate(SCHLIESSE_NOTIZEN);
+      await cdp.evaluate(TIPP_ZURUECK);
       await cdp.evaluate(LOESCHE_SMOKE_NOTIZEN);
       await cdp.evaluate(SCHALTER_ZURUECK);
       await cdp.evaluate(SUCHE_ZU);
@@ -2282,8 +2352,8 @@ async function main(): Promise<void> {
       await schliesseDialog(cdp);
       await clearNotices(cdp);
     }
-    // --- KK / TI / TT / IM / CI / MP (0.8: Kontakt, Tippen, Import-Markierung, CLI, Modell-Prüfung) ---
-    console.log("\nKK/TI/TT/IM/CI/MP · Neues seit 0.7");
+    // --- KK / TI / TT / T1 bis T10 / IM / CI / MP (0.8: Kontakt, Tippen, Import-Markierung, CLI, Modell-Prüfung) ---
+    console.log("\nKK/TI/TT/T1–T10/IM/CI/MP · Neues seit 0.7");
     {
       const bilder = args.value("bilder") ?? mkdtempSync(join(tmpdir(), "pseu-neu-"));
       mkdirSync(bilder, { recursive: true });
@@ -2298,7 +2368,8 @@ async function main(): Promise<void> {
         return t;
       };
       const punkt = async (name: (typeof PUNKTE)[number], lauf: () => Promise<{ ok: boolean; detail: string }>): Promise<void> => {
-        try { const r = await lauf(); record(name, r.ok, r.detail); } catch (e) { record(name, false, `Ausnahme: ${(e as Error).message}`); }
+        // Eine `Vorbedingung` heißt: der Auslöser fand nicht statt. Das ist „nicht gemessen“, nicht rot.
+        try { const r = await lauf(); record(name, r.ok, r.detail); } catch (e) { if (e instanceof Vorbedingung) bilanz.unmeasured(name, e.message); else record(name, false, `Ausnahme: ${(e as Error).message}`); }
         try { await schliesseDialog(cdp); await cdp.evaluate(SCHLIESSE_NOTIZEN); await clearNotices(cdp); } catch { /* Aufräumen */ }
       };
       const taste = async (key: string, code: string, vk: number, modifiers: number): Promise<void> => {
@@ -2355,6 +2426,393 @@ async function main(): Promise<void> {
         const danach = await warteAuf(() => platte(pfad), (t) => PH.test(t) && !IBAN_RE.test(t));
         const zeile = danach.split("\n").find((z) => z.startsWith("| Konto")) ?? "";
         return { ok: offen && geklickt && raus && PH.test(zeile) && !IBAN_RE.test(danach) && /^\| Konto\s*\| [A-Za-z]+_[0-9a-z]{10}\s*\|$/.test(zeile), detail: `Zelle geklickt=${geklickt}, hinaus=${raus}, Datei=${q(danach)}` };
+      });
+
+      // T1 bis T10: die Ränder des Ersetzens beim Tippen. Ob ein Auslöser wirklich in der Tipp-Pause lag, sagt die Mitschrift im Renderer; „bleibt“ zählt nur mit einer Positivkontrolle im selben Punkt.
+      const [N1, N2, N3, N4, N5] = [1, 2, 3, 4, 5].map(erfundeneIban) as [string, string, string, string, string];
+      // In der Gegenprobe bleibt jedes Ersetzen aus: kürzer warten, sonst kosten zehn Punkte dort Minuten.
+      const TIPP_FRIST = gegenprobe ? 4000 : 10_000;
+      const mitschrift = (): Promise<TippEreignis[]> => cdp.evaluate<TippEreignis[]>(`return window.__pseuTipp ? window.__pseuTipp.log : [];`);
+      const editorText = async (blatt: string): Promise<string> => (await cdp.evaluate<string | null>(EDITOR_TEXT(blatt))) ?? "";
+      const warteEditor = async (blatt: string, ok: (t: string) => boolean, frist = TIPP_FRIST): Promise<string> => {
+        const ende = Date.now() + frist;
+        let t = await editorText(blatt);
+        while (!ok(t) && Date.now() < ende) { await warte(100); t = await editorText(blatt); }
+        return t;
+      };
+      /** Schreibt den Stand des Blatts auf die Platte (sonst wartet Obsidian 2 s); gelesen wird danach die Datei. */
+      const sichere = (blatt: string): Promise<boolean> => cdp.evaluate<boolean>(`const l = ${BLATT(blatt)}; if (l) await l.view.save(); return true;`);
+      const tippe = async (...teile: string[]): Promise<void> => { for (const text of teile) await cdp.send("Input.insertText", { text }); };
+      /** Marke ans Ende der ersten Zeile, Fokus im Editor dieses Blatts. */
+      const setzeMarke = async (blatt: string): Promise<void> => {
+        const fokus = await pollUntil<boolean>(cdp, `
+          const l = ${BLATT(blatt)};
+          if (!l) return null;
+          app.workspace.setActiveLeaf(l, { focus: true });
+          const e = l.view.editor;
+          e.focus();
+          e.setCursor({ line: 0, ch: e.getLine(0).length });
+          return e.hasFocus() ? true : null;
+        `, 3000, 100);
+        if (!fokus) throw new Vorbedingung(`der Editor von ${blatt} bekam keinen Fokus`);
+        await warte(300);
+      };
+      const oeffneTipp = async (pfad: string, inhalt: string): Promise<void> => {
+        if (!(await tippNotiz(pfad, inhalt))) throw new Vorbedingung(`${pfad} ging nicht auf`);
+        await setzeMarke(pfad);
+      };
+      const benenneUm = (blatt: string, ziel: string): Promise<boolean> => cdp.evaluate<boolean>(`await app.fileManager.renameFile(${BLATT(blatt)}.view.file, ${q(ziel)}); return true;`);
+      const umbenannt = (log: readonly TippEreignis[], ziel: string): TippEreignis => {
+        const e = log.find((x) => x.art === "rename" && x.pfad === ziel);
+        if (e === undefined) throw new Vorbedingung(`kein Umbenennen nach ${ziel} gemeldet`);
+        return e;
+      };
+      /** Lag der Auslöser zur Zeit `t` in der Tipp-Pause? Davor steht die letzte Änderung, mit der ersten Nummer und ohne Platzhalter. Liefert den Abstand in ms. */
+      const inDerPause = (log: readonly TippEreignis[], t: number, was: string): number => {
+        const davor = log.filter((e) => e.art === "text" && e.t < t);
+        const letzte = davor[davor.length - 1];
+        if (letzte === undefined || letzte.da[0] !== true) throw new Vorbedingung(`${was}: davor steht keine Änderung mit der Nummer`);
+        if (letzte.ersatz > 0) throw new Vorbedingung(`${was} kam erst nach dem Ersetzen`);
+        const abstand = Math.round(t - letzte.t);
+        if (abstand > LUECKE_MAX_MS) throw new Vorbedingung(`${was} kam ${abstand} ms nach der letzten Änderung (Grenze ${LUECKE_MAX_MS} ms)`);
+        return abstand;
+      };
+      const cmdZ = (): Promise<void> => taste("z", "KeyZ", 90, 4);
+      /** Auch das Schreiben des Plugins ist eine Änderung und stellt eine neue Tipp-Pause. Erst der Durchgang danach zeigt, ob zurückgeholte Nummern stehen bleiben. */
+      const warteNaechstenDurchgang = (): Promise<void> => warte(NACH_PAUSE_MS);
+      /** Die Änderung durch Cmd+Z: die erste nach dem ersten Ersetzen in diesem Blatt, mit weniger Platzhaltern. Kam die Taste nicht an, ist der Punkt nicht gemessen. */
+      const rueckgaengig = (log: readonly TippEreignis[], blatt: string): TippEreignis => {
+        const eigene = log.filter((e) => e.art === "text" && e.ansicht === blatt);
+        const i = eigene.findIndex((e) => e.ersatz > 0);
+        const ersetzt = eigene[i];
+        const zurueck = eigene[i + 1];
+        if (i < 0 || ersetzt === undefined || zurueck === undefined || zurueck.ersatz >= ersetzt.ersatz) throw new Vorbedingung("Cmd+Z nahm nichts zurück (Taste nicht angekommen)");
+        return zurueck;
+      };
+      const kurz = (text: string): string => q(text.length > 300 ? `${text.slice(0, 300)}… (${text.length} Zeichen)` : text);
+      const tippPunkt = (name: (typeof PUNKTE)[number], nummern: readonly string[], lauf: () => Promise<{ ok: boolean; detail: string }>): Promise<void> => punkt(name, async () => {
+        try {
+          // Ohne geladenes Plugin (Gegenprobe) läuft der Punkt trotzdem: rot wird er dann daran, dass nichts ersetzt wird.
+          await cdp.evaluate(`const p = ${P}; if (p) { p.settings.replaceIds = true; p.settings.omitFolders = []; } return true;`);
+          await cdp.evaluate(MITSCHRIFT_AN(nummern));
+          return await lauf();
+        } finally {
+          // Die Ordnerwahl ist ein Vorschlagsdialog (`.prompt`), den schliesseDialog nicht sieht; offen verdeckte er alle folgenden Punkte.
+          if (await cdp.evaluate<boolean>(`return Boolean(document.querySelector(".prompt"));`).catch(() => false)) await taste("Escape", "Escape", 27, 0).catch(() => undefined);
+          await schliesseDialog(cdp).catch(() => undefined);
+          await cdp.evaluate(SCHLIESSE_NOTIZEN).catch(() => undefined);
+          await warte(200);
+          await cdp.evaluate(TIPP_ZURUECK).catch((e: unknown) => { console.log(`    (Aufräumen: ${(e as Error).message})`); });
+        }
+      });
+
+      await tippPunkt(PUNKTE_NEU.t1, [N1], async () => {
+        const alt = "Smoke-T1.md", neu = "Smoke-T1-neu.md";
+        await oeffneTipp(alt, "Konto:\n");
+        await tippe(` ${N1}`, " Ende");
+        await benenneUm(alt, neu);
+        const um = umbenannt(await mitschrift(), neu);
+        const abstand = inDerPause(await mitschrift(), um.t, "das Umbenennen");
+        await warteEditor(alt, (t) => maskiert(t) === "Konto: <PH> Ende\n");
+        await sichere(alt);
+        const datei = platte(neu);
+        const altDa = existsSync(join(info.basePath, alt));
+        const ersatz = (await mitschrift()).find((e) => e.art === "text" && e.ersatz > 0);
+        return { ok: maskiert(datei) === "Konto: <PH> Ende\n" && !altDa && ersatz !== undefined && ersatz.t > um.t && ersatz.pfad === neu,
+          detail: `umbenannt ${abstand} ms nach der letzten Änderung, ersetzt ${ersatz ? Math.round(ersatz.t - um.t) : "nie"} ms danach in ${q(ersatz?.pfad)}, Datei=${kurz(datei)}, alte Datei da=${altDa}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t2, [N1, N2], async () => {
+        const alt = "Smoke-T2.md", neu = "Smoke-T2-neu.md";
+        await oeffneTipp(alt, "Konto:\n");
+        await tippe(` ${N1}`, " Ende");
+        const ersetzt = await warteEditor(alt, (t) => maskiert(t) === "Konto: <PH> Ende\n");
+        if (maskiert(ersetzt) !== "Konto: <PH> Ende\n") return { ok: false, detail: `schon das erste Ersetzen blieb aus: ${kurz(ersetzt)}` };
+        await benenneUm(alt, neu);
+        await cmdZ();
+        const zurueck = await warteEditor(alt, (t) => t === `Konto: ${N1} Ende\n`, 2000);
+        const log = await mitschrift();
+        const um = umbenannt(log, neu);
+        if (rueckgaengig(log, alt).t < um.t) throw new Vorbedingung("Cmd+Z kam vor dem Umbenennen");
+        await tippe(` weiter ${N2}`, " Schluss");
+        await warteEditor(alt, (t) => !t.includes(N2));
+        await warteNaechstenDurchgang();
+        await sichere(alt);
+        const datei = platte(neu);
+        return { ok: zurueck === `Konto: ${N1} Ende\n` && maskiert(datei) === `Konto: ${N1} Ende weiter <PH> Schluss\n`, detail: `nach Cmd+Z=${kurz(zurueck)}, Datei ${NACH_PAUSE_MS} ms nach dem Ersetzen der zweiten Nummer=${kurz(datei)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t3, [N1], async () => {
+        const pfad = "Smoke-T3.md", dort = `${AUSGELASSEN}/Smoke-T3.md`;
+        await cdp.evaluate(`if (!app.vault.getAbstractFileByPath(${q(AUSGELASSEN)})) await app.vault.createFolder(${q(AUSGELASSEN)}); const p = ${P}; if (p) p.settings.omitFolders = [${q(AUSGELASSEN)}]; return true;`);
+        await oeffneTipp(pfad, "Konto:\n");
+        await tippe(` ${N1}`, " Ende");
+        await benenneUm(pfad, dort);
+        const log = await mitschrift();
+        const abstand = inDerPause(log, umbenannt(log, dort).t, "das Verschieben");
+        await warte(NACH_PAUSE_MS);
+        await sichere(pfad);
+        const imOrdner = platte(dort);
+        // Positivkontrolle: dieselbe Notiz, derselbe Editor, dieselbe Nummer, nur nicht mehr im ausgelassenen Ordner.
+        await benenneUm(pfad, pfad);
+        await tippe(" zurück");
+        await warteEditor(pfad, (t) => maskiert(t) === "Konto: <PH> Ende zurück\n");
+        await sichere(pfad);
+        const datei = platte(pfad);
+        return { ok: imOrdner === `Konto: ${N1} Ende\n` && maskiert(datei) === "Konto: <PH> Ende zurück\n", detail: `verschoben ${abstand} ms nach der letzten Änderung, Datei im ausgelassenen Ordner=${kurz(imOrdner)}, zurückgeschoben und weitergetippt=${kurz(datei)}` };
+      });
+
+      // Lange Notiz: 60 Nummern und 40.000 Zeichen Text dahinter; die Marke steht in der ersten Zeile, weit weg von den Nummern.
+      const VIELE = Array.from({ length: 60 }, (_, i) => erfundeneIban(1000 + i));
+      const LISTE = VIELE.map((n) => `- ${n} x\n`).join("");
+      const FUELLTEXT = `${"wort ".repeat(16).trimEnd()}\n`.repeat(500);
+      const LANG_ERSETZT = `Beginn:\n\n${"- <PH> x\n".repeat(VIELE.length)}${FUELLTEXT}`;
+      const langeNotiz = async (pfad: string): Promise<string> => {
+        await oeffneTipp(pfad, `Beginn:\n\n${FUELLTEXT}`);
+        await cdp.evaluate(`${BLATT(pfad)}.view.editor.replaceRange(${q(LISTE)}, { line: 2, ch: 0 }); return true;`);
+        return warteEditor(pfad, (t) => maskiert(t) === LANG_ERSETZT);
+      };
+
+      await tippPunkt(PUNKTE_NEU.t4, [VIELE[0] ?? "", VIELE[59] ?? "", N5], async () => {
+        const pfad = "Smoke-T4.md";
+        const lang = await langeNotiz(pfad);
+        if (maskiert(lang) !== LANG_ERSETZT) return { ok: false, detail: `die 60 Nummern wurden nicht ersetzt: ${kurz(lang)}` };
+        await cmdZ();
+        await tippe(" weiter", ` ${N5}`, " Ende");
+        const log = await mitschrift();
+        const zurueck = rueckgaengig(log, pfad);
+        const danach = log.find((e) => e.art === "text" && e.t > zurueck.t);
+        if (danach === undefined) throw new Vorbedingung("nach Cmd+Z kam keine Eingabe an");
+        const abstand = inDerPause(log, danach.t, "das Weitertippen nach Cmd+Z");
+        await warteEditor(pfad, (t) => !t.includes(N5));
+        await warteNaechstenDurchgang();
+        await sichere(pfad);
+        const datei = platte(pfad);
+        const soll = `Beginn: weiter <PH> Ende\n\n${LISTE}${FUELLTEXT}`;
+        return { ok: maskiert(datei) === soll, detail: `weitergetippt ${abstand} ms nach Cmd+Z, gelesen ${NACH_PAUSE_MS} ms nach dem letzten Ersetzen, Nummern noch da=${VIELE.filter((n) => datei.includes(n)).length} von 60, Platzhalter=${(datei.match(PLATZHALTER) ?? []).length} (Soll 1), Datei wie erwartet=${maskiert(datei) === soll}, Anfang=${kurz(datei)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t5, [VIELE[0] ?? ""], async () => {
+        const pfad = "Smoke-T5.md";
+        const nummer = VIELE[0] ?? "";
+        const lang = await langeNotiz(pfad);
+        if (maskiert(lang) !== LANG_ERSETZT) return { ok: false, detail: `die 60 Nummern wurden nicht ersetzt: ${kurz(lang)}` };
+        const platzhalter = (lang.match(PLATZHALTER) ?? [])[0] ?? "";
+        const gewaehlt = await cdp.evaluate<string>(WAEHLE_TEXT(pfad, platzhalter));
+        await taste("Backspace", "Backspace", 8, 0);
+        const leer = await warteEditor(pfad, (t) => !t.includes(platzhalter), 2000);
+        if (gewaehlt !== platzhalter || leer.includes(platzhalter)) throw new Vorbedingung("der Platzhalter ließ sich nicht löschen (Taste nicht angekommen)");
+        for (const zeichen of nummer) { await tippe(zeichen); await warte(25); }
+        await tippe(" neu");
+        const soll = LANG_ERSETZT.replace("- <PH> x", "- <PH> neu x");
+        const danach = await warteEditor(pfad, (t) => maskiert(t) === soll);
+        // Zügig: vom Löschen bis zum letzten Zeichen lag keine Pause, in der das Plugin nachgesehen hätte.
+        const log = (await mitschrift()).filter((e) => e.art === "text");
+        const ab = log.findIndex((e, i) => e.ersatz === 59 && log[i - 1]?.ersatz === 60);
+        const bis = log.findIndex((e, i) => i > ab && e.ersatz !== 59);
+        const getippt = log.slice(ab, bis < 0 ? undefined : bis);
+        if (ab < 0 || getippt[getippt.length - 1]?.da[0] !== true) throw new Vorbedingung("die Nummer stand nie wieder im Text");
+        const luecke = Math.round(Math.max(...getippt.slice(1).map((e, i) => e.t - (getippt[i]?.t ?? e.t))));
+        if (luecke > LUECKE_MAX_MS) throw new Vorbedingung(`beim Neutippen lag eine Lücke von ${luecke} ms (Grenze ${LUECKE_MAX_MS} ms)`);
+        await sichere(pfad);
+        const datei = platte(pfad);
+        return { ok: maskiert(datei) === soll, detail: `${getippt.length} Änderungen vom Löschen bis zum letzten Zeichen, größte Lücke ${luecke} ms, Nummer noch da=${datei.includes(nummer)}, Platzhalter=${(datei.match(PLATZHALTER) ?? []).length} (Soll 60), derselbe Platzhalter=${danach.includes(platzhalter)}, Anfang=${kurz(datei)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t6, [N1, N2, N3, N4, N5], async () => {
+        const pfad = "Smoke-T6.md";
+        const block = `\nA ${N1}\nB ${N2}\nC ${N3}\nD ${N4}\nSchluss`;
+        await oeffneTipp(pfad, "Liste:\n");
+        await cdp.evaluate(`
+          const dt = new DataTransfer();
+          dt.setData("text/plain", ${q(block)});
+          ${BLATT(pfad)}.view.editor.cm.contentDOM.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+          return true;
+        `);
+        let weg = "Einfügen-Ereignis";
+        let eingefuegt = await warteEditor(pfad, (t) => t !== "Liste:\n", 1000);
+        if (eingefuegt === "Liste:\n") {
+          // Nahm der Editor das künstliche Ereignis nicht an, derselbe Text in einer Änderung.
+          weg = "editor.replaceSelection";
+          await cdp.evaluate(`${BLATT(pfad)}.view.editor.replaceSelection(${q(block)}); return true;`);
+          eingefuegt = await editorText(pfad);
+        }
+        if (eingefuegt !== `Liste:${block}\n`) throw new Vorbedingung(`das Einfügen ergab einen anderen Text: ${kurz(eingefuegt)}`);
+        const ersetzt = await warteEditor(pfad, (t) => maskiert(t) === "Liste:\nA <PH>\nB <PH>\nC <PH>\nD <PH>\nSchluss\n");
+        if (maskiert(ersetzt) !== "Liste:\nA <PH>\nB <PH>\nC <PH>\nD <PH>\nSchluss\n") return { ok: false, detail: `nicht alle vier ersetzt: ${kurz(ersetzt)}` };
+        await cmdZ();
+        const zurueck = await warteEditor(pfad, (t) => t === eingefuegt, 2000);
+        rueckgaengig(await mitschrift(), pfad);
+        await tippe(` weiter ${N5}`, " Ende");
+        await warteEditor(pfad, (t) => !t.includes(N5));
+        await warteNaechstenDurchgang();
+        await sichere(pfad);
+        const datei = platte(pfad);
+        return { ok: zurueck === eingefuegt && maskiert(datei) === `Liste:${block} weiter <PH> Ende\n`, detail: `eingefügt über ${weg}, nach einem Cmd+Z alle vier zurück=${zurueck === eingefuegt}, Datei ${NACH_PAUSE_MS} ms nach dem Ersetzen der fünften=${kurz(datei)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t7, [N1, N2], async () => {
+        const pfad = "Smoke-T7.md", zweites = `${pfad}#2`;
+        await oeffneTipp(pfad, "Konto:\n");
+        await cdp.evaluate(`
+          const l = ${BLATT(pfad)};
+          const n = app.workspace.createLeafBySplit(l, "vertical");
+          await n.openFile(l.view.file, { state: { mode: "source", source: false } });
+          n.view.containerEl.setAttribute("data-pseu-smoke", ${q(zweites)});
+          // Jedes Schreiben über \`transaction\` zählen: so schreibt das Plugin, das Tippen und der Abgleich der Bereiche nicht.
+          for (const x of [l, n]) {
+            const e = x.view.editor, wer = x.view.containerEl.getAttribute("data-pseu-smoke"), log = window.__pseuTipp.log, vorher = e.transaction;
+            e.transaction = function (...a) { log.push({ t: performance.now(), art: "schreiben", pfad: x.view.file ? x.view.file.path : null, ansicht: wer, da: [], ersatz: 0 }); return vorher.apply(this, a); };
+          }
+          return true;
+        `);
+        await setzeMarke(pfad);
+        const beide = async (ok: (t: string) => boolean, frist?: number): Promise<[string, string]> => [await warteEditor(pfad, ok, frist), await warteEditor(zweites, ok, frist)];
+        const geschrieben = (log: readonly TippEreignis[]): number => log.filter((e) => e.art === "schreiben").length;
+        await tippe(` ${N1}`, " Ende");
+        const ersetzt = await warteEditor(pfad, (t) => maskiert(t) === "Konto: <PH> Ende\n");
+        const ersetztZwei = await warteEditor(zweites, (t) => t === ersetzt, 1000);
+        if (maskiert(ersetzt) !== "Konto: <PH> Ende\n") return { ok: false, detail: `das Ersetzen blieb aus: ${kurz(ersetzt)}, zweiter Bereich=${kurz(ersetztZwei)}` };
+        await warte(300);
+        const log1 = await mitschrift();
+        if (!log1.some((e) => e.art === "text" && e.ansicht === zweites && e.da[0] === true)) throw new Vorbedingung("der zweite Bereich meldete keine Änderung");
+        await cmdZ();
+        const zurueck = await beide((t) => t === `Konto: ${N1} Ende\n`, 2000);
+        rueckgaengig(await mitschrift(), pfad);
+        await tippe(` weiter ${N2}`, " Schluss");
+        await beide((t) => !t.includes(N2));
+        await warteNaechstenDurchgang();
+        const danach = [await editorText(pfad), await editorText(zweites)];
+        await sichere(pfad);
+        const datei = platte(pfad);
+        const zwei = geschrieben(await mitschrift());
+        const soll = `Konto: ${N1} Ende weiter <PH> Schluss\n`;
+        return { ok: ersetztZwei === ersetzt && geschrieben(log1) === 1 && zurueck.every((t) => t === `Konto: ${N1} Ende\n`) && danach.every((t) => maskiert(t) === soll) && zwei === 2 && maskiert(datei) === soll,
+          detail: `Schreibvorgänge vor Cmd+Z=${geschrieben(log1)} (Soll 1), ${NACH_PAUSE_MS} ms nach dem zweiten Ersetzen=${zwei} (Soll 2), beide Bereiche gleich ersetzt=${ersetztZwei === ersetzt}, nach Cmd+Z=${q(zurueck)}, am Ende=${q(danach)}, Datei=${kurz(datei)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t8, [N1, N2], async () => {
+        const a = "Smoke-T8-A.md", b = "Smoke-T8-B.md";
+        const textA = `Alt ${N2} Ende\n`;
+        // Das Blatt behält die Marke von B, auch solange es A zeigt.
+        const zeige = async (ziel: string): Promise<number> => {
+          const r = await cdp.evaluate<{ t: number; pfad: string | null }>(`
+            const l = ${BLATT(b)};
+            await l.openFile(app.vault.getAbstractFileByPath(${q(ziel)}), { state: { mode: "source", source: false } });
+            l.view.containerEl.setAttribute("data-pseu-smoke", ${q(b)});
+            return { t: performance.now(), pfad: l.view.file ? l.view.file.path : null };
+          `);
+          if (r.pfad !== ziel) throw new Vorbedingung(`der Tab zeigt ${q(r.pfad)} statt ${ziel}`);
+          return r.t;
+        };
+        await cdp.evaluate(LEGE_NOTIZ_AN(a, textA));
+        await oeffneTipp(b, "Konto:\n");
+        await tippe(` ${N1}`, " Ende");
+        const gewechselt = await zeige(a);
+        const abstand = inDerPause(await mitschrift(), gewechselt, "der Wechsel zu A");
+        await warte(NACH_PAUSE_MS);
+        await sichere(b);
+        const a1 = platte(a), b1 = platte(b);
+        await zeige(b);
+        await setzeMarke(b);
+        await tippe(" weiter");
+        await warteEditor(b, (t) => maskiert(t) === "Konto: <PH> Ende weiter\n");
+        await sichere(b);
+        const a2 = platte(a), b2 = platte(b);
+        // Positivkontrolle für A: getippt wird die Nummer auch dort ersetzt, „unverändert“ lag also nicht an der Notiz.
+        await zeige(a);
+        await setzeMarke(b);
+        await tippe(" mehr");
+        await warteEditor(b, (t) => maskiert(t) === "Alt <PH> Ende mehr\n");
+        await sichere(b);
+        const a3 = platte(a);
+        return { ok: a1 === textA && b1 === `Konto: ${N1} Ende\n` && a2 === textA && maskiert(b2) === "Konto: <PH> Ende weiter\n" && maskiert(a3) === "Alt <PH> Ende mehr\n",
+          detail: `gewechselt ${abstand} ms nach der letzten Änderung; A nach der Pause=${kurz(a1)}, B=${kurz(b1)}; zurück und weitergetippt: A=${kurz(a2)}, B=${kurz(b2)}; zuletzt in A getippt=${kurz(a3)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t9, [N1], async () => {
+        const rel = `${LAUF_ORDNER}/Smoke-T9.md`;
+        await cdp.evaluate(`if (!app.vault.getAbstractFileByPath(${q(LAUF_ORDNER)})) await app.vault.createFolder(${q(LAUF_ORDNER)}); return true;`);
+        await oeffneTipp(rel, "Konto:\n");
+        await tippe(` ${N1}`, " Ende");
+        const zu = await cdp.evaluate<{ t: number; offen: boolean }>(`${BLATT(rel)}.detach(); return { t: performance.now(), offen: Boolean(${BLATT(rel)}) };`);
+        if (zu.offen) throw new Vorbedingung("der Tab ging nicht zu");
+        const abstand = inDerPause(await mitschrift(), zu.t, "das Schließen");
+        await warte(NACH_PAUSE_MS);
+        const geschlossen = platte(rel);
+        // Der Lauf über den Ordner, Fenster wie in BV; er fragt nichts, die Vorschau nennt die Notiz.
+        const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
+        const ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((e) => e.textContent.trim() === ${q(LAUF_ORDNER)}) || null)`;
+        await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:replace-ids-folder`)}); return true;`);
+        const wahl = await pollUntil<boolean>(cdp, `return ${ZEILE} ? true : null;`, TIPP_FRIST, 150);
+        const gewaehlt = wahl ? await clickReal(cdp, ZEILE) : false;
+        const filter = gewaehlt ? await pollUntil<string>(cdp, TITEL("Narrow the run"), TIPP_FRIST, 150) : null;
+        const geprueft = filter ? await klickeKnopf(cdp, "Check") : false;
+        const vorschau = geprueft ? await pollUntil<string>(cdp, TITEL("Preview of the run"), TIPP_FRIST, 150) : null;
+        const gefunden = vorschau !== null && vorschau.includes(rel) && vorschau.includes("1 note will be changed");
+        const schreiben = gefunden ? await klickeKnopf(cdp, "Write 1 note") : false;
+        const nachher = schreiben ? await warteAuf(() => platte(rel), (t) => maskiert(t) === "Konto: <PH> Ende\n") : platte(rel);
+        return { ok: geschlossen === `Konto: ${N1} Ende\n` && gefunden && maskiert(nachher) === "Konto: <PH> Ende\n",
+          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Vorschau nennt die Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
+      });
+
+      await tippPunkt(PUNKTE_NEU.t10, [N1], async () => {
+        const karte = "Smoke-T10.canvas", notiz = "Smoke-T10.md", MARKE = "pseu-smoke: Kontrolle der Konsole";
+        const konsole: string[] = [];
+        const CANVAS = `(app.workspace.getLeavesOfType("canvas").find((l) => l.view.containerEl.getAttribute("data-pseu-smoke") === ${q(karte)}) || null)`;
+        // Der Editor einer Textkarte steht in einem eigenen iframe; sein `file` ist in Obsidian 1.16.2 immer leer.
+        const CM = `const l = ${CANVAS}; const k = l ? Array.from(l.view.canvas.nodes.values())[0] : null; const cm = k && k.child && k.child.editMode ? k.child.editMode.cm : null;`;
+        await cdp.mitschnitt((z) => { konsole.push(z); });
+        try {
+          const an = await cdp.evaluate<boolean>(`
+            const c = app.internalPlugins.getPluginById("canvas");
+            if (!c) return false;
+            if (!c.enabled) { window.__pseuCanvasAn = true; await c.enable(true); }
+            return Boolean(c.enabled);
+          `);
+          if (!an) throw new Vorbedingung("das Kernplugin Canvas ließ sich nicht einschalten");
+          await cdp.evaluate(LEGE_NOTIZ_AN(karte, '{"nodes":[],"edges":[]}'));
+          await cdp.evaluate(`
+            const leaf = app.workspace.getLeaf("tab");
+            await leaf.openFile(app.vault.getAbstractFileByPath(${q(karte)}));
+            leaf.view.containerEl.setAttribute("data-pseu-smoke", ${q(karte)});
+            app.workspace.setActiveLeaf(leaf, { focus: true });
+            leaf.view.canvas.createTextNode({ pos: { x: 0, y: 0 }, position: "center", size: { width: 400, height: 200 } });
+            return true;
+          `);
+          const fokus = await pollUntil<boolean>(cdp, `${CM} return cm && cm.contentDOM.ownerDocument.activeElement === cm.contentDOM ? true : null;`, 4000, 100);
+          await warte(300);
+          const ab = konsole.length;
+          if (fokus) await tippe(N1, " Ende");
+          const lies = `${CM} return cm ? cm.state.doc.toString() : null;`;
+          let eingabe = "Input.insertText";
+          if ((await cdp.evaluate<string | null>(lies)) !== `${N1} Ende`) {
+            // Kam die echte Eingabe nicht im iframe an, dieselbe Änderung als Tipp-Transaktion; das Ereignis für das Plugin ist dasselbe.
+            eingabe = "Transaktion am Editor";
+            await cdp.evaluate(`${CM} if (cm) cm.dispatch({ changes: { from: 0, to: cm.state.doc.length, insert: ${q(`${N1} Ende`)} }, selection: { anchor: ${`${N1} Ende`.length} }, userEvent: "input.type" }); return true;`);
+          }
+          if ((await cdp.evaluate<string | null>(lies)) !== `${N1} Ende`) throw new Vorbedingung("in die Textkarte ließ sich nicht tippen");
+          if (!(await mitschrift()).some((e) => e.art === "text" && e.pfad === null && e.da[0] === true)) throw new Vorbedingung("die Textkarte meldete keine Änderung (editor-change)");
+          // Die Karte bleibt so lange in Bearbeitung, wie das Plugin zum Ersetzen bräuchte.
+          await warte(NACH_PAUSE_MS);
+          const inKarte = await cdp.evaluate<string | null>(lies);
+          await oeffneTipp(notiz, "Konto:\n");
+          await tippe(` ${N1}`, " Ende");
+          await warteEditor(notiz, (t) => maskiert(t) === "Konto: <PH> Ende\n");
+          await sichere(notiz);
+          const kontrolle = platte(notiz);
+          const datei = await warteAuf(() => platte(karte), (t) => t.includes(N1));
+          await cdp.evaluate(`console.error(${q(MARKE)}); return true;`);
+          await warte(200);
+          const zeilen = konsole.slice(ab);
+          if (!zeilen.some((z) => z.includes(MARKE))) throw new Vorbedingung("der Mitschnitt der Konsole sah die eigene Kontrollzeile nicht");
+          const fehler = zeilen.filter((z) => /^(EXCEPTION|ERROR|CONSOLE\.error)/.test(z) && !z.includes(MARKE));
+          return { ok: inKarte === `${N1} Ende` && datei.includes(`${N1} Ende`) && maskiert(datei) === datei && fehler.length === 0 && maskiert(kontrolle) === "Konto: <PH> Ende\n",
+            detail: `Eingabe=${eingabe}, Karte nach der Pause=${q(inKarte)}, Canvas-Datei=${kurz(datei)}, Fehler in der Konsole=${q(fehler)}, Notiz=${kurz(kontrolle)}` };
+        } finally {
+          await cdp.send("Log.disable").catch(() => undefined);
+          await cdp.send("Runtime.disable").catch(() => undefined);
+        }
       });
       await cdp.evaluate(`const p = ${P}; if (p) p.settings.replaceIds = false; return true;`);
 
