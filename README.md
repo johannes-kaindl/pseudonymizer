@@ -27,7 +27,7 @@ This is pseudonymization, not anonymization. The plugin does not claim to anonym
 
 - **Obsidian 1.16.2+**, desktop and mobile.
 - The table is a file with its own extension (`.pseudo`) in your vault, and your sync has to transfer files of that type, or your other devices do not see the table. **With Obsidian Sync, turn on *Sync all other types* under Settings → Sync → Selective sync on every device** and restart Obsidian: by Obsidian's help, Sync transfers only images, audio, videos and PDFs besides notes by default, and the setting does not sync between devices. Measured once with Obsidian Sync from a Mac to an iPhone: a `.pseudo` file did not reach the phone within six days, while its folder did (the selective sync settings were not read). Measured again with the setting on at both devices (Obsidian 1.16.2, Mac and iPhone): the `.pseudo` file reached the phone byte for byte (same length and SHA-256). The plugin cannot check your sync and says so during setup.
-- The plugin makes no network requests.
+- Your text leaves the plugin only if you turn on the model check (off by default). It sends text with placeholders to a language model on this computer and refuses every other address. A local server that forwards on its own is outside what the plugin can see (Ollama models ending in `cloud` are refused). Apart from that the plugin sends no requests of its own; the endpoint and model choice in the settings asks the LLM Endpoint Manager, which may contact the servers you configured there.
 
 ## Install
 

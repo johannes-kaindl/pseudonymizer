@@ -12,7 +12,7 @@ Please do **not** report security vulnerabilities through public issues. Report 
 
 Pseudonymizer is a fully local plugin:
 
-- **No network access.** The plugin makes no outbound requests.
+- **Network only for the optional model check.** Off by default. When you turn it on, note text with placeholders is sent over HTTP to a language model on this computer (loopback addresses only, redirects to another origin are refused, desktop only). A local server that forwards requests itself cannot be detected. The plugin sends no other requests of its own; the endpoint and model choice in the settings asks the LLM Endpoint Manager, which may contact the servers configured there.
 - **No telemetry, no analytics, no remote logging.**
 - **Changes notes** of the vault only when you start an action: pseudonymizing a selection, a note, a folder or the whole vault (which can also rename files), restoring such a run, or importing files. Reading view and Live Preview show the plain text without changing the file.
 - **Outside the vault** (desktop only) it reads the files that lie directly in a source folder named in an import profile. It never writes there.
