@@ -27,8 +27,8 @@ This is pseudonymization, not anonymization. The plugin does not claim to anonym
 
 - **Obsidian 1.16.2+**, desktop and mobile.
 - The table is a file with its own extension (`.pseudo`) in your vault, and your sync has to transfer files of that type, or your other devices do not see the table. **With Obsidian Sync, turn on *Sync all other types* under Settings → Sync → Selective sync on every device** and restart Obsidian: by Obsidian's help, Sync transfers only images, audio, videos and PDFs besides notes by default, and the setting does not sync between devices. Measured once with Obsidian Sync from a Mac to an iPhone: a `.pseudo` file did not reach the phone within six days, while its folder did (the selective sync settings were not read). Measured again with the setting on at both devices (Obsidian 1.15.1, Mac and iPhone): the `.pseudo` file reached the phone byte for byte (same length and SHA-256). The plugin cannot check your sync and says so during setup.
-- The plugin itself sends your text over the network only if you turn on the model check (off by default). It then sends the text, the text properties and the file names of the notes, with placeholders, to a language model on this computer and refuses every other address for it. Names the plugin does not know yet, and values you chose to keep, are in plain text in it, because the model is meant to find what is still missing. A local server that forwards on its own is outside what the plugin can see (Ollama models ending in `cloud` are refused). While the model settings are shown, even with the check off, the plugin may also ask the endpoint in use directly for the type of the server and the models it has loaded; a check asks for the type again before it starts. That endpoint can be on another computer. The request holds no note text, but the API key if the endpoint has one. The endpoint and model choice itself asks the LLM Endpoint Manager, which may contact the servers you configured there.
-- If you save a contact from the review window, its values go in plain text to your address book provider through `calendar-notes`.
+- The plugin itself sends your text over the network only if you turn on the model check (off by default). It then sends the text, the text properties and the file names of the notes and import files, with placeholders, to a language model on this computer and refuses every other address for it. Whatever the plugin has not replaced, such as names it does not know yet or values you chose to keep, is in plain text in it, because the model is meant to find what is still missing. A local server that forwards on its own is outside what the plugin can see (Ollama models ending in `cloud` are refused). While the plugin's settings are open, even with the check off, and during a check, the plugin may also ask the endpoint in use directly for the type of the server and the models it has loaded. That endpoint can be on another computer. The request holds no note text, but the model name and the API key if they are set for the endpoint; if the server redirects it, the key goes along. Endpoint and model come from the LLM Endpoint Manager, which may contact the servers you configured there.
+- If you save a contact from the review window, its values go in plain text to your address book provider through `calendar-notes` and, unless you pseudonymize that address book there, also into a contact note in your vault.
 
 ## Install
 
@@ -78,7 +78,7 @@ Everything below is a command in the command palette. Commands carry an icon, so
 
 **Create a contact.** With `calendar-notes` installed, every person card of the review window carries the button *Create or extend contact*; nothing is written before a preview.
 
-**Model check (off by default).** Under *Settings → Pseudonymizer → Model check*, a local model can look for names that are still unknown during runs over folders and imports; you decide about every finding. It needs the desktop app and an endpoint on this computer (through the LLM Endpoint Manager), and a redirect to another server or port is refused before anything is sent there.
+**Model check (off by default).** Under *Settings → Pseudonymizer → Model check*, a local model can look for names that are still unknown during runs over folders or the whole vault and during imports; you decide about every finding. It needs the desktop app and an endpoint on this computer (through the LLM Endpoint Manager), and a redirect to another server or port is refused before any note text is sent there.
 
 ## Import files from outside the vault
 
@@ -124,7 +124,7 @@ obsidian vault=<vault> pseudonymizer:contains-placeholder file=plain format=json
 **It does not protect against:**
 
 - Someone at your unlocked Obsidian: the display shows the plain text and the commands can hand it out.
-- Obsidian's window snapshot, if Obsidian changes how it copies the window. Obsidian keeps a copy of the visible window in its profile folder; the plugin keeps plain names out of it by showing them in a part of the page that Obsidian does not copy (measured with Obsidian 1.15.1 and 1.16.1). This rests on behaviour of Obsidian that is not part of its plugin API, and there is no warning if a later version changes it. What you type into Obsidian's own search fields is copied, names included.
+- Obsidian's window snapshot, if Obsidian changes how it copies the window. Obsidian keeps a copy of the visible window in its profile folder; the plugin keeps plain names in Reading view, Live Preview and the *Persons and devices* view out of it by showing them in a part of the page that Obsidian does not copy (measured with Obsidian 1.15.1 and 1.16.1). Open windows of the plugin (review, lookup, import, contact, recovery code) are not covered by this. This rests on behaviour of Obsidian that is not part of its plugin API, and there is no warning if a later version changes it. What you type into Obsidian's own search fields is copied, names included.
 - Other plugins in the same Obsidian. The secret storage is shared between plugins, and rendered plain text is in the page.
 - An agent that remote-controls the running Obsidian and reads the screen or the page.
 - Linking by placeholder: the same person carries the same placeholder everywhere, so how often someone appears and who appears together stays visible. The data of a person carry the identifier of the person, so anyone who sees only the files can tell without the table which address, number and mail address belong together. That is intended, and it is a side channel.
@@ -150,7 +150,7 @@ More limits of forgetting:
 
 Settings → Pseudonymizer. Help comes first, then the folder of the table, how copying behaves, the status bar item and which groups of detection rules are on (patterns, salutations and greetings, signature blocks, header lines in the text, postal addresses). Choose the folder before you set up. Changing it later moves nothing, and it must not use a folder whose name starts with a dot.
 
-`data.json` holds settings only, never a name, a value or a placeholder in plain text. The exception list lives in the encrypted table.
+`data.json` holds only settings and checksums of imported files (content, file name, target), never a name, a value or a placeholder in plain text; anyone who guesses a file name exactly can confirm it with them. The exception list lives in the encrypted table.
 
 ## How it works
 
