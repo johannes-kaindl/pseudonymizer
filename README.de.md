@@ -75,6 +75,10 @@ Alles Folgende ist ein Befehl in der Befehlspalette. Jeder Befehl trägt ein Sym
 
 **Ein ganzer Ordner oder der Vault.** Der Reiter **Aktionen** der Pseudonymizer-Ansicht startet einen Lauf über einen Ordner oder den ganzen Vault: Du prüfst alle neuen Funde einmal, siehst eine Vorschau und schreibst dann. Der Lauf wird versiegelt gesichert und lässt sich danach zurückholen. Ein Lauf, der Dateien umbenennen würde, schreibt nichts, solange in Obsidian **Interne Links automatisch aktualisieren** (Einstellungen → Dateien und Links) aus ist.
 
+**Kontakt anlegen.** Ist `calendar-notes` installiert, trägt jede Personenkarte im Prüffenster den Knopf *Als Kontakt anlegen oder ergänzen*; geschrieben wird erst nach einer Vorschau.
+
+**Modell-Prüfung (Vorgabe aus).** Unter *Einstellungen → Pseudonymizer → Modell-Prüfung* kann ein lokales Modell bei Läufen über Ordner und bei Importen nach noch unbekannten Namen suchen; du entscheidest über jeden Fund. Sie braucht die Desktop-App und einen Endpunkt auf diesem Rechner (über den LLM Endpoint Manager), und die Anfrage folgt keiner Weiterleitung.
+
 ## Dateien von außerhalb des Vaults importieren
 
 Nur am Desktop. Transkripte und andere Markdown-Dateien können schon pseudonymisiert in den Vault kommen, so landet ihr Klartext weder im Vault noch in der Dateiwiederherstellung oder im Sync-Verlauf. Lege unter *Einstellungen → Pseudonymizer → Import-Profile* ein Profil an: einen Quellordner außerhalb des Vaults (gelesen werden nur die Dateien direkt darin, sie werden nie geändert), ein Dateimuster und die Regel, ob jede Datei eine neue Notiz wird oder an eine nach Datum und Uhrzeit gefundene Notiz angehängt wird. Gestartet wird mit *Dateien aus einem Ordner importieren* oder im Reiter **Aktionen**. Du prüfst die Funde, kannst in der Vorschau markieren, was nicht gefunden wurde (Person, Organisation, Mail-Adresse, Postadresse, Telefonnummer, IBAN, sonstige Nummer), und vor deiner Bestätigung wird nichts geschrieben. Das Ergebnis lässt sich wie jeder Lauf zurückholen; dabei verschwinden auch die Ordner, die der Import angelegt hat, wenn sie leer sind.
@@ -85,16 +89,17 @@ Eine früher importierte Begleitdatei bekommt ihren Link, wenn die Zusammenfassu
 
 ## Kennnummern
 
-IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer werden erkannt. Die Einstellung *Kennnummern ohne Rückfrage ersetzen* (Vorgabe aus) ersetzt sie ohne Prüffenster. *Kennnummern in einem Ordner ersetzen* und *Kennnummern im ganzen Vault ersetzen* ersetzen nur diese Nummern. Auch eine Ziffernfolge, die zufällig eine gültige Prüfziffer hat, wird ersetzt; der Lauf lässt sich zurückholen.
+IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer werden erkannt. Die Einstellung *Kennnummern ohne Rückfrage ersetzen* (Vorgabe aus) ersetzt sie ohne Prüffenster, auch während du tippst: kurz nach dem Tippen steht in der bearbeiteten Notiz der Platzhalter, und ein Rückgängig holt die Nummern zurück. *Kennnummern in einem Ordner ersetzen* und *Kennnummern im ganzen Vault ersetzen* ersetzen nur diese Nummern. Auch eine Ziffernfolge, die zufällig eine gültige Prüfziffer hat, wird ersetzt; der Lauf lässt sich zurückholen.
 
 ## Kommandozeile
 
-Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allgemeinen Einstellungen einschalten). Die Befehle brauchen Obsidian ab 1.12.2, dieses Plugin ohnehin 1.15.1. Sie laufen gegen die offene Desktop-App, antworten englisch und mit `format=json` als ein JSON-Umschlag mit dem Feld `ok`. In einem Vault, der nicht der Standard-Vault ist, erreicht sie nur `vault=<name>` **an erster Stelle**; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0 und stderr bleibt leer; `obsidian-shell run` macht daraus Exit 20.
+Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allgemeinen Einstellungen einschalten). Die Befehle brauchen Obsidian ab 1.12.2, dieses Plugin ohnehin 1.16.2. Sie laufen gegen die offene Desktop-App, antworten englisch und mit `format=json` als ein JSON-Umschlag mit dem Feld `ok`. In einem Vault, der nicht der Standard-Vault ist, erreicht sie nur `vault=<name>` **an erster Stelle**; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0 und stderr bleibt leer; `obsidian-shell run` macht daraus Exit 20.
 
 | Befehl | Parameter | Was er tut |
 |---|---|---|
 | `pseudonymizer:status` | | Nennt die Befehle und zeigt Zustand (bereit, gesperrt mit Grund, nicht eingerichtet), Schalter, Einstellungen und die Zahl der Gerätedateien, im Zustand bereit auch die der Einträge |
 | `pseudonymizer:contains-placeholder` | `path=` oder `file=` | Liest: ob die Notiz Text in der Form eines Platzhalters enthält. Beurteilt nur die Form und liest keine Tabelle |
+| `pseudonymizer:check-ids` | | Listet die Notizen, in denen eine Kennnummer (IBAN, Steuer-ID, Rentenversicherungsnummer) im Klartext steht, mit der Zahl der Stellen je Notiz; zeigt weder Werte noch Platzhalter |
 | `pseudonymizer:import` | `profile=` | Bereitet den Import eines Profils vor und bittet in Obsidian um die Prüfung; schreibt nie |
 
 Kein Parameter nimmt Klartext, und keine Antwort trägt einen Wert aus Notiz oder Tabelle, einen Platzhalter, eine Zuordnung oder einen Schlüssel. Die Antwort nennt die Notiz mit ihrem Pfad, ein Name im Dateinamen steht also darin. Pseudonymisieren gibt es hier nicht, auch nicht als Vorschau: Eine Antwort, die für vom Aufrufer gewählten Inhalt von der Tabelle abhängt, ließe ihn geratene Werte prüfen.

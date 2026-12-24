@@ -75,6 +75,10 @@ Everything below is a command in the command palette. Commands carry an icon, so
 
 **A whole folder or the vault.** The **Actions** tab of the Pseudonymizer view starts a run over a folder or the whole vault: you review all new findings once, see a preview and then write. The run is saved sealed, so you can restore it afterwards. A run that would rename files writes nothing unless Obsidian's **Automatically update internal links** (Settings → Files and links) is on.
 
+**Create a contact.** With `calendar-notes` installed, every person card of the review window carries the button *Create or extend contact*; nothing is written before a preview.
+
+**Model check (off by default).** Under *Settings → Pseudonymizer → Model check*, a local model can look for names that are still unknown during runs over folders and imports; you decide about every finding. It needs the desktop app and an endpoint on this computer (through the LLM Endpoint Manager), and the request follows no redirect.
+
 ## Import files from outside the vault
 
 Desktop only. Transcripts and other Markdown files can enter the vault already pseudonymized, so their plain text never lands in the vault, in file recovery or in the sync history. Add a profile under *Settings → Pseudonymizer → Import profiles*: a source folder outside the vault (only files directly in it are read, and they are never changed), a file pattern, and whether each file becomes a new note or is appended to an existing note found by date and time. Start it with *Import files from a folder* or on the **Actions** tab. You review the findings, can mark in the preview what was not found (person, organisation, mail address, postal address, phone number, IBAN, other number) and nothing is written before you confirm. The result can be restored like any run, and restoring also removes folders the import created, if they are empty.
@@ -85,7 +89,7 @@ A companion file that was imported earlier gets its link when the summary arrive
 
 ## Identification numbers
 
-IBAN, German tax ID and pension insurance number with a valid check digit are recognized. The setting *Replace identification numbers without asking* (off by default) replaces them without the review window. *Replace identification numbers in a folder* and *… in the whole vault* replace only these numbers. A run of numbers that happens to have a valid check digit is replaced too; restore the run to undo it.
+IBAN, German tax ID and pension insurance number with a valid check digit are recognized. The setting *Replace identification numbers without asking* (off by default) replaces them without the review window, also while you type: shortly after typing, the note you are editing holds the placeholder, and one undo brings the numbers back. *Replace identification numbers in a folder* and *… in the whole vault* replace only these numbers. A run of numbers that happens to have a valid check digit is replaced too; restore the run to undo it.
 
 ## Command line
 
@@ -95,6 +99,7 @@ The plugin adds commands to Obsidian's command line interface (switch it on in O
 |---|---|---|
 | `pseudonymizer:status` | | Lists the commands and shows the state (ready, locked with the reason, not set up), the switches and settings, and counts of device files and, while ready, of entries |
 | `pseudonymizer:contains-placeholder` | `path=` or `file=` | Reads: whether the note holds text in the form of a placeholder. Judges the form alone and reads no table |
+| `pseudonymizer:check-ids` | | Lists the notes that hold an identification number (IBAN, German tax ID, pension insurance number) as plain text, with the number of places per note; shows no value and no placeholder |
 | `pseudonymizer:import` | `profile=` | Prepares the import of a profile and asks for your review in Obsidian; never writes |
 
 `path=` is an exact path from the vault root, `file=` is resolved like a wikilink.
