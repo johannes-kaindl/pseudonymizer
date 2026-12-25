@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/core/api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/core/api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../kit/is-record";
 import {
   PSEUDONYMIZER_API_VERSION,

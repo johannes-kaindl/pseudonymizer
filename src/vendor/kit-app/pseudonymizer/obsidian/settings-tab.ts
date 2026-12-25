@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { visibleVaultFile } from "../../../kit/visible-path";
 import type { PseudonymizerApp } from "./app";
