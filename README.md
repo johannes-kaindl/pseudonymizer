@@ -6,7 +6,9 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE) [![Docs: CC BY-SA 4.0](https://img.shields.io/badge/docs-CC%20BY--SA%204.0-lightgrey.svg)](LICENSE-DOCS) ![Platform](https://img.shields.io/badge/platform-Obsidian%201.16.2%2B%20%C2%B7%20desktop%20%26%20mobile-7c3aed)
 
-<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero.png" width="820" alt="The same note twice: on the left the file in source mode with placeholders, on the right the reading view showing the plain text"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero-clip.webp" width="800" alt="A note named Surprise party, shown twice. The command Pseudonymize this note finds the name Alex Sample, the review window offers Replace. Afterwards the source view above reads Person_6rjt2rwy7w, the reading view below still reads Alex Sample."></p>
+
+<p align="center"><i>Pseudonymize this note</i> finds a name, you confirm it, and the file holds a placeholder. Above is the file in source mode, below the reading view. The pauses are cut for reading.</p>
 
 Agents with file access, sync services, Git remotes and backups see your notes as plain files. Pseudonymizer replaces names, addresses, phone numbers and similar values in those files with placeholders, so that these readers see placeholders and an encrypted table instead of the people. In Obsidian itself the plain text comes back while you read.
 
@@ -54,6 +56,8 @@ Unless the text names a button, a tab or a setting, everything below is a comman
 **A further device.** The device finds device files but no key and reports *Locked*. *Enter recovery code* takes the code (paste it from your password manager), checks the typing check symbol, opens the table and writes this device's own file. *Show recovery code* shows the code again on any unlocked device. A new profile, a new vault ID or a new device means: enter the code once.
 
 **Show plain text.** *Toggle plain text* (and, on desktop, the status bar item) switches the display per device; the state is not synced. The plain text appears in reading view and Live Preview with a dotted underline, and the tooltip names the placeholder. With the cursor or selection on a placeholder in Live Preview, you see the placeholder.
+
+<img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero.png" width="820" alt="The same note twice: on the left the file in source mode with placeholders, on the right the reading view showing the plain text">
 
 **Copy.** By default, copying from the reading view yields placeholders, also where plain text is shown. In the settings, *Copying gives → What I see* turns that around. *Copy with plain text* hands out the plain text; while *Copying gives* is set to *What I see*, the command *Copy with placeholders* is there as well. In the editor both copy the selection, or the whole note if nothing is selected; in the reading view always the whole note. Plain text only goes out when this device can read every placeholder of the text; otherwise nothing is copied and a notice names the placeholders. Forgotten placeholders stay placeholders. Plain text is meant for running text: in link and image targets (except `mailto:`), bare URLs, comments, math, wikilink targets and code in backticks or a fenced block placeholders normally stay, and the notice counts them. The text after `|` in a wikilink becomes plain text. **This does not catch every case, so read the copied text before you paste it into another app.**
 

@@ -6,7 +6,9 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE) [![Docs: CC BY-SA 4.0](https://img.shields.io/badge/docs-CC%20BY--SA%204.0-lightgrey.svg)](LICENSE-DOCS) ![Platform](https://img.shields.io/badge/platform-Obsidian%201.16.2%2B%20%C2%B7%20Desktop%20%26%20Mobil-7c3aed)
 
-<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero.png" width="820" alt="Dieselbe Notiz zweimal: links die Datei im Quelltext mit Platzhaltern, rechts die Lesesicht mit eingeblendetem Klartext"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero-clip.webp" width="800" alt="Eine Notiz namens Surprise party, zweimal gezeigt. Der Befehl „Pseudonymize this note“ findet den Namen Alex Sample, das Prüffenster bietet „Replace“ an. Danach steht oben in der Quellansicht Person_6rjt2rwy7w, unten in der Lesesicht weiterhin Alex Sample (Oberfläche englisch)."></p>
+
+<p align="center"><i>Diese Notiz pseudonymisieren</i> findet einen Namen, du bestätigst ihn, und in der Datei steht ein Platzhalter. Oben die Datei in der Quellansicht, unten die Lesesicht. Die Pausen sind zum Lesen geschnitten.</p>
 
 Agenten mit Dateizugriff, Sync-Dienste, Git-Remotes und Backups sehen deine Notizen als gewöhnliche Dateien. Pseudonymizer ersetzt Namen, Adressen, Telefonnummern und ähnliche Werte in diesen Dateien durch Platzhalter, damit diese Leser Platzhalter und eine verschlüsselte Tabelle sehen statt der Personen. In Obsidian selbst kommt der Klartext beim Lesen zurück.
 
@@ -54,6 +56,8 @@ Alles Folgende ist ein Befehl in der Befehlspalette, außer wo der Text einen Kn
 **Ein weiteres Gerät.** Das Gerät findet Gerätedateien, aber keinen Schlüssel und meldet *Gesperrt*. *Wiederherstellungs-Code eingeben* nimmt den Code (aus dem Passwortmanager einfügen), prüft das Prüfzeichen gegen Tippfehler, öffnet die Tabelle und schreibt die eigene Datei dieses Geräts. *Wiederherstellungs-Code anzeigen* zeigt den Code auf jedem entsperrten Gerät noch einmal. Ein neues Profil, eine neue Vault-ID oder ein neues Gerät heißt: Code einmal eingeben.
 
 **Klartext zeigen.** *Klartext zeigen umschalten* (und am Desktop der Eintrag in der Statusleiste) schaltet die Anzeige je Gerät um; der Stand wird nicht synchronisiert. Der Klartext erscheint in Lesesicht und Live Preview mit gepunkteter Unterstreichung, und der Tooltip nennt den Platzhalter. Liegt in Live Preview der Cursor oder die Auswahl auf einem Platzhalter, siehst du den Platzhalter.
+
+<img src="https://raw.githubusercontent.com/johannes-kaindl/pseudonymizer/main/docs/images/hero.png" width="820" alt="Dieselbe Notiz zweimal: links die Datei im Quelltext mit Platzhaltern, rechts die Lesesicht mit eingeblendetem Klartext">
 
 **Kopieren.** Vorgabe: Kopieren aus der Lesesicht liefert Platzhalter, auch dort, wo Klartext angezeigt wird. In den Einstellungen dreht *Kopieren liefert → Was ich sehe* das um. *Mit Klartext kopieren* gibt den Klartext heraus; steht *Kopieren liefert* auf *Was ich sehe*, kommt der Befehl *Mit Platzhaltern kopieren* dazu. Im Editor kopieren beide die Auswahl, ohne Auswahl die ganze Notiz; in der Lesesicht immer die ganze Notiz. Klartext geht nur hinaus, wenn dieses Gerät jeden Platzhalter des Textes lesen kann; sonst wird nichts kopiert, und eine Meldung nennt die Platzhalter. Vergessene Platzhalter bleiben Platzhalter. Klartext ist für den Fließtext gedacht: In Link- und Bildzielen (außer `mailto:`), nackten URLs, Kommentaren, Mathe, Wikilink-Zielen und Code (in Backticks oder einem Block mit Zaun) bleiben Platzhalter in der Regel stehen, und die Meldung zählt sie. Der Text nach `|` in einem Wikilink wird Klartext. **Das erfasst nicht jeden Fall, lies den kopierten Text also, bevor du ihn in ein anderes Programm einfügst.**
 
