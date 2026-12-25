@@ -165,7 +165,7 @@
         "marked-path",
         "on-disk",
         "placeholder-gap",
-        "edit-confirmed",
+        "edit-confirmed", "editor-write",
         "strict-text"
       ],
       "rewrite": [

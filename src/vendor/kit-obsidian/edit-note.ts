@@ -15,7 +15,7 @@
 // - Weiter Getipptes daneben stört nicht: Geprüft werden die geänderten Zeilen. Hat jemand genau diese inzwischen überschrieben, gilt die Änderung als nicht bestätigt.
 import { TFile, type App } from "obsidian";
 import { editConfirmed, swapConfirmed } from "../kit/edit-confirmed";
-import { NoteNotUtf8Error, type EditFailure } from "../kit/note-edit";
+import { NoteAlteredError, NoteNotUtf8Error, type EditFailure } from "../kit/note-edit";
 import { errorMessage } from "../kit/error-message";
 import { getLang } from "../kit/i18n";
 import { noteName } from "../kit/rel-path";
@@ -34,7 +34,8 @@ export class NoteNotSavedError extends Error {
   constructor(readonly path: string, cause?: unknown) {
     const name = noteName(path), why = cause === undefined ? "" : errorMessage(cause);
     const de = getLang() === "de";
-    super(why !== ""
+    // Der Satz von `NoteAlteredError` steht für sich: „nicht gesichert“ davor lüde ein, den Befehl zu wiederholen, obwohl die Notiz schon geändert ist.
+    super(cause instanceof NoteAlteredError ? why : why !== ""
       ? de ? `Die Änderung an „${name}“ ist nicht gesichert: ${why}` : `The change to “${name}” was not saved: ${why}`
       : de ? `Die Änderung an „${name}“ ist nicht gesichert. Sieh in der Notiz nach und versuch es noch einmal.` : `The change to “${name}” was not saved. Check the note and try again.`, { cause });
     this.name = "NoteNotSavedError";

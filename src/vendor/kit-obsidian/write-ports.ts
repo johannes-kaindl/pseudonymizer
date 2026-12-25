@@ -64,8 +64,22 @@ export function noteNotUtf8Text(path: string): string {
     : `“${name}” is not saved as UTF-8; nothing was written, because its special characters would be lost. Save the file as UTF-8 in another editor.`;
 }
 
+/** Die Meldung, wenn der Editor nach dem Schreiben nicht den geplanten Text trägt (`changed`: auch nicht mehr den alten); in der Sprache des Plugins, mit dem Namen der Notiz. */
+export function noteAlteredText(path: string, changed: boolean): string {
+  const name = noteName(path);
+  if (getLang() === "de") return changed
+    ? `„${name}“ ist geändert, aber anders als geplant, vielleicht hat ein anderes Plugin mitgeschrieben. Sieh in der Notiz nach, oder mach die Änderung rückgängig.`
+    : `„${name}“ ist nicht geändert: Der Editor hat die Änderung abgelehnt, vielleicht wegen eines anderen Plugins.`;
+  return changed
+    ? `“${name}” was changed, but not as intended; another plugin may have added something. Check the note, or undo the change.`
+    : `“${name}” was not changed: the editor refused the change, possibly because of another plugin.`;
+}
+
 const viewsOf = (app: App, path: string, editor: EditorHandle): MarkdownView[] => app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view)
   .filter((view): view is MarkdownView => view instanceof MarkdownView && view.file?.path === path && view.editor === editor);
+
+/** Ist in `view` eine Tabellenzelle zum Tippen offen? Obsidian setzt dafür einen kleinen Editor in die Tabelle. Eine Ansicht, die sich nicht befragen lässt (Nachbau in einem Test), hat keine: Daran darf kein Schreiben scheitern. */
+const cellOpen = (view: { containerEl?: Partial<ParentNode> }): boolean => (view.containerEl?.querySelector?.(".cm-table-widget .cm-editor") ?? null) !== null;
 
 /** Das Eigenschaften-Feld in `view`, in dem die Schreibmarke steht (auch in seinem Namen), sonst `null`. Obsidian führt den Namen an der Zeile klein geschrieben. */
 function openField(view: FileView): { el: HTMLElement; key: string } | null {
@@ -90,9 +104,12 @@ export function obsidianWritePorts(app: App): WritePorts {
     busyText: noteBusyText,
     isUtf8: async (path) => strictText(await app.vault.adapter.readBinary(path)) !== null,
     notUtf8Text: noteNotUtf8Text,
+    alteredText: noteAlteredText,
     async save(path, editor): Promise<void> {
       for (const view of viewsOf(app, path, editor)) await saveSeen(app, view);
     },
+    // Tippt gerade jemand in einer Tabellenzelle, schlösse der Anlass `set` sie, und das Getippte käme nirgends mehr an (25 von 25 Mal, gemessen in 1.16.2, Welle 50).
+    inView: (path, editor) => { const views = viewsOf(app, path, editor); return views.length > 0 && !views.some(cellOpen); },
     // Wie `saveFrontmatter` in Obsidian: `setViewData` geht am Filter des Editors vorbei und zieht die Anzeige der Eigenschaften nach; für ungesichert hält es die Notiz erst mit `requestSave`.
     setText(path, editor, text): void {
       for (const view of viewsOf(app, path, editor)) { view.setViewData(text, false); view.requestSave(); }

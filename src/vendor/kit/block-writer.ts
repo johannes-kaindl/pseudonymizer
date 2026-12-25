@@ -87,6 +87,7 @@ export interface EditorHandle {
     text: string,
     from: { line: number; ch: number },
     to: { line: number; ch: number },
+    origin?: string,
   ): void;
 }
 
@@ -107,9 +108,15 @@ export interface WritePorts {
   isUtf8?(path: string): Promise<boolean>;
   /** Die Meldung dazu in der Sprache der Oberfläche, mit dem Namen der Notiz. */
   notUtf8Text?(path: string): string;
+  /** Die Meldung in der Sprache der Oberfläche, wenn der Editor nach dem Schreiben nicht den geplanten Text trägt, mit dem Namen der Notiz; `changed`: auch nicht mehr den alten. */
+  alteredText?(path: string, changed: boolean): string;
   /** Sichert die Ansicht zu `editor` sofort statt nach Obsidians 2 s. Fehlt der Port, bleibt es bei Obsidians Takt. */
   save?(path: string, editor: EditorHandle): Promise<void>;
-  /** Setzt den Text der Ansicht zu `editor` im Ganzen, an ihm vorbei; die Schreibmarke bleibt an ihrer Stelle, und es gilt als ungesichert. Gefragt, wenn der Editor eine Änderung verworfen hat. */
+  /** Darf mit dem Anlass `set` geschrieben werden? Nur, wenn `editor` zu einem Markdown-Blatt gehört, das `path` zeigt (dessen Ansicht kann `setText` zum Sichern vormerken; der Editor einer Canvas-Karte gehört zu
+   *  keinem), und dort keine Tabellenzelle offen ist: Die schlösse `set`. */
+  inView?(path: string, editor: EditorHandle): boolean;
+  /** Setzt den Text der Ansicht zu `editor` im Ganzen, an ihm vorbei; die Schreibmarke bleibt an ihrer Stelle, und es gilt als ungesichert, auch wenn der Text schon stimmt. Gefragt nach jedem Schreiben mit dem
+   *  Anlass `set`, sonst wenn der Editor eine Änderung verworfen oder verändert hat. */
   setText?(path: string, editor: EditorHandle, text: string): void;
   /** Verlässt das Eigenschaften-Feld, in dem die Schreibmarke steht, wenn sein Wert von `before` nach `after` ein anderer wird; ohne die beiden Texte in jedem Fall. `true`: Es stand eines offen. Was dort
    *  getippt ist, gehört jetzt zum Text der Notiz, und Obsidian sichert es vielleicht gerade: Wer schreibt, beginnt von vorn. */

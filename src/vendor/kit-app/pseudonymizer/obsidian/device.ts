@@ -20,6 +20,9 @@ export interface DeviceState {
   /** Schlüsselbund-Kennungen, unter denen dieses Gerät den Schlüssel abgelegt hat, die jüngste zuerst. */
   readonly keyIds: string[];
   setKeyIds(ids: string[]): void;
+  /** Das Vault-Salz zur jüngsten Kennung (kein Geheimnis), `""` ohne: eine ältere Fassung auf einem anderen Gerät speichert data.json ohne das Feld. */
+  readonly keySalt: string;
+  setKeySalt(salt: string): void;
   /** Kette (hex) des zuletzt abgelegten Schlüssels. */
   readonly ownChain: string | null;
   setOwnChain(chainId: string): void;
@@ -47,6 +50,10 @@ export function createDeviceState(app: App, getRandomValues: RandomFill = (a) =>
     fallback: [],
     parse: (raw) => (Array.isArray(raw) && raw.every((id) => typeof id === "string" && id !== "") ? (raw as string[]) : undefined),
   });
+  const keySalt = store.value<string>("key-salt", {
+    fallback: "",
+    parse: (raw) => (typeof raw === "string" && /^[0-9a-f]{32}$/.test(raw) ? raw : undefined),
+  });
   const ownChain = store.value<string | null>("own-chain", {
     fallback: null,
     parse: (raw) => (typeof raw === "string" && raw !== "" ? raw : undefined),
@@ -54,6 +61,8 @@ export function createDeviceState(app: App, getRandomValues: RandomFill = (a) =>
   return {
     get keyIds(): string[] { return keyIds.get(); },
     setKeyIds: (ids) => { keyIds.set(ids); },
+    get keySalt(): string { return keySalt.get(); },
+    setKeySalt: (salt) => { keySalt.set(salt); },
     get ownChain(): string | null { return ownChain.get(); },
     setOwnChain: (chainId) => { ownChain.set(chainId); },
     get tablesFolder(): string | null { return tablesFolder.get(); },

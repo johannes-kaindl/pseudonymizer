@@ -4,6 +4,7 @@
 // überholter Schlüssel der eigenen Kette (älterer Stand oder durch „Schlüssel ersetzen“ abgelöst), nie der eines anderen Vaults: sonst öffnete der alte Schlüssel weiter, was „Vergessen“ entfernt hat.
 // Der alte Eintrag fällt erst, wenn das neue Salz in data.json steht; scheitert das, wird das Salz im Speicher zurückgenommen und `settle` holt beides nach.
 // Unter der Kennung eines Salzes wird nie der Schlüssel einer fremden Kette überschrieben (kopierter Vault am Telefon): dann entsteht ein neues Salz.
+// Fehlt das Salz in data.json wieder (eine ältere Fassung auf einem anderen Gerät hat sie gespeichert), kommt das zur eigenen Kennung gemerkte zurück: sonst läge nach jedem Neustart eine Kopie des Schlüssels mehr im Schlüsselbund.
 // Reihenfolge beim Lesen: die zuletzt auf diesem Gerät beschriebene Kennung (ein per Sync getauschtes Salz verliert so keinen Schlüssel), die des Salzes, die frühere feste; ein beschädigter Eintrag verdeckt keinen guten dahinter.
 import { ensureVaultSalt, secretIdWithin } from "../../../kit-obsidian/secret-link";
 import { createKeyStore, type KeyReadResult, type KeyStore, type KeyWriteResult } from "../../../kit/key-store";
@@ -20,7 +21,7 @@ export interface VaultKeyStore extends KeyStore {
 
 export interface VaultKeyStorePorts {
   secrets: SecretStore;
-  device: Pick<DeviceState, "keyIds" | "setKeyIds" | "ownChain" | "setOwnChain">;
+  device: Pick<DeviceState, "keyIds" | "setKeyIds" | "keySalt" | "setKeySalt" | "ownChain" | "setOwnChain">;
   /** Das gespeicherte Vault-Salz, `""` ohne. */
   salt(): string;
   /** Setzt das Salz nur im Speicher. */
@@ -38,9 +39,15 @@ export function createVaultKeyStore(ports: VaultKeyStorePorts): VaultKeyStore {
   /** Das Speichern eines neuen Salzes, solange es läuft. */
   let pending: Promise<void> | null = null;
 
-  /** Ein neues Salz: sofort im Speicher, `pending` endet, wenn es in data.json steht. Scheitert das, gilt wieder `before`. */
-  function newSalt(before: string): string {
-    const { salt } = ensureVaultSalt("");
+  /** Das Salz der eigenen jüngsten Kennung, `""` ohne. Es führt nur dorthin, wo `read` über die gemerkte Kennung ohnehin zuerst nachsieht. */
+  const ownSalt = (): string => {
+    const salt = device.keySalt;
+    return salt !== "" && secretIdWithin(KEY_SECRET_PREFIX, "key", salt) === device.keyIds[0] ? salt : "";
+  };
+
+  /** Ein neues (oder das gemerkte eigene) Salz: sofort im Speicher, `pending` endet, wenn es in data.json steht. Scheitert das, gilt wieder `before`. */
+  function newSalt(before: string, remembered = ""): string {
+    const { salt } = ensureVaultSalt(remembered);
     ports.setSalt(salt);
     const saving: Promise<void> = ports.saveSalt().then(
       () => { if (pending === saving) pending = null; },
@@ -68,7 +75,7 @@ export function createVaultKeyStore(ports: VaultKeyStorePorts): VaultKeyStore {
   /** Die Kennung, unter die `content` gehört. `saved` ist `null`, wenn ihr Salz schon gespeichert ist. */
   const target = (content: RecoveryCodeContent): { id: string; saved: Promise<void> | null } => {
     const current = ports.salt();
-    let salt = current === "" ? newSalt(current) : ensureVaultSalt(current).salt;
+    let salt = current === "" ? newSalt(current, ownSalt()) : ensureVaultSalt(current).salt;
     let id = secretIdWithin(KEY_SECRET_PREFIX, "key", salt);
     if (occupiedByOther(id, content)) {
       salt = newSalt(salt);
@@ -116,6 +123,7 @@ export function createVaultKeyStore(ports: VaultKeyStorePorts): VaultKeyStore {
     const failed = at(id).write(content);
     if (failed !== undefined) return failed;
     device.setKeyIds([id, ...device.keyIds.filter((other) => other !== id)]);
+    device.setKeySalt(ports.salt());
     if (saved === null) { retire(id, content); return; }
     // Der Aufrufer leert seinen Schlüssel nach dem Aufruf: für später eine Kopie.
     const later = { chainId: Uint8Array.from(content.chainId), stand: content.stand, key: Uint8Array.from(content.key) };
