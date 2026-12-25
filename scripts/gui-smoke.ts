@@ -56,15 +56,15 @@ const PUNKTE_NEU = {
   t5: "T5 Lange Notiz mit 60 Ersätzen: einen Platzhalter löschen und dieselbe Nummer zügig neu tippen, sie wird wieder ersetzt",
   t6: "T6 Vier Nummern einfügen und ersetzen lassen, einmal Cmd+Z: alle vier sind zurück und bleiben, eine danach getippte wird ersetzt (Positivkontrolle)",
   t7: "T7 Zwei Bereiche derselben Notiz: genau ein Ersetzen, nach Cmd+Z zeigen beide die Nummer und sie bleibt, eine danach getippte wird einmal ersetzt (Positivkontrolle)",
-  t8: "T8 In B tippen und in der Tipp-Pause im selben Tab zu A wechseln und zurück: A bleibt byte-gleich, obwohl dort eine Nummer steht; weitergetippt wird in B und zuletzt in A ersetzt (Positivkontrolle)",
-  t9: "T9 Tab in der Tipp-Pause schließen: die Datei behält die Nummer, der Lauf „nur Kennnummern“ über den Ordner findet und ersetzt sie",
+  t8: "T8 In B tippen und in der Tipp-Pause im selben Tab zu A wechseln und zurück: die Nummer in B wird beim Wechsel ersetzt, A bleibt byte-gleich, obwohl dort eine Nummer steht; zuletzt in A getippt wird auch dort ersetzt (Positivkontrolle)",
+  t9: "T9 Tab in der Tipp-Pause schließen: die Nummer wird noch ersetzt; der Lauf „nur Kennnummern“ über den Ordner nennt danach nur die Notiz, die nie offen war, und ersetzt dort",
   t10: "T10 Canvas-Textkarte: eine getippte Nummer bleibt in der Datei, kein Fehler in der Konsole; in einer Notiz wird dieselbe Nummer ersetzt (Positivkontrolle)",
   im: "IM Import-Vorschau: eine nur teilweise geltende Markierung steht mit „Remove mark“ in der Vorschau, der Knopf nimmt die Gruppe weg, Abbrechen schreibt nichts",
   ci: "CI CLI check-ids: nennt die Notiz mit einer IBAN im Klartext und die Zahl, gibt weder Nummer noch Platzhalter aus",
   mp: "MP Modell-Prüfung auf Deutsch: Bereich mit Schalter (aus per Voreinstellung, wirkt auf die Einstellung) und Endpunkt-/Modellwahl ist gezeichnet; Bild selbst anzusehen",
   us: "US Diese Notiz pseudonymisieren mit `_Name_` und `__Name__` eines bekannten Umlaut-Namens: ersetzt wird mit `*` bzw. `**`, der Rückweg liefert den Namen",
   nd: "ND Bekannter Umlaut-Name in zerlegter Schreibweise (NFD): im Notiztext ersetzt und im Dateinamen-Teil (API, `kind: filename`) ersetzt",
-  uv: "UV `Name:_____Name` und `_Name_` im Frontmatter bleiben unverändert, der Name im Text derselben Frontmatter-Notiz wird ersetzt",
+  uv: "UV `Name:_____Name` und `_Name_` im Frontmatter: ersetzt wird nur der Name, die Unterstriche bleiben, und der Rückweg stellt beide Notizen byte-gleich her",
   nv: "NV Ordner-Lauf, verschriebener bekannter Name (Tomas Schmitt zu Thomas Schmidt): die Karte zeigt „ähnlich wie“, kein Kästchen, Vorgabe „Nicht übernehmen“; ohne Wahl bleiben Datei und Tabelle, „Ersetzen“ ersetzt die Schreibung, Zurückholen stellt sie byte-gleich her; Bild selbst anzusehen",
 } as const;
 
@@ -2726,12 +2726,12 @@ async function main(): Promise<void> {
         await warteEditor(b, (t) => maskiert(t) === "Alt <PH> Ende mehr\n");
         await sichere(b);
         const a3 = platte(a);
-        return { ok: a1 === textA && b1 === `Konto: ${N1} Ende\n` && a2 === textA && maskiert(b2) === "Konto: <PH> Ende weiter\n" && maskiert(a3) === "Alt <PH> Ende mehr\n",
+        return { ok: a1 === textA && maskiert(b1) === "Konto: <PH> Ende\n" && a2 === textA && maskiert(b2) === "Konto: <PH> Ende weiter\n" && maskiert(a3) === "Alt <PH> Ende mehr\n",
           detail: `gewechselt ${abstand} ms nach der letzten Änderung; A nach der Pause=${kurz(a1)}, B=${kurz(b1)}; zurück und weitergetippt: A=${kurz(a2)}, B=${kurz(b2)}; zuletzt in A getippt=${kurz(a3)}` };
       });
 
       await tippPunkt(PUNKTE_NEU.t9, [N1], async () => {
-        const rel = `${LAUF_ORDNER}/Smoke-T9.md`;
+        const rel = `${LAUF_ORDNER}/Smoke-T9.md`, nieOffen = `${LAUF_ORDNER}/Smoke-T9-zu.md`;
         await cdp.evaluate(`if (!app.vault.getAbstractFileByPath(${q(LAUF_ORDNER)})) await app.vault.createFolder(${q(LAUF_ORDNER)}); return true;`);
         await oeffneTipp(rel, "Konto:\n");
         await tippe(` ${N1}`, " Ende");
@@ -2740,6 +2740,7 @@ async function main(): Promise<void> {
         const abstand = inDerPause(await mitschrift(), zu.t, "das Schließen");
         await warte(NACH_PAUSE_MS);
         const geschlossen = platte(rel);
+        await cdp.evaluate(LEGE_NOTIZ_AN(nieOffen, `Konto: ${N1} Ende\n`));
         // Der Lauf über den Ordner, Fenster wie in BV; er fragt nichts, die Vorschau nennt die Notiz.
         const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
         const ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((e) => e.textContent.trim() === ${q(LAUF_ORDNER)}) || null)`;
@@ -2749,11 +2750,11 @@ async function main(): Promise<void> {
         const filter = gewaehlt ? await pollUntil<string>(cdp, TITEL("Narrow the run"), TIPP_FRIST, 150) : null;
         const geprueft = filter ? await klickeKnopf(cdp, "Check") : false;
         const vorschau = geprueft ? await pollUntil<string>(cdp, TITEL("Preview of the run"), TIPP_FRIST, 150) : null;
-        const gefunden = vorschau !== null && vorschau.includes(rel) && vorschau.includes("1 note will be changed");
+        const gefunden = vorschau !== null && vorschau.includes(nieOffen) && !vorschau.includes(rel) && vorschau.includes("1 note will be changed");
         const schreiben = gefunden ? await klickeKnopf(cdp, "Write 1 note") : false;
-        const nachher = schreiben ? await warteAuf(() => platte(rel), (t) => maskiert(t) === "Konto: <PH> Ende\n") : platte(rel);
-        return { ok: geschlossen === `Konto: ${N1} Ende\n` && gefunden && maskiert(nachher) === "Konto: <PH> Ende\n",
-          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Vorschau nennt die Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
+        const nachher = schreiben ? await warteAuf(() => platte(nieOffen), (t) => maskiert(t) === "Konto: <PH> Ende\n") : platte(nieOffen);
+        return { ok: maskiert(geschlossen) === "Konto: <PH> Ende\n" && gefunden && maskiert(nachher) === "Konto: <PH> Ende\n",
+          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Vorschau nennt nur die andere Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
       });
 
       await tippPunkt(PUNKTE_NEU.t10, [N1], async () => {
@@ -3046,8 +3047,10 @@ async function main(): Promise<void> {
           const a = await notizLauf("Smoke-Linie.md", linie);
           const fm = `---\ntitle: _${UMLAUT}_\n---\nGestern sprach ${UMLAUT} lange.\n`;
           const b = await notizLauf("Smoke-FM.md", fm);
-          const fmOk = new RegExp(`^---\\ntitle: _${UMLAUT}_\\n---\\nGestern sprach ${ID_PH} lange\\.\\n$`).test(b.nachher);
-          return { ok: bekannt && a.nachher === linie && a.notice !== null && fmOk, detail: `bekannt=${bekannt}, Linie: Datei=${q(a.nachher)}, Notice=${q(a.notice)}; Frontmatter: Datei=${q(b.nachher)}, Notice=${q(b.notice)}` };
+          const linieOk = new RegExp(`^Name:_____${ID_PH}\\n$`).test(a.nachher);
+          const fmOk = new RegExp(`^---\\ntitle: _${ID_PH}_\\n---\\nGestern sprach ${ID_PH} lange\\.\\n$`).test(b.nachher);
+          const zurueck = [linieOk ? await restoreText(a.nachher) : "", fmOk ? await restoreText(b.nachher) : ""];
+          return { ok: bekannt && linieOk && fmOk && zurueck[0] === linie && zurueck[1] === fm, detail: `bekannt=${bekannt}, Linie: Datei=${q(a.nachher)}, Notice=${q(a.notice)}; Frontmatter: Datei=${q(b.nachher)}, Notice=${q(b.notice)}; restore=${q(zurueck)}` };
         });
       } finally {
         await neuLaden(vorherSprache);
