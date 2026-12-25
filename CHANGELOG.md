@@ -38,6 +38,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - If you keep typing without a pause while a name is being replaced, the plugin can report that nothing was replaced. The name is still there then; run the command again.
 - If the same note is open in two windows and you type in tables in both, a table bar can get lost in rare cases when a name is replaced.
+- **Copy with plain text**: in technical notes, for example with templates, HTML or formulas, more placeholders stay than before. Code that is only indented by four spaces counts as text.
 - In an open canvas card, replacing text at the end of the line directly above a table can add an empty line before the table and report that the note could not be written, although the text was replaced.
 
 **Before you go back to 0.7.3 or earlier:** If you replaced the key with 0.8.0, the older version is locked on that device until you enter the current recovery code.
