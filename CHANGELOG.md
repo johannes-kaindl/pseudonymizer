@@ -59,13 +59,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 **Notes changed by 0.7.2 or earlier:** If a note has lines that start with a number and a full stop, for example dates, check these numbers. They may have changed if the note was open. The plugin does not repair them on its own:
 
-- After a folder or vault run: run **Restore run** and choose the run. The window lists the note as "changed since"; tick it. The note is then exactly as it was before the run, with its plain text and without anything you changed in it since. Pseudonymize it again afterwards. This works as long as the run is still in the list.
+- After a folder or vault run: run **Restore run** and choose the run. The window lists the note as "changed since"; tick it. The note is then exactly as it was before the run, with its plain text and without anything you changed in it since. Pseudonymize it again afterwards. This works as long as the run is still in the list and neither a person has been forgotten nor the key replaced since; after that the list shows the run as "No longer readable".
 - After **Pseudonymize this note** or **Pseudonymize selection**: the old numbers are only in an earlier version of the note, for example in a backup or in the core plugin **File recovery**.
 
 ### Known limits
 
 - A folder or vault run and an import count a note that could not be saved as an error, but do not name it. If a run reports errors, make sure that Obsidian can save, close your open notes and run it again. While such a note stays open, a second run does not count it as an error any more, although the file still holds the plain text.
 - If the cursor is in the replaced property in the **File properties** view in the sidebar, Obsidian still saves the old value when you leave the field. Run the command with the cursor in the note.
+- New in 0.7.3: if you keep typing in a table cell while the plugin replaces a name in that very cell, Obsidian closes the cell, and what you type is lost until you click into the note again. 0.7.2 kept what you typed, but could leave the name in place and still report success. The same loss happens, as in 0.7.2, if the plugin replaces names both above and below the cell. Click out of the table before you pseudonymize.
 - If another plugin changes an open note at the very moment Pseudonymizer writes to it, the message can be wrong: it says "The note could not be written. It is unchanged" or, for a selection, "That did not work.", although the note was changed. Look into the note before you run the command again; Obsidian's Undo takes the change back.
 - If a letter or a digit touches a replaced number or address without a space, for example an IBAN with the BIC right behind it, the plugin does not recognize the placeholder there: it neither shows nor restores the value. The value is not lost. Put a space next to the placeholder, and it works again.
 - A known name that starts or ends with a character other than a letter, a digit or a full stop, for example a name in quotation marks or with an addition in brackets, is not found in a text.
