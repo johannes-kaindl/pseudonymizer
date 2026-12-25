@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Engine, TransformScope } from "../core/engine";
 import type { MemoryTable } from "../core/memory-table";
 import type { PluginState } from "../core/status";

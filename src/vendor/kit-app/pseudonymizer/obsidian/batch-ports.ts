@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/batch-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Obsidian-Seite des Laufs über viele Notizen: Dateiliste mit Tags und Eigenschaften, Schreib-Ports, Umbenennen mit Link-Nachzug.
 import { getAllTags, parseYaml } from "obsidian";
 import type { App } from "obsidian";

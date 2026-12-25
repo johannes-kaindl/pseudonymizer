@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/pure/regex-evaluate.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.1, src/ts/pure/regex-evaluate.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: obsidian-plugins `obsidian-kit/src/apps/transmute/core/regex/evaluate.ts`, moved for the second user (the pseudonymizer). The code is the
 // original's.
 import { compileRule, isMultilinePattern, type ReplacementRule, type RuleProblem } from "./regex-compile";

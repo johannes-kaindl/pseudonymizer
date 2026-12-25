@@ -45,19 +45,10 @@ const COMMAND_IDS = [
   "pseudonymize-folder", "pseudonymize-vault", "restore-run", "import-files", "replace-ids-folder", "replace-ids-vault",
 ] as const;
 
-const PUNKTE_NEU = {
-  kk: "KK Prüffenster ohne calendar-notes: die Personenkarte trägt keinen Kontakt-Knopf",
-  ti: "TI Kennnummer tippen (Ersetzen ohne Rückfrage an): die Datei trägt den Platzhalter statt der Nummer, Cmd+Z stellt die Nummer wieder her und sie bleibt stehen",
-  tt: "TT Kennnummer in einer Tabellenzelle der Live Preview tippen: die Datei trägt den Platzhalter in der Zelle, die Tabelle bleibt eine Tabelle",
-  im: "IM Import-Vorschau: eine nur teilweise geltende Markierung steht mit „Remove mark“ in der Vorschau, der Knopf nimmt die Gruppe weg, Abbrechen schreibt nichts",
-  ci: "CI CLI check-ids: nennt die Notiz mit einer IBAN im Klartext und die Zahl, gibt weder Nummer noch Platzhalter aus",
-  mp: "MP Modell-Prüfung auf Deutsch: Bereich mit Schalter (aus per Voreinstellung, wirkt auf die Einstellung) und Endpunkt-/Modellwahl ist gezeichnet; Bild selbst anzusehen",
-} as const;
-
 const PUNKTE = [
   "0 Plugin geladen (Restricted-Mode-Guard)",
   "C Neunzehn Befehle mit Symbol in app.commands.commands",
-  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Import, Import profiles, Model check, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+  "ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Import, Import profiles, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
   "ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)",
   "A API v1: version 1 und status().state not-set-up",
   "T transform ohne Einrichtung liefert { error: not-ready }",
@@ -113,12 +104,6 @@ const PUNKTE = [
   "AP7 Bilder der Reiter Personen und Ausnahmen (Desktop) und Tippflächen von mindestens 44 px am Telefon (nachgestellt über die Körperklasse is-mobile); die Bilder sind selbst anzusehen",
   "AK Reiter Aktionen: die Knöpfe für Ordner und Vault und die Liste der Läufe; Bild selbst anzusehen",
   "BV Lauf über einen Ordner: Eingrenzen, Gesamtprüfung, Vorschau (ändert noch nichts), Schreiben ersetzt den Fund, die Liste führt den Lauf und Zurückholen stellt die Notiz byte-gleich her; Bild der Vorschau selbst anzusehen",
-  PUNKTE_NEU.kk,
-  PUNKTE_NEU.ti,
-  PUNKTE_NEU.tt,
-  PUNKTE_NEU.im,
-  PUNKTE_NEU.ci,
-  PUNKTE_NEU.mp,
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -779,15 +764,13 @@ async function main(): Promise<void> {
     {
       const einstDir = mkdtempSync(join(tmpdir(), "pseu-einst-"));
       // Die Seite liegt unter der Schwelle der Kit-Übersicht: alles auf einer Seite mit Abschnitten, Überschriften und Zeilen in einer Folge.
-      const ABSCHNITTE = ["Copying", "Detection rules", "Runs over folders", "Import", "Import profiles", "Model check", "Storage", "Appearance"];
-      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Replace identification numbers without asking", "Pattern file", "Runs over folders", "Leave out", "Import", "Files from outside the vault", "Import profiles", "No import profiles yet.", "Model check", "Check with a local model", "Model", "", "Family: not detected yet · Backend: not detected yet", "Structured", "Temperature (temperature)", "Nucleus sampling (top_p)", "Top-k sampling (top_k)", "Minimum probability (min_p)", "Presence penalty (presence_penalty)", "Thinking effort (reasoning_effort)", "Token budget (max_tokens)", "Random seed (seed)", "Last request", "Storage", "Folder of the table", "Appearance", "Status bar"];
+      const ABSCHNITTE = ["Copying", "Detection rules", "Runs over folders", "Import", "Import profiles", "Storage", "Appearance"];
+      const ZEILEN = ["Help", "Copying", "Copying gives", "Detection rules", "Patterns", "Salutations and greetings", "Signature blocks", "Header lines in the text", "Postal addresses", "Replace identification numbers without asking", "Pattern file", "Runs over folders", "Leave out", "Import", "Files from outside the vault", "Import profiles", "No import profiles yet.", "Storage", "Folder of the table", "Appearance", "Status bar"];
       const TAB = `app.setting.activeTab && app.setting.activeTab.id === ${q(PLUGIN_ID)} ? app.setting.activeTab.containerEl : null`;
       const NAMEN = `const c = ${TAB}; if (!c) return null; const n = Array.from(c.querySelectorAll(".setting-item-name, .setting-item-heading .setting-item-name")).filter((e, i, a) => a.indexOf(e) === i).map((e) => e.textContent.trim()); return n.length ? n : null;`;
       let abschnitte: string[] = [];
       const oeffne = async (): Promise<string[] | null> => {
-        // Ohne geladenes Plugin (Gegenprobe) gibt es den Tab nicht: der Punkt ist dann rot, der Lauf bricht nicht ab.
-        const e = await oeffnePluginEinstellungen(cdp, PLUGIN_ID).catch(() => null);
-        if (e === null) return null;
+        const e = await oeffnePluginEinstellungen(cdp, PLUGIN_ID);
         abschnitte = e.lage.bereiche.map((b) => b.name);
         // Das Fenster bleibt offen (geschlossen wird mit `schliesseEinstellungen`); nur die zweite Verbindung zu einem eigenen Einstellungs-Fenster geht zu.
         if (e.eigenesFenster) (e.sicht as Cdp).close();
@@ -860,7 +843,7 @@ async function main(): Promise<void> {
       record("ET Einstellungsseite am Telefon (nachgestellt): beide Knöpfe des Segment-Schalters „Copying gives“ liegen im Rahmen des Schalters und sind ohne Verschieben des Rahmens treffbar (messeErreichbarkeit ohne scrollIntoView)", drin && erreichbar?.urteil === "gruen",
         `Rahmen=${q(rahmenLage && [rahmenLage.l, rahmenLage.r])}, Knöpfe=${q(tasten.map((k) => [k.text, k.l, k.r]))}, Erreichbarkeit=${q(erreichbar && [erreichbar.urteil, erreichbar.detail])}`);
       const bildOk = bilder.length === 4 && bilder.every((p) => statSync(p).size > 5000);
-      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Import, Import profiles, Model check, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
+      record("ES Einstellungsseite (deklarativ, Floor 1.15.1): die Hilfe-Zeile zuerst, dann die Abschnitte Copying, Detection rules, Runs over folders, Import, Import profiles, Storage und Appearance mit ihren Zeilen in fester Reihenfolge, ein Schalter und der Segment-Schalter wirken auf die Einstellungen, Schließen und Neuöffnen verdoppelt nichts; Bilder hell, dunkel und am Telefon (Körperklassen is-phone und is-mobile, schmalstes Fenster) mindestens 44 px hoch und ohne waagrechten Überlauf; die Bilder sind selbst anzusehen",
         q(abschnitte) === q(ABSCHNITTE) && q(namen) === q(ZEILEN) && q(zweit) === q(ZEILEN) && q(regel) === q([true, false, true]) && q(wege) === q(["placeholder", "as-shown", "placeholder"])
           && bildOk && telefon !== null && telefon.hoehen.length === 2 && telefon.hoehen.every((h) => h >= 44) && telefon.ueberlauf <= 1,
         `Abschnitte=${q(abschnitte)}, Zeilen=${q(namen)}, nach Neuöffnen=${zweit ? zweit.length : "-"}, Schalter=${q(regel)}, Segment=${q(wege)}, Telefon=${q(telefon)}, Bilder=${bilder.join(" ")}`);
@@ -2273,180 +2256,6 @@ async function main(): Promise<void> {
         `Eingrenzen=${q(Boolean(filter))}, Prüfung=${q(Boolean(pruefung))}, Vorschau=${q(vorschau ? vorschau.slice(0, 200) : null)}, unberührt vor Schreiben=${unberuehrt}, geschrieben=${geschrieben}, nachher=${q(nachher)}, ersetzt=${ersetzt}, Zurückholen-Knöpfe=${q(frage)}, byte-gleich=${danach === vorher}, Bild=${bildVorschau}`);
       await schliesseDialog(cdp);
       await clearNotices(cdp);
-    }
-    // --- KK / TI / TT / IM / CI / MP (0.8: Kontakt, Tippen, Import-Markierung, CLI, Modell-Prüfung) ---
-    console.log("\nKK/TI/TT/IM/CI/MP · Neues seit 0.7");
-    {
-      const bilder = args.value("bilder") ?? mkdtempSync(join(tmpdir(), "pseu-neu-"));
-      mkdirSync(bilder, { recursive: true });
-      const warte = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-      const IBAN = "DE89 3704 0044 0532 0130 00";
-      const IBAN_RE = /DE89\s*3704\s*0044\s*0532\s*0130\s*00/;
-      const PH = /\b[A-Za-z]+_[0-9a-z]{10}\b/;
-      const platte = (rel: string): string => { const f = join(info.basePath, rel); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
-      const warteAuf = async (lies: () => string, ok: (t: string) => boolean): Promise<string> => {
-        let t = lies();
-        for (let i = 0; i < 48 && !ok(t); i++) { await warte(250); t = lies(); }
-        return t;
-      };
-      const punkt = async (name: (typeof PUNKTE)[number], lauf: () => Promise<{ ok: boolean; detail: string }>): Promise<void> => {
-        try { const r = await lauf(); record(name, r.ok, r.detail); } catch (e) { record(name, false, `Ausnahme: ${(e as Error).message}`); }
-        try { await schliesseDialog(cdp); await cdp.evaluate(SCHLIESSE_NOTIZEN); await clearNotices(cdp); } catch { /* Aufräumen */ }
-      };
-      const taste = async (key: string, code: string, vk: number, modifiers: number): Promise<void> => {
-        await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: vk, modifiers });
-        await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk, modifiers });
-      };
-
-      await punkt(PUNKTE_NEU.kk, async () => {
-        const anfrage = PRUEF_ANFRAGE("Hallo Clara Neumannfeld,\nbis bald.", "smoke-kontakt", true);
-        const fremd = await cdp.evaluate<boolean>(`return Boolean(app.plugins.plugins["calendar-notes"]);`);
-        await cdp.evaluate(`void ${P}.api.transform(${anfrage}); return true;`);
-        const karten = await pollUntil<number>(cdp, `const n = document.querySelectorAll(".modal.pseu-review-modal .okit-review-card").length; return n ? n : null;`, 10_000, 250);
-        const knoepfe = await cdp.evaluate<number>(`return document.querySelectorAll(".pseu-review-contact").length;`);
-        // Übernehmen: die Person steht danach in der Tabelle (Grundlage für IM).
-        const uebernommen = karten ? await clickReal(cdp, LETZTER_KNOPF) : false;
-        await warte(1500);
-        return { ok: !fremd && karten === 1 && knoepfe === 0 && uebernommen, detail: `calendar-notes da=${fremd}, Karten=${q(karten)}, Kontakt-Knöpfe=${knoepfe}, übernommen=${uebernommen}` };
-      });
-
-      const tippNotiz = async (pfad: string, inhalt: string): Promise<boolean> => {
-        await cdp.evaluate(LEGE_NOTIZ_AN(pfad, inhalt));
-        return oeffneNotiz(cdp, pfad, "source", 0, false);
-      };
-
-      await punkt(PUNKTE_NEU.ti, async () => {
-        const pfad = "Smoke-Tippen.md";
-        await cdp.evaluate(`${P}.settings.replaceIds = true; return true;`);
-        const offen = await tippNotiz(pfad, "Konto:\n");
-        await cdp.evaluate(`const l = ${BLATT(pfad)}; l.view.editor.focus(); l.view.editor.setCursor({ line: 0, ch: 6 }); return true;`);
-        await warte(500);
-        await cdp.send("Input.insertText", { text: ` ${IBAN}` });
-        await cdp.send("Input.insertText", { text: " Ende" });
-        const ersetzt = await warteAuf(() => platte(pfad), (t) => PH.test(t) && !IBAN_RE.test(t));
-        const okErsetzt = PH.test(ersetzt) && !IBAN_RE.test(ersetzt);
-        await taste("z", "KeyZ", 90, 4);
-        const zurueck = await warteAuf(() => platte(pfad), (t) => IBAN_RE.test(t));
-        await warte(4000);
-        const bleibt = platte(pfad);
-        return { ok: offen && okErsetzt && IBAN_RE.test(zurueck) && IBAN_RE.test(bleibt) && !PH.test(bleibt), detail: `nach Tippen=${q(ersetzt)}, nach Cmd+Z=${q(zurueck)}, 4 s später=${q(bleibt)}` };
-      });
-
-      await punkt(PUNKTE_NEU.tt, async () => {
-        const pfad = "Smoke-Tabelle.md";
-        await cdp.evaluate(`${P}.settings.replaceIds = true; return true;`);
-        const offen = await tippNotiz(pfad, "| Feld | Wert |\n| --- | --- |\n| Konto |  |\n\nEnde\n");
-        const ZELLE = `(document.querySelectorAll('[data-pseu-smoke="${pfad}"] .cm-table-widget tbody tr td')[1] || null)`;
-        const da = await pollUntil<boolean>(cdp, `return ${ZELLE} ? true : null;`, 8000, 250);
-        const geklickt = da ? await clickReal(cdp, ZELLE) : false;
-        await warte(500);
-        await cdp.send("Input.insertText", { text: IBAN });
-        await warte(500);
-        // Aus der Zelle heraus: in die Zeile „Ende“ klicken.
-        const raus = await clickReal(cdp, `(Array.from(document.querySelectorAll('[data-pseu-smoke="${pfad}"] .cm-line')).find((e) => e.textContent.trim() === "Ende") || null)`);
-        const danach = await warteAuf(() => platte(pfad), (t) => PH.test(t) && !IBAN_RE.test(t));
-        const zeile = danach.split("\n").find((z) => z.startsWith("| Konto")) ?? "";
-        return { ok: offen && geklickt && raus && PH.test(zeile) && !IBAN_RE.test(danach) && /^\| Konto\s*\| [A-Za-z]+_[0-9a-z]{10}\s*\|$/.test(zeile), detail: `Zelle geklickt=${geklickt}, hinaus=${raus}, Datei=${q(danach)}` };
-      });
-      await cdp.evaluate(`const p = ${P}; if (p) p.settings.replaceIds = false; return true;`);
-
-      await punkt(PUNKTE_NEU.im, async () => {
-        const quelle = mkdtempSync(join(tmpdir(), "pseu-import-"));
-        writeFileSync(join(quelle, "Smoke-Import.md"), "Heute war Clara Neumannfeld Zorbel da.\n");
-        const profil = { name: "Smoke", sourceFolder: quelle, pattern: "*.md", targetFolder: "Smoke-Import", rule: "new", searchFolders: [], dateField: "date", timeField: "", windowMinutes: 30, heading: "", listField: "source", linkPattern: "", template: "", fallbackFolder: "", imported: [] };
-        await cdp.evaluate(`${P}.settings.importProfiles = [${q(profil)}]; app.commands.executeCommandById(${q(`${PLUGIN_ID}:import-files`)}); return true;`);
-        const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
-        const KNOPF = (re: string): string => `(Array.from((Array.from(document.querySelectorAll(".modal")).pop() || document.createElement("div")).querySelectorAll("button")).find((b) => ${re}.test(b.textContent.trim())) || null)`;
-        const vorschau1 = await pollUntil<string>(cdp, TITEL("Preview of the import"), 15_000, 250);
-        const mehr = vorschau1 ? await clickReal(cdp, KNOPF("/^Mark more names/")) : false;
-        const marke = mehr ? await pollUntil<string>(cdp, TITEL("Mark more names"), 8000, 200) : null;
-        if (marke) {
-          await cdp.evaluate(`Array.from(document.querySelectorAll(".modal")).pop().querySelector('input[type="text"]').focus(); return true;`);
-          await cdp.send("Input.insertText", { text: "Clara Neumannfeld Zorbel" });
-          await clickReal(cdp, KNOPF("/^Add$/"));
-        }
-        const hinweis = marke ? await pollUntil<string>(cdp, NOTICE_MIT("only partly stands free"), 8000, 200) : null;
-        await clearNotices(cdp);
-        if (marke) await clickReal(cdp, KNOPF("/^Cancel$/"));
-        const vorschau2 = await pollUntil<string>(cdp, `const m = Array.from(document.querySelectorAll(".modal")).pop(); return m && m.textContent.includes("Marks that only partly apply") ? m.textContent : null;`, 10_000, 250);
-        if (vorschau2) writeFileSync(join(bilder, "import-teilmarkierung.png"), await capture(cdp, undefined, 1));
-        const entfernt = vorschau2 ? await clickReal(cdp, KNOPF("/^Remove mark$/")) : false;
-        const vorschau3 = entfernt ? await pollUntil<string>(cdp, `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === "Preview of the import" && !m.textContent.includes("Marks that only partly apply") ? m.textContent : null;`, 10_000, 250) : null;
-        if (vorschau3) writeFileSync(join(bilder, "import-ohne-markierung.png"), await capture(cdp, undefined, 1));
-        const zu = vorschau3 ? await clickReal(cdp, KNOPF("/^Cancel$/")) : false;
-        await warte(800);
-        const geschrieben = existsSync(join(info.basePath, "Smoke-Import"));
-        await cdp.evaluate(`${P}.settings.importProfiles = []; return true;`);
-        rmSync(quelle, { recursive: true, force: true });
-        return { ok: Boolean(vorschau1) && mehr && Boolean(marke) && Boolean(hinweis) && Boolean(vorschau2) && entfernt && Boolean(vorschau3) && zu && !geschrieben,
-          detail: `Vorschau=${Boolean(vorschau1)}, Markieren=${Boolean(marke)}, Hinweis=${Boolean(hinweis)}, Gruppe da=${q(vorschau2 ? vorschau2.slice(0, 300) : null)}, entfernt=${entfernt}, ohne Gruppe=${Boolean(vorschau3)}, abgebrochen=${zu}, Zielordner entstanden=${geschrieben}, Bilder=${bilder}` };
-      });
-
-      // Ab hier neu geladen: die CLI-Handler nimmt Obsidian nur beim Laden an (`registerCliHandler` wird mitgeschnitten), die Sprache liest das Plugin beim Laden.
-      const vorherSprache = await cdp.evaluate<string | null>(`return localStorage.getItem("language");`);
-      const neuLaden = async (sprache: string | null): Promise<void> => {
-        await cdp.evaluate(`
-          ${sprache === null ? `localStorage.removeItem("language");` : `localStorage.setItem("language", ${q(sprache)});`}
-          if (!${P}) return false;
-          let proto = Object.getPrototypeOf(${P});
-          while (proto && !Object.prototype.hasOwnProperty.call(proto, "registerCliHandler")) proto = Object.getPrototypeOf(proto);
-          window.__pseuCli = {};
-          const orig = proto && proto.registerCliHandler;
-          if (orig) proto.registerCliHandler = function (name, desc, flags, handler) { window.__pseuCli[name] = handler; return orig.call(this, name, desc, flags, handler); };
-          try { await app.plugins.disablePlugin(${q(PLUGIN_ID)}); await app.plugins.enablePlugin(${q(PLUGIN_ID)}); } finally { if (orig) proto.registerCliHandler = orig; }
-          return true;
-        `);
-        await warte(1500);
-      };
-
-      try {
-        await neuLaden("de");
-
-        await punkt(PUNKTE_NEU.ci, async () => {
-          await cdp.evaluate(LEGE_NOTIZ_AN("Smoke-Ids.md", `Konto ${IBAN} bitte.\n`));
-          await warte(1000);
-          const aus = await cdp.evaluate<string>(`const reg = window.__pseuCli || {}; const k = Object.keys(reg).find((x) => x.endsWith("check-ids")); if (!k) return "KEIN HANDLER: " + Object.keys(reg).join(","); return String(await reg[k]({}));`);
-          return { ok: aus.includes("Smoke-Ids.md") && /identification number/.test(aus) && !IBAN_RE.test(aus) && !PH.test(aus), detail: q(aus.slice(0, 500)) };
-        });
-
-        await punkt(PUNKTE_NEU.mp, async () => {
-          const e = await oeffnePluginEinstellungen(cdp, PLUGIN_ID);
-          if (e.eigenesFenster) (e.sicht as Cdp).close();
-          const TAB = `app.setting.activeTab && app.setting.activeTab.id === ${q(PLUGIN_ID)} ? app.setting.activeTab.containerEl : null`;
-          const ZEILE = (name: string): string => `Array.from((${TAB}).querySelectorAll(".setting-item")).find((z) => { const n = z.querySelector(".setting-item-name"); return n && n.textContent.trim() === ${q(name)}; })`;
-          const da = await pollUntil<boolean>(cdp, `const c = ${TAB}; return c && ${ZEILE("Mit lokalem Modell prüfen")} ? true : null;`, 8000, 200);
-          const lies = `return ${P}.settings.modelCheck;`;
-          const vor = da ? await cdp.evaluate<boolean>(lies) : null;
-          const umschalten = async (): Promise<boolean> => {
-            await cdp.evaluate(`${ZEILE("Mit lokalem Modell prüfen")}.querySelector(".checkbox-container").click(); return true;`);
-            await warte(500);
-            return cdp.evaluate<boolean>(lies);
-          };
-          const an = da ? await umschalten() : null;
-          const wieder = da ? await umschalten() : null;
-          const wahl = da ? await cdp.evaluate<{ namen: string[]; felder: number; hoehe: number; breite: number; ueberlauf: number }>(`
-            const c = ${TAB}; const z = ${ZEILE("Mit lokalem Modell prüfen")};
-            const gruppe = z.closest(".setting-group") || c;
-            gruppe.scrollIntoView({ block: "start" });
-            const r = gruppe.getBoundingClientRect();
-            return { namen: Array.from(gruppe.querySelectorAll(".setting-item-name")).map((n) => n.textContent.trim()), felder: gruppe.querySelectorAll("select, input, button, .checkbox-container").length, hoehe: Math.round(r.height), breite: Math.round(r.width), ueberlauf: c.scrollWidth - c.clientWidth };
-          `) : null;
-          const alsModal = await cdp.evaluate<boolean>(`return Boolean(document.querySelector(".modal.mod-settings"));`);
-          const s = alsModal ? cdp : await attachTo("settings", port, REPO_NAME);
-          let bild = "";
-          if (s && da) {
-            await warte(600);
-            bild = join(bilder, "modell-pruefung-de.png");
-            writeFileSync(bild, await capture(s, undefined, 1));
-            if (!alsModal) s.close();
-          }
-          await schliesseEinstellungen(cdp);
-          return { ok: Boolean(da) && vor === false && an === true && wieder === false && wahl !== null && wahl.namen.includes("Modell") && wahl.felder >= 2 && wahl.ueberlauf <= 1 && bild !== "",
-            detail: `Schalter=${q([vor, an, wieder])}, Gruppe=${q(wahl)}, Bild=${bild}` };
-        });
-      } finally {
-        await neuLaden(vorherSprache);
-      }
     }
   } finally {
     await zustand.schliesse();

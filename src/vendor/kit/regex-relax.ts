@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/pure/regex-relax.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.1, src/ts/pure/regex-relax.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: obsidian-plugins `obsidian-kit/src/apps/transmute/core/regex/relax.ts`, moved for the second user (the pseudonymizer). The code is the
 // original's; the rule parameter is the structural minimum `ReplacementRule`.
 import type { ReplacementRule } from "./regex-compile";

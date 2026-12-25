@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Vorschau eines Laufs (Spec pseudonymisierung-im-stapel §4 Schritt 4): Plan-Karte mit Gruppen (Kit `plan-card`), der Pflichttext zu Klartext-Resten, je Notiz auf Wunsch der Unterschied (nur Anzeige).
 // Pfade sind hier Daten für das Fenster; sie gehen in keine Meldung. Das Fenster schreibt nichts.
 import { ButtonComponent, Modal, Notice } from "obsidian";
@@ -7,7 +7,6 @@ import { t, tn } from "../../../kit/i18n";
 import { diffWords, wordDiffSegments } from "../../../kit/word-diff";
 import { renderPlanCard, type PlanCardGroup, type PlanCardRow } from "../../../kit-obsidian/plan-card";
 import { renderRedline } from "../../../kit-obsidian/redline";
-import type { Mark } from "../core/transform";
 import type { Remaining, RunPreview } from "./batch-run";
 
 /** Vorher und nachher einer Notiz (`previewNote`). */
@@ -68,8 +67,8 @@ export interface PreviewCard {
   heading: string;
   reasons: string[];
   notes: string[];
-  /** `showDiff(path)` öffnet den Unterschied zu einer Zeile; `choose` schließt das Fenster mit dieser Wahl (Knopf an einer Zeile). */
-  groups(showDiff: (path: string) => void, choose?: (choice: PreviewChoice) => void): PlanCardGroup[];
+  /** `showDiff(path)` öffnet den Unterschied zu einer Zeile. */
+  groups(showDiff: (path: string) => void): PlanCardGroup[];
   diff: NoteDiff;
   /** Der Name, unter dem der Unterschied steht, und wie das Fenster ihn nennt. */
   diffName(path: string): { key: string; value: string | null };
@@ -79,8 +78,8 @@ export interface PreviewCard {
   more?: { label: string; title: string };
 }
 
-/** Was das Fenster meldet: schreiben, nichts tun, der Knopf `more` oder eine Teil-Markierung entfernen (Import). */
-export type PreviewChoice = "write" | "cancel" | "more" | { removeMark: Mark };
+/** Was das Fenster meldet: schreiben, nichts tun oder der Knopf `more`. */
+export type PreviewChoice = "write" | "cancel" | "more";
 
 class PreviewCardModal extends Modal {
   private done: ((choice: PreviewChoice) => void) | null;
@@ -94,7 +93,7 @@ class PreviewCardModal extends Modal {
     this.modalEl.addClass("pseu-review-modal");
     const card = this.card;
     this.titleEl.setText(card.title);
-    const groups = card.groups((path) => { void this.showDiff(path); }, (choice) => { this.finish(choice); });
+    const groups = card.groups((path) => { void this.showDiff(path); });
     renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: card.heading, reasons: card.reasons, notes: card.notes, groups }, { moreText: (rest) => t("modal.preview.more", rest) });
 
     const btns = this.contentEl.createDiv({ cls: "modal-button-container" });

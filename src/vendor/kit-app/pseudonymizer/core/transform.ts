@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -43,7 +43,6 @@
 // Von Hand markierte Stellen (`Mark`, Prüffenster „weitere Stellen markieren“): jeder Wortlaut wird an allen freien Stellen des Textes ein Kandidat ohne Besitzervorschlag.
 // Suchen im Text: eine Schleife über Wortanfänge, kein verschachtelter Quantor; die Erkenner und die Bereiche kommen linear aus dem Kit.
 
-import { ID_DETECTORS } from "./identifiers";
 import {
   applyEdits,
   findPlaceholders,
@@ -71,10 +70,13 @@ import {
   detectEmail,
   detectGreeting,
   detectHeader,
+  detectIban,
+  detectPensionId,
   detectPhone,
   detectPostalAddress,
   detectSalutation,
   detectSignature,
+  detectTaxId,
   type Detector,
   type Finding,
   type FindingKind,
@@ -360,9 +362,9 @@ function scanForms(view: string, set: FormSet, filename = false): ScanHit[] {
 
 const DETECTORS: readonly { group: RuleGroup; run: Detector }[] = [
   { group: "patterns", run: detectEmail },
-  { group: "patterns", run: ID_DETECTORS.iban },
-  { group: "patterns", run: ID_DETECTORS.taxId },
-  { group: "patterns", run: ID_DETECTORS.pensionId },
+  { group: "patterns", run: detectIban },
+  { group: "patterns", run: detectTaxId },
+  { group: "patterns", run: detectPensionId },
   { group: "patterns", run: detectPhone },
   { group: "header-lines", run: detectHeader },
   { group: "salutation", run: detectGreeting },
@@ -716,9 +718,8 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
 /** Eine Stelle, die der Nutzer im Prüffenster von Hand markiert hat („Text ansehen und weitere Stellen markieren“, Spec 8.5): der Wortlaut und die Art. Jede Fundstelle dieses Wortlauts im Text wird ein Kandidat. */
 export type Mark = { value: string; kind: CandidateKind };
 
-/** Jede Stelle eines Teils, an der der Wortlaut als ganzes Wort in einem ersetzbaren Bereich steht (nicht in Code, Link-Zielen, URLs, Tags). In Dateinamen gilt `_`/`-` als Leerzeichen wie beim Erkennen;
- *  `needle` (der Wert des Fundes) bleibt der Wortlaut der Markierung, sonst fände `KD-123456` im Dateinamen den Eintrag der Tabelle nicht (dort als `KD 123456` gesucht) und die Notiz bliebe für immer zurückgehalten. */
-function markPlaces(part: TransformRequest["parts"][number], { value, kind }: Mark): { needle: string; start: number; end: number }[] {
+/** Jede Stelle eines Teils, an der der Wortlaut als ganzes Wort in einem ersetzbaren Bereich steht (nicht in Code, Link-Zielen, URLs, Tags). In Dateinamen gilt `_`/`-` als Leerzeichen wie beim Erkennen. */
+function markPlaces(part: TransformRequest["parts"][number], value: string): { needle: string; start: number; end: number }[] {
   if (part.value === "") return [];
   const { view, ranges } = viewOf(part);
   const needle = part.kind === "filename" ? value.replace(/[_-]/g, " ") : value;
@@ -734,8 +735,7 @@ function markPlaces(part: TransformRequest["parts"][number], { value, kind }: Ma
     const end = at + needle.length;
     if (isWord(first) && isWord(codePointBefore(view, at))) continue;
     if (isWord(last) && isWord(codePointAt(view, end))) continue;
-    // Bei Namen ist `_` im Dateinamen nur ein Leerzeichen; Nummern, IBAN, Adressen behalten ihre Trennzeichen.
-    if (inside(ranges, at, end)) out.push({ needle: kind === "person" || kind === "organisation" ? value.replace(/_/g, " ") : value, start: at, end });
+    if (inside(ranges, at, end)) out.push({ needle, start: at, end });
   }
 }
 
@@ -757,7 +757,7 @@ function placeMarks(req: TransformRequest, plan: PlanResult, marks: readonly Mar
     seen.add(key);
     for (const part of req.parts) {
       const occupied = taken.get(part.id) ?? [];
-      for (const { needle, start, end } of markPlaces(part, mark)) {
+      for (const { needle, start, end } of markPlaces(part, mark.value)) {
         if (occupied.some((o) => start < o.end && o.start < end)) continue;
         const candidate: Candidate = { value: needle, kind: mark.kind, partId: part.id, start, end, confidence: 1, suggestedOwner: null };
         candidates.push(candidate);
@@ -775,7 +775,7 @@ export function marksLeftUncovered(req: TransformRequest, plan: PlanResult, mark
   return req.parts.some((part) => {
     const edits = plan.edits.filter((e) => e.partId === part.id);
     const { view } = viewOf(part);
-    return marks.some((mark) => markPlaces(part, mark).some(({ start, end }) => {
+    return marks.some((mark) => markPlaces(part, mark.value).some(({ start, end }) => {
       let at = start;
       for (const e of [...edits].sort((a, b) => a.start - b.start)) {
         if (e.end <= at || e.start >= end) continue;

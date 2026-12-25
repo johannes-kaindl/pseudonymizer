@@ -27,8 +27,7 @@ Das ist Pseudonymisierung, keine Anonymisierung. Das Plugin behauptet nicht, zu 
 
 - **Obsidian 1.16.2+**, Desktop und Mobil.
 - Die Tabelle ist eine Datei mit eigener Endung (`.pseudo`) in deinem Vault, und dein Sync muss Dateien dieses Typs übertragen, sonst sehen deine anderen Geräte die Tabelle nicht. **Mit Obsidian Sync schaltest du auf jedem Gerät unter Einstellungen → Sync im Abschnitt *Selective sync* den Schalter *Sync all other types* (alle anderen Dateitypen) ein** und startest Obsidian neu: Laut Obsidians Hilfe überträgt Sync neben Notizen ab Werk nur Bilder, Audio, Videos und PDFs, und die Einstellung wird nicht zwischen Geräten synchronisiert. Einmal gemessen mit Obsidian Sync vom Mac zum iPhone: Eine `.pseudo`-Datei war nach sechs Tagen nicht am Telefon angekommen, ihr Ordner schon (die Einstellungen der selektiven Synchronisierung wurden nicht gelesen). Erneut gemessen mit eingeschalteter Einstellung an beiden Geräten (Obsidian 1.15.1, Mac und iPhone): Die `.pseudo`-Datei kam byte-gleich am Telefon an (gleiche Länge und SHA-256). Das Plugin kann deinen Sync nicht prüfen und sagt das beim Einrichten.
-- Das Plugin selbst schickt deinen Text nur dann über das Netz, wenn du die Modell-Prüfung einschaltest (ab Werk aus). Sie sendet dann Text, Text-Eigenschaften und Dateinamen der Notizen und Importdateien mit Platzhaltern an ein Sprachmodell auf diesem Rechner und lehnt dafür jede andere Adresse ab. Was das Plugin nicht ersetzt hat, etwa noch unbekannte Namen oder Werte, die du behalten hast, steht darin im Klartext, denn das Modell soll finden, was noch fehlt. Leitet ein lokaler Dienst selbst weiter, kann das Plugin das nicht erkennen (Ollama-Modelle mit der Endung `cloud` werden abgelehnt). Solange die Einstellungen des Plugins offen sind, auch bei ausgeschalteter Prüfung, und während einer Prüfung kann das Plugin außerdem den benutzten Endpunkt direkt nach der Art des Servers und den geladenen Modellen fragen. Dieser Endpunkt kann auf einem anderen Rechner liegen. Die Anfrage enthält keinen Notiztext, aber den Modellnamen und den API-Schlüssel, soweit sie beim Endpunkt eingetragen sind; leitet der Server sie weiter, geht der Schlüssel mit. Endpunkt und Modell kommen vom LLM Endpoint Manager, der dafür die dort eingerichteten Server ansprechen kann.
-- Speicherst du aus dem Prüffenster einen Kontakt, gehen seine Werte im Klartext über `calendar-notes` an deinen Adressbuch-Anbieter und, wenn du das Adressbuch dort nicht pseudonymisierst, auch in eine Kontakt-Notiz in deinem Vault.
+- Das Plugin macht keine Netzwerk-Anfragen.
 
 ## Installation
 
@@ -76,10 +75,6 @@ Alles Folgende ist ein Befehl in der Befehlspalette. Jeder Befehl trägt ein Sym
 
 **Ein ganzer Ordner oder der Vault.** Der Reiter **Aktionen** der Pseudonymizer-Ansicht startet einen Lauf über einen Ordner oder den ganzen Vault: Du prüfst alle neuen Funde einmal, siehst eine Vorschau und schreibst dann. Der Lauf wird versiegelt gesichert und lässt sich danach zurückholen. Ein Lauf, der Dateien umbenennen würde, schreibt nichts, solange in Obsidian **Interne Links automatisch aktualisieren** (Einstellungen → Dateien und Links) aus ist.
 
-**Kontakt anlegen.** Ist `calendar-notes` installiert, trägt jede Personenkarte im Prüffenster den Knopf *Als Kontakt anlegen oder ergänzen*; geschrieben wird erst nach einer Vorschau.
-
-**Modell-Prüfung (Vorgabe aus).** Unter *Einstellungen → Pseudonymizer → Modell-Prüfung* kann ein lokales Modell bei Läufen über Ordner oder den ganzen Vault und bei Importen nach noch unbekannten Namen suchen; du entscheidest über jeden Fund. Sie braucht die Desktop-App und einen Endpunkt auf diesem Rechner (über den LLM Endpoint Manager), und eine Weiterleitung an einen anderen Server oder Port wird abgelehnt, bevor Notiztext dorthin geht.
-
 ## Dateien von außerhalb des Vaults importieren
 
 Nur am Desktop. Transkripte und andere Markdown-Dateien können schon pseudonymisiert in den Vault kommen, so landet ihr Klartext weder im Vault noch in der Dateiwiederherstellung oder im Sync-Verlauf. Lege unter *Einstellungen → Pseudonymizer → Import-Profile* ein Profil an: einen Quellordner außerhalb des Vaults (gelesen werden nur die Dateien direkt darin, sie werden nie geändert), ein Dateimuster und die Regel, ob jede Datei eine neue Notiz wird oder an eine nach Datum und Uhrzeit gefundene Notiz angehängt wird. Gestartet wird mit *Dateien aus einem Ordner importieren* oder im Reiter **Aktionen**. Du prüfst die Funde, kannst in der Vorschau markieren, was nicht gefunden wurde (Person, Organisation, Mail-Adresse, Postadresse, Telefonnummer, IBAN, sonstige Nummer), und vor deiner Bestätigung wird nichts geschrieben. Das Ergebnis lässt sich wie jeder Lauf zurückholen; dabei verschwinden auch die Ordner, die der Import angelegt hat, wenn sie leer sind.
@@ -90,17 +85,16 @@ Eine früher importierte Begleitdatei bekommt ihren Link, wenn die Zusammenfassu
 
 ## Kennnummern
 
-IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer werden erkannt. Die Einstellung *Kennnummern ohne Rückfrage ersetzen* (Vorgabe aus) ersetzt sie ohne Prüffenster, auch während du tippst: kurz nach dem Tippen steht in der bearbeiteten Notiz der Platzhalter, und ein Rückgängig holt die Nummern zurück. *Kennnummern in einem Ordner ersetzen* und *Kennnummern im ganzen Vault ersetzen* ersetzen nur diese Nummern. Auch eine Ziffernfolge, die zufällig eine gültige Prüfziffer hat, wird ersetzt; der Lauf lässt sich zurückholen.
+IBAN, Steuer-ID und Rentenversicherungsnummer mit gültiger Prüfziffer werden erkannt. Die Einstellung *Kennnummern ohne Rückfrage ersetzen* (Vorgabe aus) ersetzt sie ohne Prüffenster. *Kennnummern in einem Ordner ersetzen* und *Kennnummern im ganzen Vault ersetzen* ersetzen nur diese Nummern. Auch eine Ziffernfolge, die zufällig eine gültige Prüfziffer hat, wird ersetzt; der Lauf lässt sich zurückholen.
 
 ## Kommandozeile
 
-Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allgemeinen Einstellungen einschalten). Die Befehle brauchen Obsidian ab 1.12.2, dieses Plugin ohnehin 1.16.2. Sie laufen gegen die offene Desktop-App, antworten englisch und mit `format=json` als ein JSON-Umschlag mit dem Feld `ok`. In einem Vault, der nicht der Standard-Vault ist, erreicht sie nur `vault=<name>` **an erster Stelle**; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0 und stderr bleibt leer; `obsidian-shell run` macht daraus Exit 20.
+Das Plugin meldet Befehle am Command Line Interface von Obsidian an (in den allgemeinen Einstellungen einschalten). Die Befehle brauchen Obsidian ab 1.12.2, dieses Plugin ohnehin 1.15.1. Sie laufen gegen die offene Desktop-App, antworten englisch und mit `format=json` als ein JSON-Umschlag mit dem Feld `ok`. In einem Vault, der nicht der Standard-Vault ist, erreicht sie nur `vault=<name>` **an erster Stelle**; ohne antwortet das CLI `Error: Command … not found`. Der Exit-Code des CLI ist auch bei Fehlern 0 und stderr bleibt leer; `obsidian-shell run` macht daraus Exit 20.
 
 | Befehl | Parameter | Was er tut |
 |---|---|---|
 | `pseudonymizer:status` | | Nennt die Befehle und zeigt Zustand (bereit, gesperrt mit Grund, nicht eingerichtet), Schalter, Einstellungen und die Zahl der Gerätedateien, im Zustand bereit auch die der Einträge |
 | `pseudonymizer:contains-placeholder` | `path=` oder `file=` | Liest: ob die Notiz Text in der Form eines Platzhalters enthält. Beurteilt nur die Form und liest keine Tabelle |
-| `pseudonymizer:check-ids` | | Listet die Notizen, in denen eine Kennnummer (IBAN, Steuer-ID, Rentenversicherungsnummer) im Klartext steht, mit der Zahl der Stellen je Notiz; zeigt weder Werte noch Platzhalter |
 | `pseudonymizer:import` | `profile=` | Bereitet den Import eines Profils vor und bittet in Obsidian um die Prüfung; schreibt nie |
 
 Kein Parameter nimmt Klartext, und keine Antwort trägt einen Wert aus Notiz oder Tabelle, einen Platzhalter, eine Zuordnung oder einen Schlüssel. Die Antwort nennt die Notiz mit ihrem Pfad, ein Name im Dateinamen steht also darin. Pseudonymisieren gibt es hier nicht, auch nicht als Vorschau: Eine Antwort, die für vom Aufrufer gewählten Inhalt von der Tabelle abhängt, ließe ihn geratene Werte prüfen.
@@ -119,7 +113,7 @@ proof/holder.md contains at least one placeholder.
 **Es schützt nicht gegen:**
 
 - Jemanden an deinem entsperrten Obsidian: Die Anzeige zeigt den Klartext, und die Befehle können ihn herausgeben.
-- Obsidians Fenster-Abzug, falls Obsidian seine Kopierweise ändert. Obsidian hält eine Kopie des sichtbaren Fensters im Profilordner; das Plugin hält Klarnamen aus Lesesicht, Live Preview und der Ansicht *Personen und Geräte* heraus, indem es sie in einem Teil der Seite zeigt, den Obsidian nicht kopiert (gemessen an Obsidian 1.15.1 und 1.16.1). Offene Fenster des Plugins (Prüffenster, Nachschlagen, Import, Kontakt, Wiederherstellungs-Code) sind davon nicht gedeckt. Das beruht auf einem Verhalten, das nicht zur Plugin-Schnittstelle gehört; ändert eine spätere Version es, warnt nichts. Was du in Obsidians eigene Suchfelder tippst, wird kopiert, Namen eingeschlossen.
+- Obsidians Fenster-Abzug, falls Obsidian seine Kopierweise ändert. Obsidian hält eine Kopie des sichtbaren Fensters im Profilordner; das Plugin hält Klarnamen heraus, indem es sie in einem Teil der Seite zeigt, den Obsidian nicht kopiert (gemessen an Obsidian 1.15.1 und 1.16.1). Das beruht auf einem Verhalten, das nicht zur Plugin-Schnittstelle gehört; ändert eine spätere Version es, warnt nichts. Was du in Obsidians eigene Suchfelder tippst, wird kopiert, Namen eingeschlossen.
 - Andere Plugins im selben Obsidian. Der Schlüsselbund ist zwischen Plugins geteilt, und gerenderter Klartext steht in der Seite.
 - Einen Agenten, der das laufende Obsidian fernsteuert und den Bildschirm oder die Seite liest.
 - Verkettung über die Platzhalter: Dieselbe Person trägt überall denselben Platzhalter, wie oft jemand vorkommt und wer zusammen auftritt, bleibt sichtbar. Die Daten einer Person tragen die Kennung der Person; wer nur die Dateien sieht, erkennt also ohne die Tabelle, welche Adresse, Nummer und Mail-Adresse zusammengehören. Das ist gewollt, und es ist ein Seitenkanal.
@@ -145,7 +139,7 @@ Weitere Grenzen des Vergessens:
 
 Einstellungen → Pseudonymizer. Zuerst die Hilfe, dann der Ordner der Tabelle, das Verhalten beim Kopieren, der Eintrag in der Statusleiste und welche Gruppen von Erkennungsregeln an sind (Muster, Anrede und Gruß, Signaturblöcke, Kopfzeilen im Text, Postadressen). Wähle den Ordner vor dem Einrichten. Ihn später zu ändern verschiebt nichts, und er darf keinen Ordner nutzen, dessen Name mit einem Punkt beginnt.
 
-`data.json` trägt nur Einstellungen und Prüfsummen importierter Dateien (Inhalt, Dateiname, Ziel), nie einen Namen, einen Wert oder einen Platzhalter im Klartext; wer einen Dateinamen genau errät, kann ihn damit bestätigen. Die Ausnahmeliste liegt in der verschlüsselten Tabelle.
+`data.json` trägt nur Einstellungen, nie einen Namen, einen Wert oder einen Platzhalter im Klartext. Die Ausnahmeliste liegt in der verschlüsselten Tabelle.
 
 ## Funktionsweise
 

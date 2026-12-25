@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
@@ -30,9 +30,7 @@ import type { PatternLoader } from "./pattern-file";
 import { selectSources, type SkipReason, type SkippedFile, type SourceRules } from "../core/batch-source";
 import type { MemoryTable } from "../core/memory-table";
 import type { RuleGroup } from "../core/settings";
-import type { ModelAsk, ModelDocument } from "../core/model-check";
-import type { PatternHost } from "../core/patterns";
-import { decisionsOf, marksLeftUncovered, openCandidates, planWithPatterns, withMarks, type Answer, type Mark } from "../core/transform";
+import { decisionsOf, openCandidates, planWithPatterns, type Answer } from "../core/transform";
 import { isMailNote } from "./note-actions";
 import type { PersistResult, TableChange } from "./table-store";
 import { scopedPort } from "./engine";
@@ -55,18 +53,12 @@ export interface BatchPorts {
 }
 
 export interface BatchHost {
-  /** Die Modell-Prüfung, wenn sie eingeschaltet ist (`core/model-check`). */
-  model?: { ask: ModelAsk; patternHost?: PatternHost };
   /** Nur für den Lauf-Schnappschuss (Adapter unter dem Konfigurationsordner). */
   app: App;
   pluginId: string;
   memory: MemoryTable;
   /** Der Weg zu `api.transform` (`pseudonymizePort(app, "required")`). */
   port: PseudonymizePort;
-  /** Die Wege, die von Menschen bestätigte Stellen kennen (Vorschau-Markierungen, Modell-Funde): Telefon, IBAN und Nummern schlägt die Engine nicht in der Tabelle nach. */
-  marking(marks: readonly Mark[]): Pick<BatchHost, "port" | "checkPort">;
-  /** Die bestätigten Stellen: bleibt von einer etwas stehen, gilt die Datei nicht als sauber. */
-  marks?: readonly Mark[];
   persist(change: TableChange): Promise<PersistResult>;
   /** Nur im Lauf „Nur Kennnummern“: der lesende Weg mit normalem Umfang für die Restprüfung. Ohne ihn prüft `port`. */
   checkPort?: PseudonymizePort;
@@ -197,51 +189,6 @@ export async function applyDecisions(h: BatchHost, open: readonly OpenValue[], a
   return { ok: true };
 }
 
-// ---- Bestätigte Stellen ----------------------------------------------------------------------------------------------------------------------
-
-/** Die Markierungen, die für dieses Dokument noch gelten: ohne die, die „hier“ oder „immer lassen“ heißen. */
-export const marksFor = (marks: readonly Mark[], decisions: ReturnType<typeof decisionsOf>, docKey: string): Mark[] => marks.filter((m) => !decisions.isException(m.value) && !decisions.keepHere(docKey, m.value));
-
-/** Der Host, dessen Wege die Stellen kennen. */
-export const withConfirmed = (h: BatchHost, marks: readonly Mark[]): BatchHost => (marks.length === 0 ? h : { ...h, ...h.marking(marks), marks });
-
-/** Bliebe von einem der Werte in `values` etwas stehen, wenn die Stellen aus `replaced` ersetzt werden? */
-export async function leftUncovered(h: BatchHost, req: TransformRequest, values: readonly Mark[], replaced: readonly Mark[] = values): Promise<boolean> {
-  const table = h.memory.table();
-  if (table === null || values.length === 0) return false;
-  const decisions = decisionsOf(table);
-  const plan = await planWithPatterns(req, table, decisions, h.rules(), h.memory.language(), (await h.patterns?.()) ?? null);
-  const own = (list: readonly Mark[]): Mark[] => marksFor(list, decisions, req.documentKey);
-  return marksLeftUncovered(req, withMarks(req, plan, own(replaced)), own(values));
-}
-
-// ---- Modell-Prüfung --------------------------------------------------------------------------------------------------------------------------
-
-/** Die Anfragen der lesbaren Notizen (für die Modell-Prüfung). */
-export async function requestsOf(h: BatchHost, paths: readonly string[]): Promise<TransformRequest[]> {
-  const out: TransformRequest[] = [];
-  for (const path of paths) {
-    const doc = await readDocument(h, path);
-    if (!("skip" in doc)) out.push(doc.req);
-  }
-  return out;
-}
-
-/** Was an das Modell gehen darf: nur die von der Engine ersetzten Teile. Wartet etwas auf eine Entscheidung oder steht danach noch ein bekannter Name da, geht das Dokument nicht hinaus. */
-export async function tokenisedDocuments(h: BatchHost, requests: readonly TransformRequest[]): Promise<{ docs: ModelDocument[]; withheld: number }> {
-  const docs: ModelDocument[] = [];
-  let withheld = 0;
-  for (const req of requests) {
-    const o = await h.port(req);
-    if (o.kind !== "pseudonymized") { withheld++; continue; }
-    const text = o.result.parts.map((p) => p.value).join("\n");
-    if ((await heldCheck(h, req.documentKey)(checkPart("check", text))) !== "clean") { withheld++; continue; }
-    const values = new Map(o.result.parts.map((p) => [p.id, p.value]));
-    docs.push({ key: req.documentKey, parts: req.parts.map((p) => ({ ...p, value: values.get(p.id) ?? "" })) });
-  }
-  return { docs, withheld };
-}
-
 // ---- 4: Vorschau -----------------------------------------------------------------------------------------------------------------------------
 
 export interface PreviewFile {
@@ -328,7 +275,7 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
     const outcome = await h.port(req);
     const doc = current;
     if (outcome.kind !== "pseudonymized" || doc === null) return outcome;
-    if (h.displaced?.(doc.path) || (h.marks !== undefined && (await leftUncovered(h, doc.req, h.marks)))) displaced.add(doc.path);
+    if (h.displaced?.(doc.path)) displaced.add(doc.path);
     const next = rewrite(doc, outcome.result.parts);
     if (!next.ok) preview.errors.push(doc.path);
     else if (next.text === null && next.name === null) preview.unchanged.push(doc.path);

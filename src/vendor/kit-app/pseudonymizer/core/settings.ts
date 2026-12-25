@@ -1,10 +1,7 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-import { sanitizeChoice, type EndpointChoice } from "../../../kit/endpoint-source";
-import { DEFAULT_REQUEST_SETTINGS, sanitizeRequestSettings, type RequestSettings } from "../../../kit/sampling-profiles";
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/core/settings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { readImportLedger, type ImportedEntry } from "../../../kit/import-ledger";
 import { isFrontmatterKeyName } from "../../../kit/frontmatter-patch";
 import { isRecord } from "../../../kit/is-record";
-import { oneOf, validateSettings } from "../../../kit/settings_schema";
 import { visibleVaultFile, visibleVaultPath } from "../../../kit/visible-path";
 
 export type CopyMode = "placeholder" | "as-shown";
@@ -90,14 +87,6 @@ export interface PseudonymizerSettings {
   importProfiles: ImportProfile[];
   /** Die Muster-Datei (JSON, relativ zum Vault); `""`: keine eigenen Muster. */
   patternFile: string;
-  /** Ordner-, Vault-Lauf und Import lassen ein lokales Modell nach unbekannten Namen suchen (Vorgabe aus). */
-  modelCheck: boolean;
-  /** Endpunkt und Modell der Modell-Prüfung (llm-endpoint-manager). */
-  modelChoice: EndpointChoice;
-  /** Überschreibungen der Sampling-Werte (`sampling-profiles`). */
-  modelRequest: RequestSettings;
-  /** Vault-Salz der Schlüsselbund-Kennung (Kit `ensureVaultSalt`, kein Geheimnis); `""`, solange noch kein Schlüssel darunter liegt. */
-  vaultSalt: string;
 }
 
 export const RULE_GROUPS: readonly RuleGroup[] = ["patterns", "salutation", "signature", "header-lines", "postal-address"];
@@ -111,11 +100,9 @@ export const DEFAULT_SETTINGS: PseudonymizerSettings = {
   omitFolders: [],
   importProfiles: [],
   patternFile: "",
-  vaultSalt: "",
-  modelCheck: false,
-  modelChoice: {},
-  modelRequest: DEFAULT_REQUEST_SETTINGS,
 };
+
+const bool = (x: unknown, d: boolean): boolean => (typeof x === "boolean" ? x : d);
 
 const isAbsolutePath = (p: string): boolean => p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("\\\\");
 const isFilePattern = (p: string): boolean => p !== "" && !/[\\/]/.test(p);
@@ -181,20 +168,23 @@ export function importProfileProblems(p: ImportProfile, tableFolder: string): Pr
   return out;
 }
 
-/** Liest gespeicherte Einstellungen Feld für Feld (code-kit `validateSettings`, geschlossene Welt); ungültige Werte fallen einzeln auf die Vorgabe zurück, unbekannte Schlüssel fallen weg.
- *  Eigene Prüfer haben die Felder, die ein Pfad, eine Liste oder das Salz sind. */
+/** Liest gespeicherte Einstellungen Feld für Feld; ungültige Werte fallen einzeln auf die Vorgabe zurück, unbekannte Schlüssel fallen weg. */
 export function loadSettings(raw: unknown): PseudonymizerSettings {
-  return validateSettings<PseudonymizerSettings>(DEFAULT_SETTINGS, raw, {
-    folder: (v, fallback) => (typeof v === "string" ? (visibleVaultPath(v) ?? fallback) : fallback),
-    copyMode: oneOf(["placeholder", "as-shown"]),
-    rules: (v, fallback) => validateSettings(fallback, v),
-    omitFolders: (v) => (Array.isArray(v) ? v.flatMap((f) => (typeof f === "string" ? (visibleVaultPath(f) ?? []) : [])) : []),
-    importProfiles: (v) => loadProfiles(v),
-    patternFile: (v) => (typeof v === "string" ? (visibleVaultFile(v, ".json") ?? "") : ""),
-    modelChoice: (v) => sanitizeChoice(v),
-    modelRequest: (v) => sanitizeRequestSettings(v).settings,
-    vaultSalt: (v) => (typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : ""),
-  });
+  const r = isRecord(raw) ? raw : {};
+  const rr = isRecord(r.rules) ? r.rules : {};
+  const d = DEFAULT_SETTINGS;
+  const rules = { ...d.rules };
+  for (const g of RULE_GROUPS) rules[g] = bool(rr[g], d.rules[g]);
+  return {
+    folder: (typeof r.folder === "string" ? visibleVaultPath(r.folder) : null) ?? d.folder,
+    copyMode: r.copyMode === "placeholder" || r.copyMode === "as-shown" ? r.copyMode : d.copyMode,
+    showStatusBar: bool(r.showStatusBar, d.showStatusBar),
+    rules,
+    replaceIds: bool(r.replaceIds, d.replaceIds),
+    omitFolders: Array.isArray(r.omitFolders) ? r.omitFolders.flatMap((f) => (typeof f === "string" ? (visibleVaultPath(f) ?? []) : [])) : [],
+    importProfiles: loadProfiles(r.importProfiles),
+    patternFile: typeof r.patternFile === "string" ? (visibleVaultFile(r.patternFile, ".json") ?? "") : "",
+  };
 }
 
 /** Setzt den Ordner der Tabelle, wenn er nach den Regeln gültig ist; sonst `{ error: "folder" }`. */

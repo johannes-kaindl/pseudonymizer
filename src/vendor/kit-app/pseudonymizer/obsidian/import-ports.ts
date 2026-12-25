@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Obsidian- und Desktop-Seite des Imports: der Quellordner außerhalb des Vaults (Kit `folder-read-port`, nur lesend, Node erst beim Aufruf) und das Anlegen der Notizen.
 import type { App } from "obsidian";
 import { createNote } from "../../../kit-obsidian/create-note";

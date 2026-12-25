@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.164.4"
+      "ref": "0.161.2"
     },
     "code-kit": {
-      "ref": "0.138.1"
+      "ref": "0.131.1"
     }
   },
   "targets": [
@@ -70,31 +70,7 @@
         "timeout",
         "typed-emitter",
         "user-regex",
-        "validate-input",
-        "llm-json",
-        "loopback",
-        "num",
-        "reasoning",
-        "sampling-profiles",
-        "settings_schema",
-        "think-splitter",
-        "anthropic-wire",
-        "backend-probe",
-        "capabilities",
-        "embed-prefix",
-        "embeddings-client",
-        "endpoint",
-        "endpoint_config",
-        "endpoint_diagnostics",
-        "error_body",
-        "llm-answer",
-        "model-choice",
-        "model-context",
-        "model-list-cache",
-        "race-abort",
-        "secret-value",
-        "sse",
-        "text-clip"
+        "validate-input"
       ]
     },
     {
@@ -149,13 +125,7 @@
         "tasknotes-provider",
         "tool-provider",
         "visible-path",
-        "filename-sanitizer-source",
-        "calendar-notes-source",
-        "endpoint-source",
-        "endpoint-origin",
-        "endpoint-secret-hook",
-        "override-guard",
-        "unknown-overrides"
+        "filename-sanitizer-source"
       ],
       "rewrite": [
         [
@@ -227,29 +197,7 @@
         "safe-file-name",
         "snapshot-private",
         "external-settings",
-        "main-markdown-view",
-        "anthropic-transport",
-        "backend-probe",
-        "chat-client",
-        "chat-transport",
-        "clock",
-        "collapsible",
-        "embedding-connection",
-        "endpoint-list",
-        "endpoint-plumbing",
-        "endpoint-secrets",
-        "endpoint-source",
-        "endpoint-status-text",
-        "field-diff-modal",
-        "llm-connection",
-        "llm-connection-strings",
-        "model-picker",
-        "plugin-settings",
-        "request-section",
-        "request-session",
-        "safe-redirect-request",
-        "secret-link",
-        "shortcuts-bridge"
+        "main-markdown-view"
       ],
       "rewrite": [
         [

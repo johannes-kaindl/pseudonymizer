@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/code-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/code-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Kit `code-modals` mit dem Wortlaut der Tabelle: die Kit-Vorgabe spricht allgemein von „deinen Daten“.
 import type { App } from "obsidian";
 import { getLang, t } from "../../../kit/i18n";

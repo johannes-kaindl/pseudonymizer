@@ -1,14 +1,14 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Import mit seinen Fenstern (Spec pseudonymisierung-im-stapel §6): sammeln, Gesamtprüfung, Ziel-Wahl, Vorschau, schreiben, Ergebnis. Der Import selbst steht in `import-run.ts`.
 // Keine Meldung trägt Pfad, Dateiname oder Inhalt: nur Zahlen und Gründe.
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { t } from "../../../kit/i18n";
-import { runModelStep, startRunProgress, type BatchUi, type RunProgress } from "./batch-flow";
+import { startRunProgress, type BatchUi, type RunProgress } from "./batch-flow";
 import { openBatchReview } from "./batch-review-modal";
 import { applyDecisions } from "./batch-run";
 import { choosableFiles, openImportMark, openImportPreview, openImportTargets, type FindMark, type ImportChoices } from "./import-modals";
-import { collectImport, findImportMarks, importRequests, previewImport, writeImport, type ImportFile, type ImportHost, type ImportOutcome, type ImportPreview } from "./import-run";
+import { collectImport, findImportMarks, previewImport, writeImport, type ImportFile, type ImportHost, type ImportOutcome, type ImportPreview } from "./import-run";
 import type { ImportProfile } from "../core/settings";
 import type { OpenValue } from "../core/batch-scan";
 import type { Mark } from "../core/transform";
@@ -18,8 +18,8 @@ export interface ImportUi {
   progress(label: string): RunProgress;
   review: BatchUi["review"];
   targets(files: readonly ImportFile[]): Promise<ImportChoices | null>;
-  /** `true`: schreiben; `"mark"`: „Weitere Namen markieren“; `{ removeMark }`: eine der `partly` entfernen. Danach kommt eine neue Vorschau. */
-  preview(preview: ImportPreview, decided: boolean, partly: readonly Mark[]): Promise<boolean | "mark" | { removeMark: Mark }>;
+  /** `true`: schreiben; `"mark"`: „Weitere Namen markieren“, danach kommt eine neue Vorschau. */
+  preview(preview: ImportPreview, decided: boolean): Promise<boolean | "mark">;
   /** Das Fenster zum Nachmarkieren: die offenen Werte der Markierungen, oder `null` bei Abbruch. */
   mark(find: FindMark): Promise<OpenValue[] | null>;
   /** Eine Meldung; `undo` fügt den Knopf zum Zurückholen an. */
@@ -31,7 +31,7 @@ export function obsidianImportUi(app: App): ImportUi {
     progress: (label) => startRunProgress(label),
     review: (open, table, lang) => openBatchReview(app, open, table, lang),
     targets: (files) => openImportTargets(app, files),
-    preview: (preview, decided, partly) => openImportPreview(app, preview, decided, partly),
+    preview: (preview, decided) => openImportPreview(app, preview, decided),
     mark: (find) => openImportMark(app, find),
     report: (text, undo) => {
       if (undo === undefined) new Notice(text, 10_000);
@@ -82,8 +82,6 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
       const decided = await applyDecisions(host, scan.open, answers);
       if (!decided.ok) { ui.report(t(`batch.decide.${decided.reason}`)); return; }
     }
-    const step = await runModelStep(host, ui, () => Promise.resolve(importRequests(scan)), "import.cancelled");
-    if (step === false) return;
     let choices: ImportChoices = { targets: new Map(), again: new Set() };
     const choosable = choosableFiles(scan.files);
     if (choosable.length > 0) {
@@ -92,30 +90,17 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
       choices = picked;
     }
     // Die Vorschau zeigt, was in den Vault käme. Steht dort noch ein Name, den die Tabelle nicht kennt, markiert der Mensch ihn nach; dann entsteht die Vorschau neu (eine bleibende Antwort trägt die Tabelle).
-    let decided = scan.open.length > 0 || step.found > 0;
+    let decided = scan.open.length > 0;
     let preview: ImportPreview;
     // Die bisher angenommenen Markierungen, nur im Arbeitsspeicher und nur für diesen Lauf.
-    const marks: Mark[] = [...step.marks];
-    // Was nur teilweise frei steht: bleibt auch ohne Prüfung aktiv, damit die Datei nie still mit dem Rest importiert wird. Weg geht es nur über den Knopf in der Vorschau.
+    const marks: Mark[] = [];
+    // Was nur teilweise frei steht: bleibt auch ohne Prüfung aktiv, damit die Datei nie still mit dem Rest importiert wird.
     const partly: Mark[] = [];
-    for (const mark of step.marks) if ((await findImportMarks(host, scan, [mark], choices.again, marks)).problem === "partly") partly.push(mark);
-    // Aus der Vorschau genommen: hält keine Datei mehr zurück. Was davon angenommen war, wird weiter ersetzt.
-    const removed: Mark[] = [];
-    const same = (a: Mark, b: Mark): boolean => a.value === b.value && a.kind === b.kind;
-    const active = (): ImportHost => {
-      if (marks.length + partly.length + removed.length === 0) return host;
-      const held = [...marks, ...partly].filter((m) => !removed.some((r) => same(r, m)));
-      return { ...host, ...(marks.length === 0 ? {} : host.marking(marks)), marks: held, ...(removed.length === 0 ? {} : { released: { values: removed, replaced: marks } }) };
-    };
+    const active = (): ImportHost => (marks.length + partly.length === 0 ? host : { ...host, ...(marks.length === 0 ? {} : host.marking?.(marks)), marks: [...marks, ...partly] });
     for (;;) {
       preview = await withProgress(ui, "import.progress.preview", (p) => previewImport(active(), scan, choices.targets, ctl(p), choices.again));
       if (preview.stopped === "aborted") { ui.report(t("import.cancelled")); return; }
-      const go = await ui.preview(preview, decided, [...partly]);
-      if (typeof go === "object") {
-        for (const [i, had] of [...partly.entries()].reverse()) if (same(had, go.removeMark)) partly.splice(i, 1);
-        removed.push(go.removeMark);
-        continue;
-      }
+      const go = await ui.preview(preview, decided);
       if (go !== "mark") {
         // Eine angehaltene Vorschau ist unvollständig und wird nie geschrieben.
         if (!go || preview.stopped !== undefined) { if (preview.changes.length > 0) ui.report(t("import.cancelled")); return; }
@@ -123,8 +108,7 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
       }
       const marked = await ui.mark(async (mark) => {
         const found = await findImportMarks(host, scan, [mark], choices.again, marks);
-        for (const [i, had] of [...removed.entries()].reverse()) if (same(had, mark)) removed.splice(i, 1);
-        if (found.problem === "partly" && !partly.some((p) => same(p, mark))) partly.push(mark);
+        if (found.problem === "partly") partly.push(mark);
         return found;
       });
       if (marked === null) continue;

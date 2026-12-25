@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/exceptions-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/exceptions-panel.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { createPrivateText } from "../../../kit-obsidian/snapshot-private";
 import { t } from "../../../kit/i18n";
 import type { PersonsApi } from "./persons-actions";

@@ -1,11 +1,9 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { visibleVaultFile } from "../../../kit/visible-path";
 import type { PseudonymizerApp } from "./app";
 import { importProfileProblems, loadSettings, RULE_GROUPS, withFolder, type CopyMode, type RuleGroup } from "../core/settings";
 import { importMemoryRows, importProfilesDefinition, type ImportSettingsHost, templateMissing } from "./import-settings";
-import { createModelConnection } from "./model-client";
-import type { LlmConnection } from "../../../kit-obsidian/llm-connection";
 import type { PatternSet } from "../core/patterns";
 import { lineListSettingDefinition } from "../../../kit-obsidian/line-list-setting";
 import { getLang, t } from "../../../kit/i18n";
@@ -33,7 +31,7 @@ export function patternStatusLines(set: PatternSet | null): { text: string; warn
 export type FolderResult = { ok: true } | { ok: false; reason: "invalid" | "declined" };
 
 /** Was der Tab von der App braucht (`PseudonymizerApp` erfüllt es). */
-export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveSettings" | "folderLocked" | "waitingFolder" | "patterns" | "modelHost">;
+export type SettingsHost = Pick<PseudonymizerApp, "plugin" | "settings" | "saveSettings" | "folderLocked" | "waitingFolder" | "patterns">;
 
 export class PseudonymizerSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly host: SettingsHost, private readonly confirm: (opts: ConfirmOptions) => Promise<boolean> = (opts) => confirmAction(app, opts)) {
@@ -86,15 +84,6 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
       // Der Import liest Ordner außerhalb des Vaults: am Telefon gibt es ihn nicht, also auch keine Profile.
       ...(Platform.isDesktopApp ? [this.importArea()] : []),
       {
-        kind: "fach",
-        name: t("settings.group.model"),
-        desc: t("settings.area.modelDesc"),
-        items: [
-          { name: t("settings.model.name"), desc: t("settings.model.desc"), control: { type: "toggle", key: "modelCheck" } },
-          { name: t("settings.model.endpoint"), desc: t("settings.model.endpointDesc"), render: (s) => { this.renderModelConnection(s); } },
-        ],
-      },
-      {
         kind: "storage",
         items: [{ name: t("settings.folder.name"), desc: t("settings.folder.desc"), render: (s) => { this.renderFolder(s); } }],
       },
@@ -138,7 +127,6 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
     switch (key) {
       case "showStatusBar": return s.showStatusBar;
       case "replaceIds": return s.replaceIds;
-      case "modelCheck": return s.modelCheck;
       case "copyMode": return s.copyMode;
       case "folder": return s.folder;
       default: return undefined;
@@ -153,8 +141,6 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
       s.rules[g] = Boolean(value);
     } else if (key === "showStatusBar") {
       s.showStatusBar = Boolean(value);
-    } else if (key === "modelCheck") {
-      s.modelCheck = Boolean(value);
     } else if (key === "replaceIds") {
       s.replaceIds = Boolean(value);
     } else if (key === "copyMode") {
@@ -229,21 +215,6 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
       });
     });
     void show();
-  }
-
-  /** Endpunkt- und Modellwahl und Anfrage-Werte aus dem Kit (`llm-connection`). */
-  private model: LlmConnection | null = null;
-
-  private renderModelConnection(setting: Setting): void {
-    setting.setName(t("settings.model.endpoint")).setDesc(t("settings.model.endpointDesc"));
-    const host = setting.settingEl.createDiv();
-    this.model ??= createModelConnection(this.host.modelHost());
-    this.model.renderSettings(host, { lang: getLang() === "de" ? "de" : "en" });
-  }
-
-  hide(): void {
-    this.model?.hideSettings();
-    super.hide();
   }
 
   private renderCopyMode(setting: Setting): void {

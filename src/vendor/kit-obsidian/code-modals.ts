@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/obsidian/code-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/obsidian/code-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Die beiden Fenster rund um einen Wiederherstellungs-Code (code-kit `recovery-code`): anzeigen (auf Wunsch mit Pflicht-Häkchen) und eingeben.
  *
  *  **Sicherheit:** Beide speichern NICHTS, weder den Schlüsselbund noch eine Datei. Kein Code und kein Schlüssel geht in `console`, in eine Notice oder in eine
@@ -153,7 +153,6 @@ class ShowCodeModal extends Modal {
   onOpen(): void {
     const { contentEl, code, s } = this;
     if (code === null) return;
-    this.modalEl.addClass("okit-titled-modal");
     this.titleEl.setText(s.showTitle);
     contentEl.createEl("p", { text: s.showIntro });
     contentEl.createEl("p", { text: s.showLoss });

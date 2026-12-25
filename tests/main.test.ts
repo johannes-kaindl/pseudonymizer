@@ -37,7 +37,7 @@ describe("Verdrahtung", () => {
     await plugin.onload();
     expect(mock.commands.map((c) => c.id).sort()).toEqual([...COMMANDS].sort());
     expect(Object.keys(mock.views)).toEqual(["pseudonymizer-view"]);
-    expect(Object.keys(mock.cliHandlers).sort()).toEqual(["check-ids", "contains-placeholder", "import", "status"].map((n) => `${MANIFEST.id}:${n}`));
+    expect(Object.keys(mock.cliHandlers).sort()).toEqual(["contains-placeholder", "import", "status"].map((n) => `${MANIFEST.id}:${n}`));
     expect(mock.settingTabs).toHaveLength(1);
     const seam = plugin as unknown as PseudonymizerSeam;
     expect(isPseudonymizerApi(seam.api)).toBe(true);

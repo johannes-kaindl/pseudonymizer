@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-filter-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/batch-filter-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Das Fenster vor einem Ordner- oder Vault-Lauf: die Quelle nach Ordner, Tag und Eigenschaft eingrenzen. Leere Felder grenzen nicht ein.
 // Das Fenster liest und schreibt nichts; gesammelt wird erst nach „Prüfen“ (`batch-flow.ts`).
 import { Modal, Notice, Setting } from "obsidian";

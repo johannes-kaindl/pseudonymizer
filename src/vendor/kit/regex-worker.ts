@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/web/regex-worker.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.131.1, src/ts/web/regex-worker.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Run patterns nobody vouches for (a JSON file, a model) in a worker that is terminated after a time limit:
  *  `matchInWorker(text, patterns, { timeoutMs, maxHits, perLine?, ignoreTrailingCr?, signal? })`.
  *

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import { DEVICE_KEY_PREFIX } from "../core/constants";
 import { visibleVaultPath } from "../../../kit/visible-path";
@@ -17,12 +17,6 @@ export interface DeviceState {
   /** Der Tabellen-Ordner, mit dem dieses Gerät zuletzt gearbeitet hat: data.json wird mitsynchronisiert und kann nach einem Neustart schon den neuen Ort nennen, während die Dateien noch im alten liegen. */
   readonly tablesFolder: string | null;
   setTablesFolder(folder: string): void;
-  /** Schlüsselbund-Kennungen, unter denen dieses Gerät den Schlüssel abgelegt hat, die jüngste zuerst. */
-  readonly keyIds: string[];
-  setKeyIds(ids: string[]): void;
-  /** Kette (hex) des zuletzt abgelegten Schlüssels. */
-  readonly ownChain: string | null;
-  setOwnChain(chainId: string): void;
 }
 
 type RandomFill = (array: Uint16Array) => Uint16Array;
@@ -43,19 +37,7 @@ export function createDeviceState(app: App, getRandomValues: RandomFill = (a) =>
     fallback: null,
     parse: (raw) => (typeof raw === "string" && visibleVaultPath(raw) === raw ? raw : undefined),
   });
-  const keyIds = store.value<string[]>("key-ids", {
-    fallback: [],
-    parse: (raw) => (Array.isArray(raw) && raw.every((id) => typeof id === "string" && id !== "") ? (raw as string[]) : undefined),
-  });
-  const ownChain = store.value<string | null>("own-chain", {
-    fallback: null,
-    parse: (raw) => (typeof raw === "string" && raw !== "" ? raw : undefined),
-  });
   return {
-    get keyIds(): string[] { return keyIds.get(); },
-    setKeyIds: (ids) => { keyIds.set(ids); },
-    get ownChain(): string | null { return ownChain.get(); },
-    setOwnChain: (chainId) => { ownChain.set(chainId); },
     get tablesFolder(): string | null { return tablesFolder.get(); },
     setTablesFolder: (folder) => { tablesFolder.set(folder); },
     get showPlaintext(): boolean { return showPlaintext.get(); },

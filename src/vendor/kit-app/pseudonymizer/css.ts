@@ -1,9 +1,7 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
-import { MODAL_TITLE_CSS } from "../../kit-obsidian/confirm";
-import { FIELD_DIFF_CSS } from "../../kit-obsidian/field-diff-modal";
 import { ACTION_NOTICE_CSS } from "../../kit-obsidian/action-notice";
 import { HUB_CSS } from "../../kit-obsidian/hub";
 import { LINE_LIST_CSS } from "../../kit-obsidian/line-list-setting";
@@ -23,9 +21,6 @@ import { SNAPSHOT_PRIVATE_CSS } from "../../kit-obsidian/snapshot-private";
 import { TEXT_SWAP_CSS } from "../../kit-obsidian/text-swap";
 import { TEXT_SWAP_EDITOR_CSS } from "../../kit-obsidian/text-swap-editor";
 import { SETTING_BODY_HOST_CSS } from "../../kit-obsidian/setting-body-host";
-import { COLLAPSIBLE_CSS } from "../../kit-obsidian/collapsible";
-import { ENDPOINT_LIST_CSS } from "../../kit-obsidian/endpoint-list";
-import { REQUEST_SECTION_CSS } from "../../kit-obsidian/request-section";
 
 const OWN_0 = `/* Pseudonymizer — nur Theme-Variablen, Präfix pseu-. */`;
 
@@ -154,7 +149,6 @@ const OWN_4 = `/* Prüffenster für neue Fundstellen (Spec 8.5): Kopfzeile, Kart
 .pseu-review-summary + .pseu-review-scroll { margin-top: var(--size-4-3); }
 .pseu-review-known-list { flex: 1 0 100%; margin: 0; padding-inline-start: var(--size-4-5); color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .pseu-review-scroll { display: flex; flex-direction: column; gap: var(--size-4-3); max-height: 60vh; overflow-y: auto; }
-.pseu-review-contact { align-self: flex-start; min-height: calc(var(--size-4-10) + var(--size-4-1)); }
 .pseu-review-toggle { align-self: flex-start; min-height: calc(var(--size-4-10) + var(--size-4-1)); }
 .pseu-review-textview { display: flex; flex-direction: column; gap: var(--size-4-2); }
 .pseu-review-part { color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -187,4 +181,4 @@ const OWN_5 = `/* Lauf über Ordner oder Vault: Leiste der Mehrfachauswahl und U
 /** Nur die eigenen Regeln, ohne die Kit-Konstanten (Tests prüfen daran). */
 export const PSEUDONYMIZER_OWN_CSS = [OWN_0, OWN_1, OWN_2, OWN_3, OWN_4, OWN_5].join("\n\n");
 
-export const PSEUDONYMIZER_CSS = [MODAL_TITLE_CSS.trim(), OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), RECOVERY_CODE_MODAL_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), FIELD_DIFF_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), NAMED_LIST_SETTINGS_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim(), SNAPSHOT_PRIVATE_CSS.trim(), COLLAPSIBLE_CSS.trim(), ENDPOINT_LIST_CSS.trim(), REQUEST_SECTION_CSS.trim()].join("\n\n") + "\n";
+export const PSEUDONYMIZER_CSS = [OWN_0, SEGMENTED_CONTROL_CSS.trim(), HUB_CSS.trim(), STATUS_INDICATOR_CSS.trim(), OWN_1, PROMPT_TEXT_CSS.trim(), RECOVERY_CODE_MODAL_CSS.trim(), OWN_2, TEXT_SWAP_CSS.trim(), OWN_3, TEXT_SWAP_EDITOR_CSS.trim(), REVIEW_LIST_CSS.trim(), REDLINE_CSS.trim(), OWN_4, OWN_5, PLAN_CARD_CSS.trim(), SNAPSHOT_BROWSER_CSS.trim(), VERSION_LIST_CSS.trim(), ACTION_NOTICE_CSS.trim(), LINE_LIST_CSS.trim(), NAMED_LIST_SETTINGS_CSS.trim(), SETTING_BODY_HOST_CSS.trim(), SETTINGS_OVERVIEW_CSS.trim(), SETTING_STATUS_CSS.trim(), SNAPSHOT_PRIVATE_CSS.trim()].join("\n\n") + "\n";

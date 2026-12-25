@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";
 import type { App } from "obsidian";
 import {
@@ -19,10 +19,6 @@ import {
 import { candidateKey, type Candidate, type CandidateKind, type Mark } from "../core/transform";
 import { t, tn } from "../../../kit/i18n";
 import { buildReviewList, type ReviewCandidate, type ReviewListStrings } from "../../../kit-obsidian/review-list";
-import { readPluginApi } from "../../../kit-obsidian/plugin-api";
-import { CALENDAR_NOTES_PLUGIN_ID, isCalendarNotesContactsApi } from "../../../kit/calendar-notes-source";
-import { personData } from "../core/contact-propose";
-import { proposeContact } from "./contact-flow";
 import type { ReviewContext, ReviewFn, ReviewResult } from "./engine";
 
 /** Das Prüffenster für neue Fundstellen (Bauplan Aufgabe 14, Spec 8.5): ein natives Modal über `buildReviewList` (Kandidatenkarten) und `buildSegmentedControl` (die drei Wege).
@@ -232,29 +228,8 @@ class ReviewModal extends Modal {
       },
       onError: () => { new Notice(t("notice.failed")); },
     });
-    this.addContactButtons(host);
     const scroller = host.parentElement;
     if (scroller !== null && scroller !== undefined) scroller.scrollTop = top;
-  }
-
-  /** Je Personenkarte ein Knopf zum Kontakt, nur wenn calendar-notes da ist; geschrieben wird erst nach der Vorschau (`contact-flow.ts`). */
-  private addContactButtons(host: HTMLElement): void {
-    if (this.contactsApi() === null) return;
-    for (const el of Array.from(host.querySelectorAll<HTMLElement>(".okit-review-card"))) {
-      const key = this.keyByDomId.get(el.getAttribute("data-id") ?? "");
-      if (this.cards.find((c) => c.key === key)?.kind !== "person") continue;
-      const button = el.createEl("button", { cls: "pseu-review-contact", text: t("modal.review.contact"), attr: { type: "button" } });
-      button.addEventListener("click", () => {
-        const card = this.cards.find((c) => c.key === key);
-        const api = this.contactsApi();
-        if (card === undefined || api === null) { new Notice(t("notice.contact.unavailable", CALENDAR_NOTES_PLUGIN_ID)); return; }
-        void proposeContact(this.app, api, personData(card, this.cards), this.ctx.table);
-      });
-    }
-  }
-
-  private contactsApi() {
-    return readPluginApi(this.app, CALENDAR_NOTES_PLUGIN_ID, isCalendarNotesContactsApi);
   }
 
   /** „Text ansehen und weitere Stellen markieren“: der Text mit den Fundstellen, darunter die Auswahl der Art und der Knopf „Auswahl hinzufügen“. */
