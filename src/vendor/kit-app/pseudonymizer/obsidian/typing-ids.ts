@@ -83,8 +83,22 @@ function selectionsOf(editor: Editor): { from: number; to: number }[] {
   });
 }
 
-/** Wo gerade getippt wird: Ohne Fokus tippt dort niemand mehr, dann hält die Schreibmarke keine Nummer zurück. */
-const marksOf = (editor: Editor): { from: number; to: number }[] => (editor.hasFocus() ? selectionsOf(editor) : []);
+/** Steht die Schreibmarke in einer Tabellenzelle? Obsidian öffnet dafür einen eigenen Editor (`activeCM`), die Stelle meldet weiter der Haupteditor (gemessen in 1.16.2). */
+function inCell(editor: Editor): boolean {
+  const { cm, activeCM } = editor as Editor & { cm?: unknown; activeCM?: unknown };
+  return activeCM !== undefined && activeCM !== null && activeCM !== cm;
+}
+
+/** Wo gerade getippt wird: Ohne Fokus tippt dort niemand mehr, dann hält die Schreibmarke keine Nummer zurück. In einer Tabellenzelle zählt die ganze Zeile der Tabelle: Ein Ersatz darin baut die Zelle neu auf,
+ *  und was die Person weitertippt, käme nirgends an (10 von 10 Mal, Welle 50). Die Nummer ist dran, sobald die Zelle verlassen ist (`rearm`). */
+function marksOf(editor: Editor): { from: number; to: number }[] {
+  if (!editor.hasFocus()) return [];
+  if (!inCell(editor)) return selectionsOf(editor);
+  return editor.listSelections().map(({ anchor, head }) => {
+    const [first, last] = [Math.min(anchor.line, head.line), Math.max(anchor.line, head.line)];
+    return { from: editor.posToOffset({ line: first, ch: 0 }), to: editor.posToOffset({ line: last, ch: editor.getLine(last).length }) };
+  });
+}
 
 export function createTypingIds(host: TypingIdsHost): TypingIds {
   // Kein `debouncedByKey` (code-kit): `onChange` wählt den Editor nach dem WARTENDEN Eintrag (Fokus), und dessen Argumente gibt der Baustein nicht her.
@@ -205,7 +219,7 @@ export function createTypingIds(host: TypingIdsHost): TypingIds {
     if (spots.length === 0) { await confirm(editor, file); return; }
     const split = splitNote(text, (yaml) => host.parseYaml(yaml));
     if (isMailNote(split)) return;
-    const base = { caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: file.path, interactive: false, acceptStuck: true };
+    const base = { caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: file.path, interactive: false, acceptStuck: true, acceptSpaced: true };
     // Zuerst die ganze Notiz, nur Kennnummern: so bekommt eine neue Nummer den Besitzer, den die Struktur (Signaturblock) belegt. Das Ergebnis selbst wird nicht übernommen.
     if (split.parts.length > 0 && "error" in (await host.engine.transform({ ...base, parts: split.parts }, { idsOnly: true }))) { missed(editor, file); return; }
     const placeholders = new Map<string, string>();

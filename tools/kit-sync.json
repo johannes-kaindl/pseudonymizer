@@ -231,6 +231,7 @@
         "version-list",
         "code-modals",
         "create-note",
+        "empty-folders",
         "desktop-require",
         "folder-read-port",
         "global-search",

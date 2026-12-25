@@ -89,6 +89,8 @@ export interface EditorHandle {
     to: { line: number; ch: number },
     origin?: string,
   ): void;
+  /** Mehrere Ersetzungen in einem Zug; alle Positionen zählen im Text davor. Fehlt sie, geht `replaceDiff` (`editor-write`) von hinten nach vorn. */
+  transaction?(tx: { changes: { from: { line: number; ch: number }; to: { line: number; ch: number }; text: string }[] }, origin?: string): void;
 }
 
 export interface VaultPort {

@@ -17,8 +17,8 @@
 //   Gegenteil, Lesen, `await`, Schreiben, überschreibt, was in der Lücke getippt oder synchronisiert wurde.
 // - **Entscheidung (Z3).** `decide(text)` liefert `{ outcome, next }`; `next: null` oder `next === text` schreibt nichts, `outcome` geht unverändert an den Aufrufer. `vault.process` darf den
 //   Callback wiederholen: es zählt der letzte Aufruf, `decide` muss rein sein.
-// - **Editorweg (Z4).** Ersetzt wird nur die Spanne, in der sich alter und neuer Text unterscheiden, mit einem `replaceRange` (ein Undo-Schritt; Schreibmarke und Auswahl außerhalb bleiben).
-//   Die Spanne reißt kein Surrogatpaar auseinander.
+// - **Editorweg (Z4).** Ersetzt wird je Stück geänderter Zeilen nur, worin sich alter und neuer Text unterscheiden, alles in einem Zug (`replaceDiff` in `editor-write`; ein Undo-Schritt, Schreibmarke und Auswahl dazwischen
+//   bleiben). Kein Stück reißt ein Surrogatpaar auseinander.
 // - **Ergebnis (Z5).** `{ kind: "done", outcome, changed, via, persisted }` oder `{ kind: "error", reason: "not-found" | "busy" | "write-failed", error }`. `not-found`: `process` warf, bevor `decide` lief.
 //   `write-failed`: `decide` lief, das Schreiben warf.
 // - **Wurf in `decide` (Z6)** ist ein Programmierfehler: Das Promise wird abgelehnt, nichts geschrieben, auf beiden Wegen gleich. **Sonst wirft `editAtomic` nie (Z8).**

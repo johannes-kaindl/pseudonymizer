@@ -38,7 +38,7 @@ import { matchTargets, sameMoment, sourceStamp, type Stamp } from "../core/impor
 import { importProfileProblems, type ImportProfile } from "../core/settings";
 import { decisionsOf, markCandidates, marksLeftUncovered, openCandidates, planWithPatterns, withMarks, type CandidateKind, type Mark } from "../core/transform";
 import { isMailNote } from "./note-actions";
-import { busyReason, leftUncovered, marksFor, eachPath, hashOf, heldCheck, newIdOf, placesWith, spacedIn, stillBusy, type BatchHost, type OpenNote, type OpenReason, type RunControl, type RunPreview } from "./batch-run";
+import { leftUncovered, marksFor, eachPath, hashOf, heldCheck, newIdOf, openReason, placesWith, spacedIn, stillBusy, type BatchHost, type OpenNote, type OpenReason, type RunControl, type RunPreview } from "./batch-run";
 import type { ImportProtocol } from "./batch-undo";
 import { noteName, baseName } from "../../../kit/rel-path";
 
@@ -196,7 +196,7 @@ export async function collectImport(h: ImportHost, profile: ImportProfile, ctl: 
     const previous = verdict.kind === "changed" ? { at: verdict.at, target: verdict.target } : undefined;
     const split = splitNote(withMovedNames(plainNoteText(r.before), markers), (yaml) => h.ports.parseYaml(yaml));
     const docKey = `import-${nonce}/${i}.md`;
-    const req: TransformRequest = { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, r.source, split), documentKey: docKey, acceptStuck: true };
+    const req: TransformRequest = { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, r.source, split), documentKey: docKey, acceptStuck: true, acceptSpaced: true };
     const role: ImportRole = linked(r.source) ? "companion" : profile.rule;
     const stamp = sourceStamp(profile, r.source, split.data);
     const found = role === "append" ? matchTargets(profile, stamp, targetFiles(h)) : { matches: [], sameDay: [] };
@@ -716,8 +716,12 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
         if (hashOf(run.secured().get(target.path) ?? "") !== hashOf(target.before)) { changedSince(target.sources); continue; }
         const swap = await swapNote(h.ports.notes, target.path, target.before, target.after);
         if (swap.kind === "stale") { changedSince(target.sources); continue; }
-        if (swap.kind === "error" && swap.reason === "busy") { stayOpen(target.sources, busyReason(swap.error)); continue; }
-        if (swap.kind === "error") throw new Error("the note could not be written");
+        if (swap.kind === "error") {
+          const why = openReason(swap);
+          if (why === null) throw new Error("the note could not be written");
+          stayOpen(target.sources, why);
+          continue;
+        }
         const expected = swappedText(run.secured().get(target.path) ?? target.before, target.after);
         const disk = await h.ports.notes.vault.read(target.path).catch(() => expected);
         left.set(target.path, plainNoteText(disk) === plainNoteText(expected) ? disk : expected);

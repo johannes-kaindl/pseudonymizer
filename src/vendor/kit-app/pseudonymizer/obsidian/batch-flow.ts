@@ -66,10 +66,10 @@ export function obsidianBatchUi(app: App): BatchUi {
   };
 }
 
-/** Zeilen für das, was sonst keine Zahl hat (`busy`, `field`, `unconfirmed`); „geändert“, „wartet“ und „Fehler“ zählt das Ergebnis selbst. */
+/** Zeilen für das, was sonst keine Zahl hat (`busy`, `field`, `altered`, `unconfirmed`); „geändert“, „wartet“ und „Fehler“ zählt das Ergebnis selbst. */
 export function openLines(open: readonly OpenNote[], unconfirmed: string): string[] {
   const line = (reason: OpenReason, key: string): string[] => { const n = open.filter((o) => o.reason === reason).length; return n === 0 ? [] : [t(key, n)]; };
-  return [...line("busy", "batch.result.busy"), ...line("field", "batch.result.field"), ...line("unconfirmed", unconfirmed)];
+  return [...line("busy", "batch.result.busy"), ...line("field", "batch.result.field"), ...line("altered", "batch.result.altered"), ...line("unconfirmed", unconfirmed)];
 }
 
 /** Die Zeile zu den Leerzeichen, die neben Platzhaltern dazukamen. */

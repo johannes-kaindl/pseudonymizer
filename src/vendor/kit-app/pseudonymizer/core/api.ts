@@ -25,6 +25,7 @@ function checkRequest(req: unknown): PseudonymizerApiError | null {
   if (typeof req.interactive !== "boolean") return invalid("interactive must be a boolean");
   if (req.title !== undefined && typeof req.title !== "string") return invalid("title must be a string");
   if (req.acceptStuck !== undefined && typeof req.acceptStuck !== "boolean") return invalid("acceptStuck must be a boolean");
+  if (req.acceptSpaced !== undefined && typeof req.acceptSpaced !== "boolean") return invalid("acceptSpaced must be a boolean");
   if (!Array.isArray(req.parts)) return invalid("parts must be an array");
   const ids = new Set<string>();
   for (const p of req.parts as unknown[]) {

@@ -13,7 +13,7 @@ import type { App } from "obsidian";
 import { frontmatterCovered, noteTransformRequest, NOTE_NAME_PART_ID, rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
 import { PSEUDONYMIZER_PLUGIN_ID, type StuckPlace, type TransformPart, type TransformRequest, type TransformResult } from "../../../kit/pseudonymizer-source";
-import { NoteBusyError, NoteFieldError, plainNoteText, swapNote, swappedText } from "../../../kit/note-edit";
+import { NoteAlteredError, NoteBusyError, NoteFieldError, plainNoteText, swapNote, swappedText, type EditFailure } from "../../../kit/note-edit";
 import { isLinkRetargetByMoves, withMovedNames } from "../../../kit/link-retarget";
 import { checkPart, locateHeldPlaces, type HeldCheck, type HeldPlace } from "../../../kit/held-places";
 import type { WritePorts } from "../../../kit/block-writer";
@@ -111,7 +111,7 @@ async function readDocument(h: BatchHost, path: string): Promise<Doc | { skip: S
     const before = await readSaved(h.ports.notes, path);
     const split = splitNote(before, (yaml) => h.ports.parseYaml(yaml));
     if (isMailNote(split)) return { skip: "mail" };
-    return { path, before, hash: hashOf(before), split, req: { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, path, split), acceptStuck: true } };
+    return { path, before, hash: hashOf(before), split, req: { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, path, split), acceptStuck: true, acceptSpaced: true } };
   } catch (error) {
     return { skip: error instanceof NoteBusyError ? "busy" : "unreadable" };
   }
@@ -428,10 +428,11 @@ export async function previewNote(h: BatchHost, path: string): Promise<{ before:
 
 // ---- 5: Schreiben ----------------------------------------------------------------------------------------------------------------------------
 
-/** Warum eine Notiz am Ende nicht als erledigt gilt: seit der Vorschau geändert, noch am Laden oder Sichern, die Schreibmarke in einem betroffenen Feld, nicht geschrieben, geschrieben, aber auf der Platte nicht bestätigt, oder ohne Entscheidung. */
-export type OpenReason = "changed" | "busy" | "field" | "failed" | "unconfirmed" | "waiting";
-/** Der Grund zu einem abgelehnten Schreiben: Steht die Schreibmarke im Feld, hilft Warten nicht. */
-export const busyReason = (error: unknown): OpenReason => (error instanceof NoteFieldError ? "field" : "busy");
+/** Warum eine Notiz am Ende nicht als erledigt gilt: seit der Vorschau geändert, noch am Laden oder Sichern, die Schreibmarke in einem betroffenen Feld, anders geändert als geplant (`altered`: ein anderes Plugin schrieb mit), nicht geschrieben, geschrieben, aber auf der Platte nicht bestätigt, oder ohne Entscheidung. */
+export type OpenReason = "changed" | "busy" | "field" | "altered" | "failed" | "unconfirmed" | "waiting";
+/** Der Grund zu einem gescheiterten Schreiben; `null`: Es ist ein Schreibfehler und zählt als solcher. Steht die Schreibmarke im Feld, hilft Warten nicht. */
+export const openReason = ({ reason, error }: { reason: EditFailure; error: unknown }): OpenReason | null =>
+  reason === "busy" ? (error instanceof NoteFieldError ? "field" : "busy") : error instanceof NoteAlteredError && error.changed ? "altered" : null;
 /** Eine geplante Notiz (beim Import: die Quelldatei), die nicht erledigt ist: Daten für das Fenster, nie für eine Meldung. */
 export interface OpenNote { path: string; reason: OpenReason }
 
@@ -521,8 +522,12 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
         places.set(path, h.ports.follow(path));
         const swap = await swapNote(h.ports.notes, path, item.doc.before, next.text);
         if (swap.kind === "stale") { out.skipped++; stayOpen(path, "changed"); return "skipped"; }
-        if (swap.kind === "error" && swap.reason === "busy") { stayOpen(path, busyReason(swap.error)); return "skipped"; }
-        if (swap.kind === "error") throw new Error("the note could not be written");
+        if (swap.kind === "error") {
+          const why = openReason(swap);
+          if (why === null) throw new Error("the note could not be written");
+          stayOpen(path, why);
+          return "skipped";
+        }
         const sure = await changeOnDisk(h.ports.notes, () => placeOf(path), item.doc.before, next.text);
         const expected = swappedText(secured.get(path) ?? item.doc.before, next.text);
         const disk = await h.ports.notes.vault.read(placeOf(path)).catch(() => expected);

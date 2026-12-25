@@ -254,6 +254,14 @@ export function wordAfter(text: string, index: number, emphasis: Emphasis | unde
   if (ch === "_") return emphasis?.byStart.has(index) !== true && wordRunsAfter(text, index);
   return isWord(ch);
 }
+/** Setzte sich ein Platzhalter für `field`, der bei `index` endet, im Text dahinter fort? `_2` bis `_99` läsen sich als seine Nummer, hinter einem Namen auch ein Feldwort (`Erika Muster_Mail`). `_2026` nicht:
+ *  Eine Nummer hat höchstens zwei Ziffern. */
+function readsOn(text: string, index: number, field: PlaceholderField | null): boolean {
+  if (text.charAt(index) !== "_") return false;
+  const rest = text.slice(index, index + 12);
+  return /^_(?:[1-9][0-9]|[2-9])(?![0-9])/.test(rest) || (field === null && /^_(?:mail|telefon|adresse|nummer|phone|address|iban|number)/i.test(rest));
+}
+
 const isBlank = (ch: string): boolean => ch === " " || ch === "\n" || ch === "\t" || ch === "\r" || ch === " " || ch === "\f" || ch === "\v";
 
 /** Das Gerüst eines Platzhalters oder `null`, wenn der Eintrag den Wert nicht hat (vergessen, Konflikt). */
@@ -874,9 +882,13 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       const seen = part.kind === "filename" ? (raw ?? view.slice(start, end)) : view.slice(start, end);
       const text = original(field, part.kind === "filename" ? (filenameOriginal.get(filenameKey(field, seen)) ?? seen) : seen);
       const placeholder = lookup(field, text);
-      const kept = tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen));
-      // Läuft neben dem Fund hinter Unterstrichen ein Wort weiter (`Konto_DE89…`), fände der Rückweg den Platzhalter nicht: dann wird nicht ersetzt, und der Teil gilt als nicht ganz geprüft.
-      if (part.kind !== "filename" && ((view.charAt(start - 1) === "_" && wordBefore(view, start, emphasis)) || (view.charAt(end) === "_" && wordAfter(view, end, emphasis)))) {
+      // Ohne `acceptSpaced` klebt der Platzhalter an seinem Nachbarn. Läse er sich mit dem Rest als ein anderer, setzte der Rückweg einen fremden Wert ein: Dann bleibt die Stelle im Ganzen, wie sie ist.
+      const merges = part.kind !== "filename" && req.acceptSpaced !== true && readsOn(view, end, field);
+      const kept = merges || tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen));
+      // Läuft neben dem Fund hinter Unterstrichen ein Wort weiter (`Konto_DE89…`), fände der Rückweg den Platzhalter nicht, und ein Leerzeichen änderte die Bedeutung. In den eigenen Notizen (`acceptStuck` und
+      // `acceptSpaced`) erfährt es die Person: Dort wird nicht ersetzt, und der Teil gilt als nicht ganz geprüft. Bei jedem anderen fragte danach niemand, und der Eintrag käme nie an: Dort wird ersetzt wie neben
+      // einem Buchstaben (`apart`).
+      if (req.acceptStuck === true && req.acceptSpaced === true && part.kind !== "filename" && ((view.charAt(start - 1) === "_" && wordBefore(view, start, emphasis)) || (view.charAt(end) === "_" && wordAfter(view, end, emphasis)))) {
         // Im Lauf „Nur Kennnummern“ halten nur Kennnummern die Notiz an.
         if (!kept && (!idsFirst || auto)) blocked.push({ start, end, place: solid({ start, end }, true, true) });
         return;
@@ -1301,7 +1313,12 @@ export function applyPlan(req: TransformRequest, plan: PlanResult, base: Placeho
   const stuck = new Set(plan.stuck);
   const parts = req.parts.map((p) => {
     const emphasis = emphasisOf(p.kind, p.value);
-    const placed = apart(p.value, byPart.get(p.id) ?? [], p.kind === "filename" ? "-" : " ", solidOf(req, p), (e) => p.kind !== "filename" && (emphasis.byEnd.has(e.start) || emphasis.byStart.has(e.end)));
+    // Ohne `acceptSpaced` kommt kein Zeichen dazu, und keins wird ein anderes: Der Text eines Aufrufers, der nichts davon weiß, geht vielleicht zu seiner Quelle zurück.
+    const exact = req.acceptSpaced !== true;
+    const gap = exact ? "" : p.kind === "filename" ? "-" : " ";
+    // Im Dateinamen wird ein Unterstrich daneben gleich zum Bindestrich und trennt dann selbst.
+    const around = p.kind === "filename" ? p.value.replace(/_/g, "-") : p.value;
+    const placed = apart(around, byPart.get(p.id) ?? [], gap, solidOf(req, p), (e) => p.kind !== "filename" && !exact && (emphasis.byEnd.has(e.start) || emphasis.byStart.has(e.end)));
     const { edits } = placed;
     for (const s of placed.stuck) stuck.add(s.place);
     for (const e of placed.spaced) spaced.push({ id: p.id, placeholder: e.insert });
@@ -1309,7 +1326,7 @@ export function applyPlan(req: TransformRequest, plan: PlanResult, base: Placeho
       if (p.value.charAt(e.start - 1) === "_") edits.push({ start: e.start - 1, end: e.start, insert: "-", priority: SEPARATOR_PRIORITY });
       if (p.value.charAt(e.end) === "_") edits.push({ start: e.end, end: e.end + 1, insert: "-", priority: SEPARATOR_PRIORITY });
     }
-    else edits.push(...emphasisEdits(emphasis, edits));
+    else if (!exact) edits.push(...emphasisEdits(emphasis, edits));
     const r = applyEdits(p.value, edits);
     applied += r.applied.filter((e) => e.priority !== SEPARATOR_PRIORITY).length;
     return { id: p.id, value: r.text };

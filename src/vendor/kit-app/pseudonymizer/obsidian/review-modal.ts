@@ -237,6 +237,9 @@ class ReviewModal extends Modal {
     if (scroller !== null && scroller !== undefined) scroller.scrollTop = top;
   }
 
+  /** Der Weg zum Kontakt läuft: Bis sein erstes Fenster offen ist, öffnete ein zweiter Klick ihn noch einmal, und zwei bestätigte Vorschauen legten zwei Kontakte an. */
+  private contactRunning = false;
+
   /** Je Personenkarte ein Knopf zum Kontakt, nur wenn calendar-notes da ist; geschrieben wird erst nach der Vorschau (`contact-flow.ts`). */
   private addContactButtons(host: HTMLElement): void {
     if (this.contactsApi() === null) return;
@@ -245,10 +248,12 @@ class ReviewModal extends Modal {
       if (this.cards.find((c) => c.key === key)?.kind !== "person") continue;
       const button = el.createEl("button", { cls: "pseu-review-contact", text: t("modal.review.contact"), attr: { type: "button" } });
       button.addEventListener("click", () => {
+        if (this.contactRunning) return;
         const card = this.cards.find((c) => c.key === key);
         const api = this.contactsApi();
         if (card === undefined || api === null) { new Notice(t("notice.contact.unavailable", CALENDAR_NOTES_PLUGIN_ID)); return; }
-        void proposeContact(this.app, api, personData(card, this.cards), this.ctx.table);
+        this.contactRunning = true;
+        void proposeContact(this.app, api, personData(card, this.cards), this.ctx.table).finally(() => { this.contactRunning = false; });
       });
     }
   }

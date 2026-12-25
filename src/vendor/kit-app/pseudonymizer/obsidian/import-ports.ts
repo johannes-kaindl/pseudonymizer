@@ -2,6 +2,7 @@
 // Die Obsidian- und Desktop-Seite des Imports: der Quellordner außerhalb des Vaults (Kit `folder-read-port`, nur lesend, Node erst beim Aufruf) und das Anlegen der Notizen.
 import type { App } from "obsidian";
 import { createNote } from "../../../kit-obsidian/create-note";
+import { trashEmptyFolders } from "../../../kit-obsidian/empty-folders";
 import { createFolderReadPort, desktopRealPath } from "../../../kit-obsidian/folder-read-port";
 import { safeFileName } from "../../../kit-obsidian/safe-file-name";
 import { PSEUDONYMIZER_PLUGIN_ID } from "../../../kit/pseudonymizer-source";
@@ -25,11 +26,10 @@ export function obsidianImportPorts(app: App): ImportPorts {
       }
     },
     async removeIfEmpty(path) {
-      const folder = app.vault.getFolderByPath(path);
-      if (folder === null) return;
-      const { files, folders } = await app.vault.adapter.list(path);
-      // Obsidians `rmdir` ohne `recursive` wirft auch auf einem leeren Ordner; der Papierkorb-Weg folgt der Einstellung des Nutzers.
-      if (files.length === 0 && folders.length === 0) await app.fileManager.trashFile(folder);
+      const failed: unknown[] = [];
+      await trashEmptyFolders(app, [path], (_path, e) => { failed.push(e); });
+      // Der Aufrufer meldet es (`afterRestore`).
+      if (failed.length > 0) throw failed[0];
     },
   };
 }

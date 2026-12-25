@@ -7,7 +7,7 @@ import { rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts"
 import { UNCHECKED_MESSAGE } from "../core/patterns";
 import { applyPlan, planSelection, emphasisOf, wordAfter, wordBefore, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
-import { defaultSleep, editAtomic, NoteBusyError, NoteFieldError, NoteNotUtf8Error, readNoteText, swapNote, type EditFailure } from "../../../kit/note-edit";
+import { defaultSleep, editAtomic, NoteAlteredError, NoteBusyError, NoteFieldError, NoteNotUtf8Error, readNoteText, swapNote, type EditFailure } from "../../../kit/note-edit";
 import type { WritePorts } from "../../../kit/block-writer";
 import { noteName } from "../../../kit/rel-path";
 import { changeOnDisk, isBack, readSaved } from "../../../kit/on-disk";
@@ -65,13 +65,14 @@ export interface NoteHost {
 const NAME_KINDS: ReadonlySet<CandidateKind> = new Set<CandidateKind>(["person", "organisation"]);
 
 /** Warum der Klartext noch in der Notiz stehen kann. */
-type Open = EditFailure | "field" | "utf8" | "unconfirmed" | "back" | "error";
+type Open = EditFailure | "field" | "utf8" | "altered" | "unconfirmed" | "back" | "error";
 const OPEN_KEY: Record<Open, string> = {
-  busy: "notice.open.busy", field: "notice.open.field", utf8: "notice.open.utf8", "write-failed": "notice.open.failed", "not-found": "notice.open.failed", unconfirmed: "notice.open.unconfirmed", back: "notice.open.back", error: "notice.open.error",
+  busy: "notice.open.busy", field: "notice.open.field", utf8: "notice.open.utf8", altered: "notice.open.altered", "write-failed": "notice.open.failed", "not-found": "notice.open.failed", unconfirmed: "notice.open.unconfirmed", back: "notice.open.back", error: "notice.open.error",
 };
 const sayOpen = (h: NoteHost, name: string, why: Open): void => { h.ui.notify(OPEN_KEY[why], name); };
-/** Steht die Schreibmarke im Feld oder ist die Datei nicht in UTF-8, hilft Warten nicht: Das sind eigene Sätze. */
-const whyOpen = (r: { reason: EditFailure; error: unknown }): Open => (r.error instanceof NoteFieldError ? "field" : r.error instanceof NoteNotUtf8Error ? "utf8" : r.reason);
+/** Steht die Schreibmarke im Feld oder ist die Datei nicht in UTF-8, hilft Warten nicht: Das sind eigene Sätze. Hat ein anderes Plugin mitgeschrieben, ist die Notiz geändert, und „nicht ersetzt“ wäre falsch. */
+const whyOpen = (r: { reason: EditFailure; error: unknown }): Open =>
+  r.error instanceof NoteFieldError ? "field" : r.error instanceof NoteNotUtf8Error ? "utf8" : r.error instanceof NoteAlteredError && r.error.changed ? "altered" : r.reason;
 /** Der gemeinsame Schreibweg lehnt eine Datei ab, die nicht in UTF-8 gespeichert ist. Vorab gefragt, damit niemand erst entscheidet und neue Einträge in die Tabelle kommen. */
 const notUtf8 = async (ports: WritePorts, path: string, text: string): Promise<boolean> => text.includes("\uFFFD") && (await ports.isUtf8?.(path)) === false;
 /** Der Text einer Ausnahme könnte Klartext tragen: er bleibt weg. */
@@ -135,7 +136,7 @@ function persistFailed(h: NoteHost, error: "locked" | "not-ready" | "storage-fai
 
 /** Setzt den Platzhalter über `applyPlan` ein (Plan mit genau dieser Stelle, ohne Kandidaten): Unterstriche daneben werden wie beim Planen umgestellt. */
 function replaceSpot(text: string, spot: Spot, kind: CandidateKind, placeholder: string, table: PlaceholderTable, lang: "de" | "en"): string {
-  const req = { caller: "selection", documentKey: "selection", interactive: false, parts: [{ id: "note", kind: "text" as const, value: text }] };
+  const req = { caller: "selection", documentKey: "selection", interactive: false, acceptSpaced: true, parts: [{ id: "note", kind: "text" as const, value: text }] };
   const edit = { partId: "note", start: spot.from, end: spot.to, value: spot.value, field: null, kind, placeholder, candidate: null };
   const done = applyPlan(req, { replacements: new Map(), candidates: [], edits: [edit], entities: [] }, table, new Map(), () => "", lang);
   return (done.ok ? done.parts[0]?.value : undefined) ?? text;
@@ -219,7 +220,7 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     const stuckNote = (places: readonly string[]): void => { h.ui.notify("notice.note.stuck", places.map((p) => t(`modal.preview.place.${p}`)).join(", ")); };
     if (split.parts.length === 0) { h.ui.notify("notice.note.empty", name); skippedNote(); return; }
 
-    const result = await h.api.transform({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: note.path, interactive: true, title: note.name, parts: split.parts, acceptStuck: true });
+    const result = await h.api.transform({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: note.path, interactive: true, title: note.name, parts: split.parts, acceptStuck: true, acceptSpaced: true });
     h.changed();
     if ("error" in result) {
       switch (result.error) {

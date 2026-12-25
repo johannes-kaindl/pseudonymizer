@@ -1062,6 +1062,11 @@ export class SecretComponent {
   choose(id: string | null): void { this.setValue(id); this.changeCallback?.(id); }
 }
 
+/** Der Dateiteil eines Links, ohne Überschrift oder Block (`Notiz#Kapitel` → `Notiz`). */
+export function getLinkpath(linktext: string): string {
+  return (linktext.split("#")[0] ?? "").replace(/\u00a0/g, " ").trim();
+}
+
 /** Desktop-Adapter des Vaults (health-vitals, vault-rag, Welle 19): Plugins prüfen `adapter instanceof FileSystemAdapter`, bevor sie
  *  `getBasePath()` lesen. `makeFakeApp().vault.adapter` ist KEINE Instanz davon (bestehende Tests hängen daran); wer den Desktop-Pfad
  *  testet, setzt `app.vault.adapter = new FileSystemAdapter("/vault")`. */
