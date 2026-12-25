@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.6, src/pure/note-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.7, src/pure/note-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: vault-rag `src/note_edit.ts` (Welle 34, Minion rag2; Wunsch ans Kit über das Bibliothek-Gate), aufgenommen in Welle 35. Gegenüber der Vorlage geändert, jeweils mit Grund:
 // (1) Ergebnis mit `changed`, `via`, `persisted` und dem gefangenen Fehler (Z5), (2) ein Wurf von `decide` lehnt das Promise ab, auf beiden Wegen (Z6; die Vorlage meldete ihn auf dem
 // Vault-Weg als `not-found`), (3) Optionen statt einer Zahl, mit einsetzbarem Zeitgeber, (4) `swapNote` vergleicht ohne BOM und mit `\r\n` als `\n` und schreibt in den Zeilenenden der Notiz
@@ -46,6 +46,7 @@
 //   24. Dezember“ wurde „3. / 4. / 5.“, mit gemeldetem Erfolg (gemessen in 1.16.2, Welle 50). Der Editorweg schreibt deshalb mit dem Anlass `set`, wie Obsidian selbst, wenn es einen Text von der Platte in die Ansicht
 //   setzt: Dann schreiben Obsidians eigene Filter (Listen, Eigenschaften, Tabellen) nicht mit; die fremder Plugins laufen weiter. Obsidian hält so eine Änderung für gesichert, deshalb folgt immer `ports.setText`,
 //   das die Ansicht zum Sichern vormerkt. In einem Editor ohne Markdown-Blatt (Canvas-Karte) gibt es das nicht, dort sicherte niemand; da steht der Anlass `input.renumber`, der nur das Neuzählen abschaltet.
+//   Ebenso, solange jemand in einer Tabellenzelle tippt: `set` schlösse sie, und was man weitertippt, käme nirgends an (`ports.inView`).
 //   Trägt der Editor danach nicht genau den geplanten Text, ist das Ergebnis `write-failed` mit `NoteAlteredError`: Ein anderes Plugin hat mitgeschrieben (`changed`, die Notiz ist verändert) oder abgelehnt.
 // - **Schreibmarke im geänderten Eigenschaften-Feld (Z13, 0.171.0).** Obsidian zeichnet ein Feld mit der Schreibmarke nicht neu und sichert beim Verlassen, was darin steht: Der alte Wert kam nach gemeldetem Erfolg
 //   zurück, auch ohne Getipptes und genauso bei `vault.process` (gemessen in 1.16.2, Welle 50). `ports.leaveField` verlässt es vorher, der Schreiber beginnt von vorn, und `decide` sieht auch, was dort getippt war

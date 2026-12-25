@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.6, src/pure/placeholder-moves.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.7, src/pure/placeholder-moves.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // „Hier lassen“-Entscheidungen der Platzhalter-Tabelle folgen dem Umbenennen (aus der App `pseudonymizer`, Lauf über viele Notizen). Rein: kein `obsidian`-Import.
 import { tableIsPlain, tableSetPlain, type PlaceholderTable } from "./placeholder-table";
 import { isPlaceholderId } from "./placeholder";

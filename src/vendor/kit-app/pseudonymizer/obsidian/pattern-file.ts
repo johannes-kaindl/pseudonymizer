@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/obsidian/pattern-file.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.7, src/apps/pseudonymizer/obsidian/pattern-file.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Liest die Muster-Datei aus dem Vault (nur über den Adapter, nie außerhalb) und hält das geprüfte Ergebnis, solange sich der Inhalt nicht ändert.
 import type { App } from "obsidian";
 import { buildPatternSet, failedPatternSet, type PatternSet } from "../core/patterns";

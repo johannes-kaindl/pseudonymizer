@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.6, src/pure/block-writer.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.7, src/pure/block-writer.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: 3d-codeblocks `src/obsidian/block-writer.ts` (Kit-Kandidat seit 2026-07-25 laut
 // Dach-REGISTRY, gehoben 2026-11-02 ins Kit nach Bibliothek-ab-Eins fuer svg-studio). Inhalt
 // unveraendert uebernommen: kein obsidian-Import, die Obsidian-Seite steht in
@@ -112,7 +112,8 @@ export interface WritePorts {
   alteredText?(path: string, changed: boolean): string;
   /** Sichert die Ansicht zu `editor` sofort statt nach Obsidians 2 s. Fehlt der Port, bleibt es bei Obsidians Takt. */
   save?(path: string, editor: EditorHandle): Promise<void>;
-  /** Gehört `editor` zu einem Markdown-Blatt, das `path` zeigt? Nur dessen Ansicht kann `setText` zum Sichern vormerken; der Editor einer Canvas-Karte gehört zu keinem. */
+  /** Darf mit dem Anlass `set` geschrieben werden? Nur, wenn `editor` zu einem Markdown-Blatt gehört, das `path` zeigt (dessen Ansicht kann `setText` zum Sichern vormerken; der Editor einer Canvas-Karte gehört zu
+   *  keinem), und dort keine Tabellenzelle offen ist: Die schlösse `set`. */
   inView?(path: string, editor: EditorHandle): boolean;
   /** Setzt den Text der Ansicht zu `editor` im Ganzen, an ihm vorbei; die Schreibmarke bleibt an ihrer Stelle, und es gilt als ungesichert, auch wenn der Text schon stimmt. Gefragt nach jedem Schreiben mit dem
    *  Anlass `set`, sonst wenn der Editor eine Änderung verworfen oder verändert hat. */

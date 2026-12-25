@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.6, src/obsidian/write-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.7, src/obsidian/write-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: 3d-codeblocks `src/obsidian/write-ports.ts` (gehoben 2026-11-02, nur der Import auf
 // `../pure/block-writer` ist angepasst).
 // Die Obsidian-Seite der Schreib-Ports aus `block-writer.ts`. Bewusst winzig:
@@ -71,6 +71,9 @@ export function noteAlteredText(path: string, changed: boolean): string {
 const viewsOf = (app: App, path: string, editor: EditorHandle): MarkdownView[] => app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view)
   .filter((view): view is MarkdownView => view instanceof MarkdownView && view.file?.path === path && view.editor === editor);
 
+/** Ist in `view` eine Tabellenzelle zum Tippen offen? Obsidian setzt dafür einen kleinen Editor in die Tabelle. Eine Ansicht, die sich nicht befragen lässt (Nachbau in einem Test), hat keine: Daran darf kein Schreiben scheitern. */
+const cellOpen = (view: { containerEl?: Partial<ParentNode> }): boolean => (view.containerEl?.querySelector?.(".cm-table-widget .cm-editor") ?? null) !== null;
+
 /** Hat das Feld `key` (klein geschrieben, wie Obsidian es an der Zeile führt) in beiden Texten denselben Namen und Wert? Eigenschaften, die kein YAML sind, gelten als geändert. */
 function sameField(key: string, before: string, after: string): boolean {
   const field = (text: string): string => JSON.stringify(Object.entries(Object(parseYaml(locateFrontmatter(text)?.raw ?? "")) as object).filter(([name]) => name.toLowerCase() === key));
@@ -90,7 +93,8 @@ export function obsidianWritePorts(app: App): WritePorts {
     async save(path, editor): Promise<void> {
       for (const view of viewsOf(app, path, editor)) await saveSeen(app, view);
     },
-    inView: (path, editor) => viewsOf(app, path, editor).length > 0,
+    // Tippt gerade jemand in einer Tabellenzelle, schlösse der Anlass `set` sie, und das Getippte käme nirgends mehr an (25 von 25 Mal, gemessen in 1.16.2, Welle 50).
+    inView: (path, editor) => { const views = viewsOf(app, path, editor); return views.length > 0 && !views.some(cellOpen); },
     // Wie `saveFrontmatter` in Obsidian: `setViewData` geht am Filter des Editors vorbei und zieht die Anzeige der Eigenschaften nach; für ungesichert hält es die Notiz erst mit `requestSave`.
     setText(path, editor, text): void {
       for (const view of viewsOf(app, path, editor)) { view.setViewData(text, false); view.requestSave(); }

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.7, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Import mit seinen Fenstern (Spec pseudonymisierung-im-stapel §6): sammeln, Gesamtprüfung, Ziel-Wahl, Vorschau, schreiben, Ergebnis. Der Import selbst steht in `import-run.ts`.
 // Keine Meldung trägt Pfad, Dateiname oder Inhalt: nur Zahlen und Gründe.
 import { Notice } from "obsidian";
