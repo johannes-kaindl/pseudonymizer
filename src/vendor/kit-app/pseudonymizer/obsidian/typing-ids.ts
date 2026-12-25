@@ -14,6 +14,7 @@ import { apart } from "../../../kit/placeholder-gap";
 import { carries, onDisk } from "../../../kit/on-disk";
 import { noSpaceValueSpans } from "../../../kit/note-parts";
 import type { WritePorts } from "../../../kit/block-writer";
+import { KEEP_LISTS } from "../../../kit/editor-write";
 import { editAtomic, NoteBusyError, NoteFieldError, readNoteText } from "../../../kit/note-edit";
 import { splitNote } from "../../../kit/note-parts";
 import { PSEUDONYMIZER_PLUGIN_ID } from "../../../kit/pseudonymizer-source";
@@ -250,7 +251,7 @@ export function createTypingIds(host: TypingIdsHost): TypingIds {
       if (changes.length > 0 && ports.leaveField?.(file.path, now, applied(now, changes)) === true) { defer(editor, file); return; }
       // Steht sie in der Seitenleiste in diesem Feld, hilft nur warten: Sobald die Person es verlässt, wird ersetzt.
       if (changes.length > 0 && (ports.heldField?.(file.path, now, applied(now, changes)) ?? null) !== null) { defer(editor, file); return; }
-      if (changes.length > 0) editor.transaction({ changes: changes.map((e) => ({ from: editor.offsetToPos(e.start), to: editor.offsetToPos(e.end), text: e.insert })) });
+      if (changes.length > 0) editor.transaction({ changes: changes.map((e) => ({ from: editor.offsetToPos(e.start), to: editor.offsetToPos(e.end), text: e.insert })) }, KEEP_LISTS);
       after = editor.getValue();
       // Obsidian verwirft eine Änderung an den Eigenschaften ohne Meldung, wenn die Schreibmarke danach falsch stünde (`note-edit`, Z12): Dann steht der alte Text noch da, und der gemeinsame Schreibweg übernimmt.
       taken = changes.length === 0 || after !== now;
