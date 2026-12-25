@@ -16,8 +16,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- The key is now stored under an ID of its own for each vault. On a phone, two vaults with the plugin shared one entry before. The plugin takes over the existing entry on its own; you do not have to enter the recovery code.
+- The key is now stored under an ID of its own for each vault. In Obsidian 1.15.1 for phones, two vaults with the plugin shared one entry. On an iPhone with Obsidian 1.16.2 each vault has its own; on Android this has not been measured. The plugin takes over the existing entry on its own; you do not have to enter the recovery code.
 - If a value touches a letter or a digit, for example an IBAN with the BIC right behind it, a space is added next to the placeholder, so that the plugin finds it again. The preview and the result name these places. The space stays when the plain text is restored. Where a space would break something, for example in the property `tags`, the value stays and the place is named. In file names it is a hyphen.
+- Text from an imported file always stays text in the note, your import template stays as it is. At rare places an invisible character is added; whoever copies such a passage copies it too. Files you imported with an earlier version are still recognized.
 
 ### Fixed
 
@@ -33,6 +34,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - If the cursor is in the property to be replaced in the **File properties** view in the sidebar, nothing is written, and the message says what to do. Until now Obsidian saved the old value again when you left the field.
 - Right after the start of Obsidian, other plugins are told to wait until the plugin has read its table. Until now it could count as not set up for a moment.
 - If the settings file `data.json` cannot be read when Obsidian starts, the plugin does not start, and a notice says so and what you can do. Until now it went on with default settings and overwrote the file with the next change of a setting.
+- If the key of a device is newer than the files in the vault, the view **Persons and devices** now names an older recovery code as the way out.
 
 ### Known limits
 
