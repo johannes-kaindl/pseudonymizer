@@ -90,8 +90,8 @@ async function richteEin(cdp: Cdp): Promise<boolean> {
   await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:set-up`)}); return true;`);
   if (!(await pollUntil<boolean>(cdp, `return Boolean(document.querySelector(".modal"));`, 6000, 250))) return false;
   if (!(await clickReal(cdp, MODAL_BTN("Set up")))) return false;
-  if (!(await pollUntil<boolean>(cdp, `return Boolean(document.querySelector(".modal .pseu-code"));`, 6000, 250))) return false;
-  if (!(await clickReal(cdp, `document.querySelector(".modal .pseu-code-confirm input")`))) return false;
+  if (!(await pollUntil<boolean>(cdp, `return Boolean(document.querySelector(".modal .okit-code"));`, 6000, 250))) return false;
+  if (!(await clickReal(cdp, `document.querySelector(".modal .okit-code-confirm input")`))) return false;
   if (!(await clickReal(cdp, MODAL_BTN("Continue")))) return false;
   return Boolean(await pollUntil<boolean>(cdp, `const p = ${P}; return Boolean(p) && p.api.status().state === "ready";`, 10_000, 250));
 }
@@ -159,7 +159,7 @@ const bilder: Bild[] = [
       await cdp.evaluate(ZEIGE_REITER("persons"));
       const bereit = await pollUntil<boolean>(cdp, `const p = document.querySelector(".pseu-root .pseu-panel"); return p && p.querySelectorAll(".pseu-person").length >= 2 ? true : null;`, 10_000, 300);
       if (!bereit) return null;
-      await clickReal(cdp, `(Array.from(document.querySelectorAll(".pseu-root .pseu-person")).find((li) => li.querySelector(".pseu-person-label").textContent.trim() === "Anna Probe")?.querySelector(".pseu-person-head") || null)`);
+      await clickReal(cdp, `(Array.from(document.querySelectorAll(".pseu-root .pseu-person")).find((li) => { const el = li.querySelector(".pseu-person-label"); return ((el?.shadowRoot ?? el)?.textContent ?? "").trim() === "Anna Probe"; })?.querySelector(".pseu-person-head") || null)`);
       await requireUntil(cdp, `document.querySelector(".pseu-root .pseu-person.is-open") !== null`, "persons.png: Eintrag „Anna Probe“ klappt nicht auf", 5000, 250);
       await new Promise((r) => setTimeout(r, 500));
       return { clip: await inhaltsClip(cdp), scale: 2 };
@@ -170,7 +170,7 @@ const bilder: Bild[] = [
     async run(cdp) {
       await setWindowSize(cdp, 1000, 760);
       await cdp.evaluate(ZEIGE_REITER("devices"));
-      const bereit = await pollUntil<boolean>(cdp, `const d = document.querySelectorAll(".pseu-root .pseu-panel")[2]; return d && d.querySelectorAll(".pseu-device").length >= 2 ? true : null;`, 10_000, 300);
+      const bereit = await pollUntil<boolean>(cdp, `return document.querySelectorAll(".pseu-root .pseu-devices-panel .pseu-device").length >= 2 ? true : null;`, 10_000, 300);
       if (!bereit) return null;
       // Gerätename ändern wie ein Nutzer: ins Feld schreiben, `change` auslösen.
       await cdp.evaluate(`const i = document.querySelector(".pseu-devices-panel .setting-item input[type=text]"); if (!i) return false; i.focus(); i.value = "Desktop"; i.dispatchEvent(new Event("change", { bubbles: true })); i.blur(); return true;`);
