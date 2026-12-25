@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Engine, TransformScope } from "../core/engine";
 import type { MemoryTable } from "../core/memory-table";
 import type { PluginState } from "../core/status";
@@ -120,7 +120,7 @@ export class PseudonymizerEngine implements Engine {
     if (plan.incomplete) return { error: "deferred", message: UNCHECKED_MESSAGE };
     const random = this.options.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)));
     const newId = (): string => placeholderIdFromBytes(random(7)) ?? "";
-    const done = (a: Applied): TransformResult | PseudonymizerApiError => (a.ok ? { parts: a.parts, entities: a.entities, applied: a.applied } : { ...STORAGE_FAILED });
+    const done = (a: Applied): TransformResult | PseudonymizerApiError => (a.ok ? { parts: a.parts, entities: a.entities, applied: a.applied, ...(a.spaced ? { spaced: a.spaced } : {}), ...(a.stuck ? { stuck: a.stuck } : {}), ...(a.remaining ? { remaining: a.remaining } : {}) } : { ...STORAGE_FAILED });
 
     if (scope?.readOnly === true && plan.candidates.length > 0) return deferred(uniqueCandidates(plan.candidates).length);
 

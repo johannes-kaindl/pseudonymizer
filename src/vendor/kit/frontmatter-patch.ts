@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/pure/frontmatter-patch.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/pure/frontmatter-patch.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // frontmatter-patch.ts — eigene Frontmatter-Felder setzen, fremde Zeilen byte-gleich lassen. Kein obsidian-Import.
 //
 // Zusammengeführt aus zwei unabhängigen Fassungen desselben Vorgangs (Diachronic wäre die dritte):
@@ -32,8 +32,8 @@
 //     ein `-0` (js-yaml: `0`), das Feld zeigt `0`, aus dem Cache einer unveränderten Notiz liest man `0`.
 //     Bases gemessen (Obsidian 1.14.5, `pilot/bases-literale.ts`, Tabellenansicht mit der Formel `x + 1` und einer Sortierung nach `x`): `5.`, `+5`, `-0` und `007` sind Zahlen (Zelle `5`, `5`, `0`, `7`;
 //     `x + 1` ergibt `6`, `6`, `1`, `8`, nie eine Verkettung wie `5.1`; `12.50` zeigt `12.5`), die Sortierung ist numerisch (`0`, `5`, `5`, `7`, `12.5`), `"DE98"` bleibt Text. Dieselbe Lesart wie js-yaml und Obsidian: die Regex bleibt.
-// Grenzen, bewusst wie im Kit-Parser: ein Schlüssel muss `[A-Za-z0-9_][\w .-]*` sein (ein Schlüssel mit Umlaut wird nicht gefunden,
-// also angehängt, nicht ersetzt — `invalid-key` fängt ihn deshalb schon beim Setzen ab); Kommentare auf der Zeile eines gesetzten
+// Grenzen, bewusst wie im Kit-Parser: ein Schlüssel beginnt mit Buchstabe, Ziffer oder `_` (jeder Schrift) und trägt danach auch Leerzeichen, Punkt und Bindestrich
+// (andere Zeichen: `invalid-key` beim Setzen); Kommentare auf der Zeile eines gesetzten
 // Schlüssels gehen mit der Zeile verloren; ein Block-Skalar (`|`, `>`, auch hinter Tag oder Anker: `!!str |`, `&z >`) wird gemeldet, nicht ersetzt.
 //
 // Das Ende eines Werts bestimmt der Leser selbst (Welle 34, Paket 12; vorher beendete die erste nicht eingerückte Zeile den Wert und `set`/`remove` schnitten Listen mit Leerzeile oder Kommentar an, gemessen: 16 von 22 Formen
@@ -104,17 +104,17 @@ export type FrontmatterPatchResult =
   | { ok: false; reason: "unparseable" | "block-scalar" | "protected" | "invalid-value" | "invalid-key" | "conflict"; key?: string };
 
 // Schlüsselzeile: Schlüssel am Zeilenanfang (nie eingerückt) — dieselbe Form wie im Kit-Parser.
-const KEY_RE = /^([A-Za-z0-9_][\w .-]*?):[ \t]*(.*)$/;
+const KEY_RE = /^([\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .-]*?):[ \t]*(.*)$/u;
 // Kein Leerzeichen am Ende: `patchFrontmatter` schrieb `a : x`, der Leser (`scanEntries`) trimmt den Schlüssel auf `a`, findet `a ` nie wieder, und das zweite `set` hängte eine
 // Dublette an (Befund kitok4-w28, 2026-10-27). Ein Leerzeichen in der Mitte bleibt erlaubt, am Ende stehen Wortzeichen, Punkt oder Bindestrich.
-const KEY_NAME_RE = /^[A-Za-z0-9_](?:[\w .-]*[\w.-])?$/;
+const KEY_NAME_RE = /^[\p{L}\p{N}_](?:[\p{L}\p{M}\p{N}_ .-]*[\p{L}\p{M}\p{N}_.-])?$/u;
 // Gequotete Schlüssel (`"t": 5`, `'t': 5`) und jede andere Zeile auf Spalte 0, die wie `name:` aussieht (Umlaut, Sonderzeichen): sie sind Schlüssel des Blocks und begrenzen den Wert davor, auch wenn `patchFrontmatter`
 // sie nie setzt (`invalid-key`). Ohne sie wäre die Folgezeile eines mehrzeiligen Werts eines solchen Schlüssels ein „Schlüssel“.
 const DQ_KEY_RE = /^"((?:[^"\\]|\\.)*)"[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
 const SQ_KEY_RE = /^'((?:[^']|'')*)'[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
 const ANY_KEY_RE = /^([^\s#\-[\]{}&*!|>'"%@`][^:]*?):(?:[ \t]+(.*)|[ \t]*)$/;
 // Ein Schlüssel, der mit Bindestrich beginnt (`-a: 1`, `-1: x`): Obsidian liest ihn (Cache und Eigenschaften-Ansicht, gemessen 2026-11-15, Pilot `frontmatter-leser` f5, f5b), js-yaml auch. Nur Bindestrich und Wortzeichen, damit `- a: 1` (Listenpunkt) und `---x` keine Schlüssel werden.
-const HYPHEN_KEY_RE = /^(-[A-Za-z0-9_][^:]*?):(?:[ \t]+(.*)|[ \t]*)$/;
+const HYPHEN_KEY_RE = /^(-[\p{L}\p{N}_][^:]*?):(?:[ \t]+(.*)|[ \t]*)$/u;
 
 /** `ok`: Ende des Werts bestimmt; `block-scalar`: Wert ist ein Blockskalar (`|`, `>`, auch hinter Tag oder Anker), wird nie angefasst; `unclear`: das Ende des Werts ist nicht bestimmbar (offene Quote, offene Flow-Klammer), wird nie angefasst. */
 type EntryKind = "ok" | "block-scalar" | "unclear";
@@ -284,6 +284,25 @@ function scanEntries(lines: string[]): Map<string, Entry> {
   return out;
 }
 
+/** Die Schreibweise, unter der `key` in `keys` steht, `undefined` ohne: die gleiche geht vor, sonst dieselbe Unicode-Form (NFC). So findet {@link patchFrontmatter} den Schlüssel;
+ *  wer den alten Wert vorher selbst liest (um eine Liste zu ergänzen), fragt dieselbe Regel, sonst ersetzt er eine Liste, die er nicht gesehen hat. */
+export function sameKeyIn(keys: Iterable<string>, key: string): string | undefined {
+  const want = key.normalize("NFC");
+  let alike: string | undefined;
+  for (const k of keys) {
+    if (k === key) return k;
+    if (alike === undefined && k.normalize("NFC") === want) alike = k;
+  }
+  return alike;
+}
+
+/** Der Eintrag zu einem Schlüssel, `undefined` ohne. Die gleiche Schreibweise geht vor; sonst zählt dieselbe Unicode-Form (NFC): `größe` aus einem macOS-Skript kann zerlegt in der Datei stehen, sieht gleich aus,
+ *  und ein roher Vergleich hängte einen zweiten, gleich aussehenden Schlüssel an. */
+function entryOf(entries: ReadonlyMap<string, Entry>, key: string): Entry | undefined {
+  const as = sameKeyIn(entries.keys(), key);
+  return as === undefined ? undefined : entries.get(as);
+}
+
 function readDoc(text: string): { doc: Doc; bodyFrom: number } | null {
   // Den Block findet `locateFrontmatter` (frontmatter.ts), derselbe Leser wie `parseFrontmatter`: eine Wahrheit darüber, was Block und was Text ist.
   const span = locateFrontmatter(text);
@@ -359,7 +378,7 @@ const YAML_NUMBER_RE = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|0x[0-9a-fA
  *  `yes`, `no`, `on`, `off`, `y`, `n`, `tRUE`, `0b1`, `1_000`, Datumsformen wie `2026-11-14` und Namen wie `a`, `1`, `1.5`, `k_1` kommen unter ihrem Namen zurück und bleiben `true` (die Messtabelle steht im Kopf der Pilot-Datei und im Bericht zu Paket C2).
  *  @example
  *  isFrontmatterKeyName("diachronic-round") // → true
- *  isFrontmatterKeyName("Größe")            // → false (Umlaut: der Leser findet die Zeile nicht)
+ *  isFrontmatterKeyName("Größe")            // → true  (Buchstaben jeder Schrift)
  *  isFrontmatterKeyName("a: b")             // → false
  *  isFrontmatterKeyName("a ")               // → false (Leerzeichen am Ende: der Leser trimmt, das zweite set legte eine Dublette an)
  *  isFrontmatterKeyName("null")             // → false (Obsidian liest den Schlüssel als leeren Namen)
@@ -408,7 +427,8 @@ function badValue(v: FmValue | FmLiteral): boolean {
  * // → { ok: true, changed: true, content: "---\ntitle: A\nsaldo_eur: 53240.00\nstand: null\n---\n" }
  */
 export function patchFrontmatter(text: string, spec: FrontmatterPatchSpec): FrontmatterPatchResult {
-  const protect = new Set(spec.protect ?? ["created"]);
+  const nfc = (key: string): string => key.normalize("NFC");
+  const protect = new Set((spec.protect ?? ["created"]).map(nfc));
   const setEntries = Object.entries(spec.set ?? {});
   const ensureEntries = Object.entries(spec.ensure ?? {});
   const removeKeys = [...new Set(spec.remove ?? [])];
@@ -421,18 +441,21 @@ export function patchFrontmatter(text: string, spec: FrontmatterPatchSpec): Fron
     if (!isFrontmatterKeyName(key)) return { ok: false, reason: "invalid-key", key };
   }
   for (const [key] of setEntries) {
-    if (protect.has(key)) return { ok: false, reason: "protected", key };
+    if (protect.has(nfc(key))) return { ok: false, reason: "protected", key };
   }
   for (const key of removeKeys) {
-    if (protect.has(key)) return { ok: false, reason: "protected", key };
+    if (protect.has(nfc(key))) return { ok: false, reason: "protected", key };
   }
   for (const key of removeKeys) {
-    if (key in (spec.set ?? {}) || key in (spec.ensure ?? {})) return { ok: false, reason: "conflict", key };
+    if ([...setEntries, ...ensureEntries].some(([k]) => nfc(k) === nfc(key))) return { ok: false, reason: "conflict", key };
   }
-
   // Ein BOM vor dem ersten Zaun: `getFrontMatterInfo` sieht keinen Block, der `metadataCache` aber doch (er liest den BOM mit). Schriebe `create` einen Block davor, wäre der alte Text und der gelesene Block ein anderer: verweigert.
   if (/^\uFEFF---\r?\n/.test(text)) return { ok: false, reason: "unparseable" };
   const read = readDoc(text);
+  // Zwei Schreibweisen desselben Schlüssels in einem Auftrag träfen dieselbe Zeile, außer beide stehen schon so in der Notiz: dann hat jede ihre eigene.
+  const forms = new Map<string, string[]>();
+  for (const [k] of setEntries) forms.set(nfc(k), [...(forms.get(nfc(k)) ?? []), k]);
+  for (const same of forms.values()) if (same.length > 1 && !same.every((k) => read?.doc.entries.has(k))) return { ok: false, reason: "conflict" };
   if (!read) {
     const rest = text.replace(/^\uFEFF/, "");
     // Beginnt der Text mit einem Zaun, der nie schließt, ist das kein „Notiz ohne Block“, sondern ein Block, den wir nicht lesen können.
@@ -448,24 +471,25 @@ export function patchFrontmatter(text: string, spec: FrontmatterPatchSpec): Fron
 
   const { doc, bodyFrom } = read;
   if (!doc.empty && !writableBlock(doc.lines)) return { ok: false, reason: "unparseable" };
-  const writes = collect(setEntries, ensureEntries, (k) => doc.entries.has(k), spec.onlyExisting === true);
+  const writes = collect(setEntries, ensureEntries, (k) => entryOf(doc.entries, k) !== undefined, spec.onlyExisting === true);
 
   const replaced = new Map<number, string[]>();
   const dropped = new Set<number>();
   const appended: string[] = [];
   // `remove`: alle Vorkommen jedes Schlüssels, samt Fortsetzungszeilen. Ein Block-Skalar am Schlüssel wird wie bei `set` gemeldet, nicht angefasst.
   if (removeKeys.length > 0) {
-    const weg = new Set(removeKeys);
+    const weg = new Set(removeKeys.map(nfc));
     for (const e of scanAll(doc.lines)) {
-      if (!weg.has(e.key)) continue;
+      if (!weg.has(nfc(e.key))) continue;
       if (e.kind === "block-scalar") return { ok: false, reason: "block-scalar", key: e.key };
       if (e.kind === "unclear" || e.anchor) return { ok: false, reason: "unparseable", key: e.key };
       for (let i = e.start; i < e.end; i++) dropped.add(i);
     }
   }
   for (const [key, value] of writes) {
+    // Ersetzt wird in der Schreibweise des Aufrufers: danach findet er seinen Schlüssel beim Lesen wieder.
     const lines = keyLines(key, value, spec.listStyle);
-    const e = doc.entries.get(key);
+    const e = entryOf(doc.entries, key);
     if (!e) { appended.push(...lines); continue; }
     if (e.kind === "block-scalar") return { ok: false, reason: "block-scalar", key };
     if (e.kind === "unclear" || e.anchor) return { ok: false, reason: "unparseable", key };
@@ -550,7 +574,7 @@ export function appendFrontmatterListItem(text: string, key: string, value: stri
     ok: true, changed: true,
     content: `${doc.open}${lines.join(doc.eol)}${doc.empty ? doc.eol : ""}${doc.close}${text.slice(bodyFrom)}`,
   });
-  const e = doc.entries.get(key);
+  const e = entryOf(doc.entries, key);
   const fresh = [`${key}:`, `  - ${quoteLike('"', value)}`];
   if (!e) return rebuild([...doc.lines, ...fresh]);
   if (e.kind === "block-scalar") return { ok: false, reason: "block-scalar" };
@@ -599,12 +623,12 @@ function collect(
   for (const [k, v] of setEntries) {
     if (onlyExisting && !has(k)) continue;
     out.push([k, v]);
-    written.add(k);
+    written.add(k.normalize("NFC"));
   }
   for (const [k, v] of ensureEntries) {
-    if (has(k) || written.has(k)) continue;
+    if (has(k) || written.has(k.normalize("NFC"))) continue;
     out.push([k, v]);
-    written.add(k);
+    written.add(k.normalize("NFC"));
   }
   return out;
 }
@@ -649,7 +673,7 @@ export function insertFrontmatterBlock(text: string, key: string, body: string):
   }
   const { doc, bodyFrom } = read;
   if (!doc.empty && !writableBlock(doc.lines)) return { ok: false, reason: "unparseable" };
-  if (doc.entries.has(key)) return { ok: false, reason: "exists", key };
+  if (entryOf(doc.entries, key)) return { ok: false, reason: "exists", key };
   const added = [`${key}:`, ...bodyLines];
   if (!insertedAsOne([...doc.lines, ...added], doc.lines.length, scanAll(doc.lines))) return { ok: false, reason: "invalid-block", key };
   const all = [...doc.lines, ...added];

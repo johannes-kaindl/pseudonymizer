@@ -1,6 +1,6 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/batch-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Lauf über Ordner oder Vault mit seinen Fenstern (Spec pseudonymisierung-im-stapel §4): sammeln, Gesamtprüfung, Vorschau, schreiben, Ergebnis. Der Lauf selbst steht in `batch-run.ts`; hier sind Fortschritt, Fenster und Meldungen.
-// Keine Meldung trägt Pfad, Name oder Inhalt: nur Zahlen und Gründe.
+// Keine Meldung trägt Pfad, Name oder Inhalt: nur Zahlen und Gründe. Welche Notizen nicht erledigt sind, nennt das Fenster nach dem Lauf.
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { t } from "../../../kit/i18n";
@@ -16,7 +16,8 @@ import type { Answer, Mark } from "../core/transform";
 import { openBatchFilter } from "./batch-filter-modal";
 import { openBatchPreview, openBatchRemaining, type NoteDiff } from "./batch-preview-modal";
 import { openBatchReview } from "./batch-review-modal";
-import { applyDecisions, collectRun, previewNote, previewRun, requestsOf, tokenisedDocuments, withConfirmed, writeRun, type BatchHost, type Remaining, type RunOutcome, type RunPreview } from "./batch-run";
+import { applyDecisions, collectRun, previewNote, previewRun, requestsOf, tokenisedDocuments, withConfirmed, writeRun, type BatchHost, type OpenNote, type OpenReason, type Remaining, type RunOutcome, type RunPreview } from "./batch-run";
+import { placeholderNames } from "./note-actions";
 
 /** Der Hinweis mit Fortschritt und Abbrechen. */
 export interface RunProgress {
@@ -33,8 +34,8 @@ export interface BatchUi {
   preview(preview: RunPreview, diff: NoteDiff, decided: boolean): Promise<boolean>;
   /** Eine Meldung; `undo` fügt den Knopf zum Zurückholen an. */
   report(text: string, undo?: () => void): void;
-  /** Das Fenster „Namen bleiben stehen“ nach dem Lauf. */
-  remaining(list: readonly Remaining[], idsOnly?: boolean): void;
+  /** Das Fenster nach dem Lauf: wo Namen stehen bleiben (`list`) und welche Notizen nicht erledigt sind (`open`). */
+  remaining(list: readonly Remaining[], idsOnly?: boolean, open?: readonly OpenNote[]): void;
 }
 
 /** Kit `export-progress` mit Abbruch als `AbortSignal` (so nimmt ihn der Lauf). */
@@ -57,7 +58,7 @@ export function obsidianBatchUi(app: App): BatchUi {
     progress: (label) => startRunProgress(label),
     review: (open, table, lang) => openBatchReview(app, open, table, lang),
     preview: (preview, diff, decided) => openBatchPreview(app, preview, diff, decided),
-    remaining: (list, idsOnly) => { openBatchRemaining(app, list, idsOnly); },
+    remaining: (list, idsOnly, open) => { openBatchRemaining(app, list, idsOnly, open); },
     report: (text, undo) => {
       if (undo === undefined) new Notice(text, 10_000);
       else actionNotice(text, [{ label: t("batch.result.undo"), run: undo }]);
@@ -65,13 +66,23 @@ export function obsidianBatchUi(app: App): BatchUi {
   };
 }
 
+/** Zeilen für das, was sonst keine Zahl hat (`busy`, `field`, `unconfirmed`); „geändert“, „wartet“ und „Fehler“ zählt das Ergebnis selbst. */
+export function openLines(open: readonly OpenNote[], unconfirmed: string): string[] {
+  const line = (reason: OpenReason, key: string): string[] => { const n = open.filter((o) => o.reason === reason).length; return n === 0 ? [] : [t(key, n)]; };
+  return [...line("busy", "batch.result.busy"), ...line("field", "batch.result.field"), ...line("unconfirmed", unconfirmed)];
+}
+
+/** Die Zeile zu den Leerzeichen, die neben Platzhaltern dazukamen. */
+export const spacedLines = (spaced: readonly string[] = []): string[] => (spaced.length === 0 ? [] : [t("batch.result.spaced", placeholderNames(spaced))]);
+
 /** Die Zeilen des Ergebnisses: Zahlen und Gründe. */
 export function resultText(o: RunOutcome): string {
   const lines: string[] = [];
-  if (o.stopped === "snapshot-failed") return t("batch.stopped.snapshot-failed");
+  if (o.stopped === "snapshot-failed") return [t("batch.stopped.snapshot-failed"), ...openLines(o.open, "batch.result.unconfirmed")].join("\n");
   if (o.stopped === "links-off" && o.changed === 0 && o.renamed === 0) return t("batch.stopped.links-off");
-  lines.push(t("batch.result.summary", o.changed, o.renamed));
+  lines.push(t("batch.result.summary", o.changed, o.renamed), ...spacedLines(o.spaced));
   if (o.skipped > 0) lines.push(t("batch.result.skipped", o.skipped));
+  lines.push(...openLines(o.open, "batch.result.unconfirmed"));
   if (o.waiting > 0) lines.push(t("batch.result.waiting", o.waiting));
   if (o.errors > 0) lines.push(t("batch.result.errors", o.errors));
   if (o.stopped !== undefined) lines.push(`${t("batch.result.stopped", o.done, o.total)} ${t(`batch.stopped.${o.stopped}`)}`);
@@ -170,7 +181,7 @@ export async function runBatchFlow(host: BatchHost, filter: FileFilter, ui: Batc
     if (!go) { if (preview.changes.length > 0) ui.report(t("batch.cancelled")); return; }
     const outcome = await withProgress(ui, "batch.progress.write", (p) => writeRun(run, preview, ctl(p)));
     ui.report(resultText(outcome), outcome.runId === undefined ? undefined : undo);
-    if (outcome.remaining.length > 0) ui.remaining(outcome.remaining, outcome.idsOnly);
+    if (outcome.remaining.length + outcome.open.length > 0) ui.remaining(outcome.remaining, outcome.idsOnly, outcome.open);
   } catch {
     // Die Meldung eines Fehlers kann Pfade nennen: nur der feste Satz.
     ui.report(t("notice.failed"));

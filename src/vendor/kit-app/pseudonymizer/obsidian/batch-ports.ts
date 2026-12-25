@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/batch-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Obsidian-Seite des Laufs über viele Notizen: Dateiliste mit Tags und Eigenschaften, Schreib-Ports, Umbenennen mit Link-Nachzug.
 import { getAllTags, parseYaml } from "obsidian";
 import type { App } from "obsidian";
@@ -16,6 +16,7 @@ export function obsidianBatchPorts(app: App): BatchPorts {
     notes: obsidianWritePorts(app),
     isText: async (path) => strictText(await app.vault.adapter.readBinary(path)) !== null,
     exists: (path) => app.vault.adapter.exists(path),
+    follow: (path) => { const file = app.vault.getFileByPath(path); return () => file?.path ?? path; },
     rename: async (from, to) => {
       const file = app.vault.getFileByPath(from);
       if (file === null) throw new Error("the note is gone");

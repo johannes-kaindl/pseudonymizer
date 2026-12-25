@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/review-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/review-model.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Modell des Prüffensters (Bauplan Aufgabe 14, Spec 8.5; UI-STANDARD §6: Zustand → Ansichtsmodell rein, die Obsidian-Schicht zeichnet nur).
 //
 // Rein: kein `obsidian`-Import. Aus den Fundstellen (alle Stellen, nicht nur je Wert) werden Karten gebaut, eine je Wert (`candidateKey`), mit Kontextzeile der ersten Stelle,
@@ -11,7 +11,7 @@
 //    aus der Struktur (nur wenn es einen gibt), niemandem oder ein vorhandener Eintrag. Ein Name, der in diesem Fenster neu ist, lässt sich keinem anderen neuen Namen zuordnen (das geht danach in der Ansicht Personen).
 //  - Die Zahl im Knopf „N ersetzen, übernehmen“ zählt Werte (Karten mit dem Weg Ersetzen), nicht Stellen.
 import { clipContext } from "../../../kit/clip-context";
-import { normalizeTableValue, type PlaceholderTable } from "../../../kit/placeholder-table";
+import { normalizeTableValue, tableEntry, type PlaceholderTable } from "../../../kit/placeholder-table";
 import { candidateKey, defaultAnswer, type Answer, type Candidate, type CandidateKind } from "./transform";
 import { listPersons, type PersonOption } from "./forget-plan";
 import type { PlaceholderLanguage } from "./payload";
@@ -94,7 +94,16 @@ export interface OwnerOption { id: OwnerChoice; kind: "suggested" | "nobody" | "
 
 /** Die vorhandenen Einträge, denen etwas zugeordnet werden darf: Personen und Organisationen, nach Name sortiert; Einträge ohne Träger nicht (ein Wert gehört dann „niemandem“). */
 export function ownerEntries(table: PlaceholderTable, lang: PlaceholderLanguage): PersonOption[] {
-  return listPersons(table, lang).filter((o) => o.kind !== "none").sort((a, b) => a.label.localeCompare(b.label));
+  // Wie `knownNames`: Träger und Kennung kommen vom ersten Gruppenmitglied, das einen Träger hat, nicht von der kleinsten Kennung.
+  const carried = listPersons(table, lang).flatMap((o) => {
+    for (const id of o.ids) {
+      const kind = tableEntry(table, id)?.kind;
+      if (id === o.id && o.kind !== "none") return [o];
+      if (kind === "person" || kind === "organisation") return [{ ...o, id, kind }];
+    }
+    return [];
+  });
+  return carried.sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** Die Optionen von „Gehört zu“ für eine Karte. Die gewählte Option steht immer darunter (auch ein Eintrag, der nicht mehr in der Liste ist, fällt so nicht still auf eine andere). */

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/patterns.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/patterns.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Muster-Datei (Spec pseudonymisierung-im-stapel §6, Anforderung B2): eigene Regex für strukturierte Daten aus einer JSON-Datei im Vault. Rein: kein `obsidian`-Import.
 // Die Datei enthält Muster, nie Werte. Format: { "version": 1, "patterns": [ { "name": "Customer number", "kind": "phone", "regex": "KD-\\d{6}", "flags": "i" } ] }
 //
@@ -31,7 +31,7 @@ export const PATTERN_LIMITS = {
 } as const;
 
 /** Die Meldung der Engine, wenn ein Text nicht ganz geprüft wurde (`ApiError.error` ist `deferred`: der Aufrufer schreibt nichts). */
-export const UNCHECKED_MESSAGE = "the text could not be checked completely with the pattern file";
+export const UNCHECKED_MESSAGE = "the text could not be checked completely";
 
 export const PATTERN_KINDS: readonly CandidateKind[] = ["person", "organisation", "mail", "phone", "address", "iban", "number"];
 

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/web/regex-worker.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.148.0, src/ts/web/regex-worker.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Run patterns nobody vouches for (a JSON file, a model) in a worker that is terminated after a time limit:
  *  `matchInWorker(text, patterns, { timeoutMs, maxHits, perLine?, ignoreTrailingCr?, signal? })`.
  *
@@ -12,7 +12,8 @@
  *  - The answer is all or nothing: `complete: false` carries NO matches and says nothing about the text. `reason`: `timeout`, `too-many` (more than
  *    `maxHits` over all patterns), `failed` (a pattern that does not compile, or the worker threw), `no-worker` (it could not be started), `aborted`.
  *  - One worker per call, terminated before the promise settles. Matches come pattern by pattern, in text order within one pattern.
- *  - No replacement and no `$` expansion: a caller that writes builds that from `matched` with `pure/regex-execute` on the lines it was told about.
+ *  - No replacement and no `$` expansion here: `hitsOfMatches` of `pure/regex-execute` builds from the matches of one pattern the hits `runRule` would give,
+ *    without running the pattern again on the thread of the window.
  *  - Start through `web/blob-worker` (a `Blob` worker of fixed source text; no path, no network). `makeWorker` replaces it (tests, another host).
  *
  *  Not measured: the start and the termination in Obsidian on a phone (iOS / Android web view). A caller there treats `no-worker` like any other
@@ -32,6 +33,8 @@ export interface WorkerMatch {
   start: number;
   end: number;
   matched: string;
+  /** What the groups 1, 2, … caught; `undefined` for one that took no part. */
+  groups: (string | undefined)[];
 }
 
 export type RegexWorkerFailure = "timeout" | "too-many" | "failed" | "no-worker" | "aborted";
@@ -99,7 +102,7 @@ self.onmessage = function (event) {
             self.postMessage({ tooMany: true });
             return;
           }
-          matches.push({ pattern: p, start: base + m.index, end: base + m.index + m[0].length, matched: m[0] });
+          matches.push({ pattern: p, start: base + m.index, end: base + m.index + m[0].length, matched: m[0], groups: Array.prototype.slice.call(m, 1) });
           if (m[0].length === 0) re.lastIndex += byCodePoint && segment.codePointAt(re.lastIndex) > 65535 ? 2 : 1;
         }
       }
@@ -157,6 +160,7 @@ export function matchInWorker(text: string, patterns: readonly WorkerPattern[], 
       if (data !== null && Array.isArray(data.matches)) finish({ complete: true, matches: data.matches });
       else finish(incomplete(data?.tooMany === true ? "too-many" : "failed"));
     };
+    if (signal?.aborted === true) return onAbort(); // aborted while the worker was made
     try {
       worker.postMessage({
         text,

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/import-modals.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Fenster des Imports (Spec pseudonymisierung-im-stapel §6): Ziel-Wahl und Vorschau (dasselbe Fenster wie beim Ordner-Lauf, `batch-preview-modal.ts`).
 // Dateinamen der Quelle sind Klartext: sie stehen nur in diesen Fenstern, nie in einer Meldung.
 import { ButtonComponent, Modal, Notice, Setting } from "obsidian";
@@ -7,7 +7,7 @@ import { getLang, t, tn } from "../../../kit/i18n";
 import type { PlanCardGroup, PlanCardRow } from "../../../kit-obsidian/plan-card";
 import type { OpenValue } from "../core/batch-scan";
 import type { CandidateKind, Mark } from "../core/transform";
-import { diffRow, openPreviewChoice, type PreviewCard, type PreviewChoice } from "./batch-preview-modal";
+import { diffRow, openPreviewChoice, spacedGroup, type PreviewCard, type PreviewChoice } from "./batch-preview-modal";
 import { IMPORT_MARK_KINDS, importDiff, type ImportFile, type ImportPreview, type MarkSearch } from "./import-run";
 import { KIND_KEY } from "./review-modal";
 
@@ -111,6 +111,7 @@ function importGroups(p: ImportPreview, showDiff: (path: string) => void, partly
     ...group("import.preview.group.stays", plain("stays", p.stays), { open: true, hint: t("import.preview.group.staysHint") }),
     ...group("import.preview.group.new", rows(false), { open: true }),
     ...group("import.preview.group.append", rows(true), { open: true }),
+    ...spacedGroup(p.changes),
     // Nur die Art der Stelle, nie der Wert.
     ...group("import.preview.group.changed", changed.map((f) => ({ key: `changed:${f.source}`, label: f.source, note: t("import.preview.skip.changed", day(f.previous?.at ?? 0)) })),
       { open: true, hint: t("import.preview.group.changedHint") }),

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Import von außerhalb des Vaults ohne Fenster (Spec pseudonymisierung-im-stapel §4 bis §6). Dieselbe Pipeline wie der Ordner-Lauf (`batch-run.ts`), nur Quelle und Schreiben sind andere: sammeln
 // (`collectImport`), entscheiden (`applyDecisions`), Vorschau (`previewImport`), schreiben (`writeImport`, versiegelter Lauf, zurückholbar über `batch-undo.ts`). Kein `obsidian`-Laufzeit-Import.
 //
@@ -12,7 +12,7 @@
 // Schlüssel der Entscheidungen „hier lassen“ ist je Datei und Lauf ein neutraler Name (`import-<Zufall>/<Nummer>.md`), nach dem Schreiben wandert er auf die Ziel-Notiz (`carryKeepHere`).
 // Links zwischen importierten Dateien stehen während der Prüfung als neutrale Marke da und zeigen danach auf den neuen Namen.
 import { frontmatterCovered, noteTransformRequest, NOTE_NAME_PART_ID, rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
-import { patchFrontmatter } from "../../../kit/frontmatter-patch";
+import { patchFrontmatter, sameKeyIn } from "../../../kit/frontmatter-patch";
 import { locateFrontmatter } from "../../../kit/frontmatter";
 import { appendUnderHeading } from "../../../kit/section-append";
 import { globMatch } from "../../../kit/glob-match";
@@ -20,8 +20,8 @@ import { ledgerKey, ledgerVerdict, releaseImported, type ImportedEntry } from ".
 import { withMovedNames } from "../../../kit/link-retarget";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
 import { checkPart, locateHeldPlaces } from "../../../kit/held-places";
-import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";
-import { plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
+import { PSEUDONYMIZER_PLUGIN_ID, type TransformRequest, type TransformResult } from "../../../kit/pseudonymizer-source";
+import { NoteBusyError, plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
 import { previewPseudonymizeBatch, pseudonymizeBatch, type PseudonymizeBatchStopReason, type PseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 import { startRunSnapshot, type RunHandle } from "../../../kit-obsidian/run-snapshot";
 import { strictText } from "../../../kit-obsidian/file-snapshot";
@@ -31,14 +31,16 @@ import { findPlaceholders } from "../../../kit/placeholder";
 import { isInFolder } from "../../../kit/folder-scope";
 import { sha256Hex } from "../../../kit/sha256";
 import { addOpenValues, type OpenValue } from "../core/batch-scan";
+import { addNameVariants } from "../core/name-variants";
 import type { SkippedFile, SkipReason } from "../core/batch-source";
+import { changeOnDisk, readSaved } from "../../../kit/on-disk";
 import { matchTargets, sameMoment, sourceStamp, type Stamp } from "../core/import-match";
 import { importProfileProblems, type ImportProfile } from "../core/settings";
 import { decisionsOf, markCandidates, marksLeftUncovered, openCandidates, planWithPatterns, withMarks, type CandidateKind, type Mark } from "../core/transform";
 import { isMailNote } from "./note-actions";
-import { leftUncovered, marksFor, eachPath, hashOf, heldCheck, newIdOf, type BatchHost, type RunControl, type RunPreview } from "./batch-run";
+import { busyReason, leftUncovered, marksFor, eachPath, hashOf, heldCheck, newIdOf, placesWith, spacedIn, stillBusy, type BatchHost, type OpenNote, type OpenReason, type RunControl, type RunPreview } from "./batch-run";
 import type { ImportProtocol } from "./batch-undo";
-import { noteName } from "../../../kit/rel-path";
+import { noteName, baseName } from "../../../kit/rel-path";
 
 export const IMPORT_ORIGIN = "pseudonymize-import";
 /** Der Quellordner: nur Dateien direkt darin werden gelesen, nichts wird geschrieben. */
@@ -194,7 +196,7 @@ export async function collectImport(h: ImportHost, profile: ImportProfile, ctl: 
     const previous = verdict.kind === "changed" ? { at: verdict.at, target: verdict.target } : undefined;
     const split = splitNote(withMovedNames(plainNoteText(r.before), markers), (yaml) => h.ports.parseYaml(yaml));
     const docKey = `import-${nonce}/${i}.md`;
-    const req: TransformRequest = { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, r.source, split), documentKey: docKey };
+    const req: TransformRequest = { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, r.source, split), documentKey: docKey, acceptStuck: true };
     const role: ImportRole = linked(r.source) ? "companion" : profile.rule;
     const stamp = sourceStamp(profile, r.source, split.data);
     const found = role === "append" ? matchTargets(profile, stamp, targetFiles(h)) : { matches: [], sameDay: [] };
@@ -202,6 +204,7 @@ export async function collectImport(h: ImportHost, profile: ImportProfile, ctl: 
     // Die Quelldatei bleibt im Quellordner liegen.
     if (plan.incomplete) { skip(r.source, "unchecked"); absent.push({ marker }); continue; }
     addOpenValues(open, docKey, req.parts, openCandidates(plan.candidates, h.autoIds?.() ?? false));
+    addNameVariants(open, docKey, req.parts, plan, table, decisionsOf(table));
     files.push({ ...r, role, stamp, ...found, marker, docKey, split, req, ...(previous === undefined ? {} : { previous }) });
   }
   return { kind: "scanned", scan: { profile, files, open: [...open.values()], skipped, known, repeated, absent } };
@@ -247,7 +250,7 @@ export async function findImportMarks(h: ImportHost, scan: ImportScan, marks: re
 
 // ---- Zusammensetzen (Vorschau und Schreiben) ---------------------------------------------------------------------------------------------------
 
-type Parts = readonly Pick<TransformPart, "id" | "value">[];
+type Result = Pick<TransformResult, "parts" | "spaced" | "stuck">;
 
 export interface ImportTarget {
   path: string;
@@ -264,6 +267,8 @@ interface Composed {
   /** Je Quelle: die Ziel-Notiz und der Text, der aus ihr hineinkommt. */
   pieces: Map<string, { target: string; text: string }>;
   errors: string[];
+  /** Obsidian lud oder sicherte die Ziel-Notiz gerade: nichts zusammengesetzt. */
+  busy: string[];
   remaining: RunPreview["remaining"];
   /** Unter `remaining`, weil ein markierter Wert nur teilweise ersetzt würde. */
   partlyMarked: string[];
@@ -286,7 +291,7 @@ interface Composed {
 /** Zum Vergleichen: die Ziele von Links auf die Dateien dieses Imports leer, sie heißen bei jedem Import anders (Marke, Name oder die Ziel-Datei eines früheren Laufs, auch eine nummerierte). Nur genau diese Namen:
  *  eine Zahl hinter einem eigenen Namen („Protokoll 2024“) ist sonst ein fremdes Ziel. Alle anderen Ziele, Ordner und Anzeigetexte zählen. */
 function comparer(own: readonly string[]): (text: string) => string {
-  const fold = (name: string): string => name.slice(name.lastIndexOf("/") + 1).replace(/\.md$/i, "").normalize("NFC").trim().toLowerCase();
+  const fold = (name: string): string => baseName(name).replace(/\.md$/i, "").normalize("NFC").trim().toLowerCase();
   const names = new Set(own.map(fold));
   const isOwn = (target: string): boolean => names.has(fold(target));
   return (text) => plainNoteText(text).replace(/(\[\[(?:[^[\]\n|#^]*\/)?)([^[\]\n|#^/]*)/g, (whole: string, open: string, target: string) => (isOwn(target) ? open : whole)).trim();
@@ -326,7 +331,11 @@ function withLinks(h: ImportHost, text: string, field: string, links: readonly s
   if (links.length === 0) return text;
   const block = text.startsWith("---") ? locateFrontmatter(plainNoteText(text)) : null;
   let current: unknown;
-  try { current = block === null ? undefined : (h.ports.parseYaml(block.raw) as Record<string, unknown> | null)?.[field]; } catch { return null; }
+  try {
+    const all = (block === null ? null : (h.ports.parseYaml(block.raw) as Record<string, unknown> | null)) ?? {};
+    const key = sameKeyIn(Object.keys(all), field);
+    current = key === undefined ? undefined : all[key];
+  } catch { return null; }
   const list = current === undefined || current === null || current === "" ? [] : Array.isArray(current) ? current : [current];
   if (!list.every((x): x is string => typeof x === "string")) return null;
   const next = [...list, ...links.filter((l) => !list.includes(l))];
@@ -354,14 +363,15 @@ function fallbackNote(profile: ImportProfile, template: string, head: string, bo
   return withBody(base, profile.heading, body);
 }
 
-async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<string, Parts>, choices: ReadonlyMap<string, string | null>): Promise<Composed> {
+async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<string, Result>, choices: ReadonlyMap<string, string | null>): Promise<Composed> {
   const { profile } = scan;
-  const out: Composed = { targets: [], pieces: new Map(), errors: [], remaining: [], partlyMarked: [], stays: [], unlinked: [], present: [], linkedEarlier: [], shortRepeat: [], elsewhere: [], noTemplate: [] };
+  const out: Composed = { targets: [], pieces: new Map(), errors: [], busy: [], remaining: [], partlyMarked: [], stays: [], unlinked: [], present: [], linkedEarlier: [], shortRepeat: [], elsewhere: [], noTemplate: [] };
   const files = loadedOf(scan);
   const ready: { file: Loaded; content: string; name: string }[] = [];
   for (const file of files) {
-    const parts = results.get(file.docKey);
-    if (parts === undefined) continue;
+    const result = results.get(file.docKey);
+    if (result === undefined) continue;
+    const { parts, stuck } = result;
     if (h.marks !== undefined && (await leftUncovered(h, file.req, h.marks))) { out.remaining.push({ path: file.source, places: ["outside"] }); out.partlyMarked.push(file.source); continue; }
     const next = rewriteNote(file.split, parts);
     if (!next.ok) { out.errors.push(file.source); continue; }
@@ -371,7 +381,7 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
     const written = onlyBody ? splitNote(next.text, null).body : `${name.replace(/\.md$/i, "")}\n\n${next.text}`;
     const verdict = await heldCheck(h, file.docKey)(checkPart("check", written));
     if (verdict === "failed") { out.errors.push(file.source); continue; }
-    if (verdict === "found") { out.remaining.push({ path: file.source, places: await locateHeldPlaces(written, heldCheck(h, file.docKey)) }); continue; }
+    if (verdict === "found") { out.remaining.push({ path: file.source, places: placesWith(await locateHeldPlaces(written, heldCheck(h, file.docKey)), stuck) }); continue; }
     if (h.released !== undefined && (await leftUncovered(h, file.req, h.released.values, h.released.replaced))) out.stays.push(file.source);
     ready.push({ file, content: next.text, name });
   }
@@ -397,13 +407,29 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
   for (const { file, name, content } of ready) {
     // Ohne Register (vergessen, neues Profil): liegt unter dem Namen schon eine Notiz mit genau diesem Inhalt, entsteht keine zweite.
     const same = `${profile.targetFolder}/${name}`;
-    if (file.role !== "append" && (await h.ports.exists(same)) && bare(await readNoteText(h.ports.notes, same).catch(() => "")) === bare(content)) {
-      twins.add(file);
-      paths.set(file, same);
-      out.present.push(file.source);
-      continue;
+    if (file.role !== "append" && (await h.ports.exists(same))) {
+      // Kommt die vorhandene Notiz nicht zur Ruhe, weiß niemand, ob es dieselbe ist: Die Datei wartet, statt eine zweite Notiz anzulegen.
+      const there = await readSaved(h.ports.notes, same).catch((error: unknown) => (error instanceof NoteBusyError ? null : ""));
+      if (there === null || bare(there) === bare(content)) {
+        twins.add(file);
+        paths.set(file, same);
+        (there === null ? out.busy : out.present).push(file.source);
+        continue;
+      }
     }
     const chosen = file.role === "append" ? targetOfChoice(file, choices) : null;
+    // Eine Notiz, die ein früherer Lauf angelegt und nicht gemerkt hat (nicht bestätigt, Speichern gescheitert), trägt den Text schon: keine zweite daneben.
+    const fallback = `${profile.fallbackFolder}/${name}`;
+    if (file.role === "append" && chosen === null && (await h.ports.exists(fallback))) {
+      const there = await readSaved(h.ports.notes, fallback).catch((error: unknown) => (error instanceof NoteBusyError ? null : ""));
+      const { body } = splitNote(content, null);
+      if (there === null || (bare(body).length >= MIN_COMPARED && alreadyIn(bare, sectionUnder(there, profile.heading, body), body))) {
+        twins.add(file);
+        paths.set(file, fallback);
+        (there === null ? out.busy : out.present).push(file.source);
+        continue;
+      }
+    }
     if (chosen !== null) { paths.set(file, chosen); existing.add(chosen); }
     else paths.set(file, await freeIn(file.role === "append" ? profile.fallbackFolder : profile.targetFolder, name));
   }
@@ -465,7 +491,7 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
       let piece = content;
       if (file.role !== "append") after = content;
       else if (existing.has(path)) {
-        const before = target?.before ?? (await readNoteText(h.ports.notes, path));
+        const before = target?.before ?? (await readSaved(h.ports.notes, path));
         if (target === undefined && !(await h.ports.isText(path))) throw new Error("not text");
         const twin = added.get(path)?.has(bare(body)) === true;
         const inSection = alreadyIn(bare, sectionUnder(before, profile.heading, body), body);
@@ -491,8 +517,8 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
       target.sources.push(file.source);
       byPath.set(path, target);
       out.pieces.set(file.source, { target: path, text: piece });
-    } catch {
-      out.errors.push(file.source);
+    } catch (error) {
+      (error instanceof NoteBusyError ? out.busy : out.errors).push(file.source);
     }
   }
   for (const w of wanted) {
@@ -532,13 +558,15 @@ export interface ImportPreview extends RunPreview {
 
 const items = (files: readonly Loaded[]): { key: string; req: TransformRequest }[] => files.map((f) => ({ key: f.source, req: f.req }));
 
+/** Die Platzhalter mit neuem Leerzeichen; beim Anhängen (`appended`) kommt der Name der Quelle nicht in den Vault. */
+const gapsOf = (result: Result | undefined, appended: boolean): string[] => [...spacedIn(result?.spaced, "content"), ...(appended ? [] : spacedIn(result?.spaced, "name"))];
+
 /** Was der Import täte. Nichts wird geschrieben. `choices`: je Quelldatei die Ziel-Notiz oder `null` (neue Notiz). `again`: geänderte, früher importierte Dateien, die ausdrücklich noch einmal hinein sollen. */
 export async function previewImport(h: ImportHost, scan: ImportScan, choices: ReadonlyMap<string, string | null> = new Map(), ctl: RunControl = {}, again: ReadonlySet<string> = new Set()): Promise<ImportPreview> {
-  const results = new Map<string, Parts>();
-  const applied = new Map<string, number>();
+  const results = new Map<string, TransformResult>();
   const port: PseudonymizePort = async (req) => {
     const outcome = await h.port(req);
-    if (outcome.kind === "pseudonymized") { results.set(req.documentKey, outcome.result.parts); applied.set(req.documentKey, outcome.result.applied); }
+    if (outcome.kind === "pseudonymized") results.set(req.documentKey, outcome.result);
     return outcome;
   };
   const files = loadedOf(scan).filter((f) => f.previous === undefined || again.has(f.source));
@@ -549,10 +577,12 @@ export async function previewImport(h: ImportHost, scan: ImportScan, choices: Re
   const c = await compose(h, scan, results, choices);
   const changes = files.flatMap((f) => {
     const piece = c.pieces.get(f.source);
-    return piece === undefined ? [] : [{ path: f.source, hash: f.bytes, content: true, newName: piece.target, applied: applied.get(f.docKey) ?? 0 }];
+    const result = results.get(f.docKey);
+    const gaps = gapsOf(result, c.targets.some((t) => t.existing && t.sources.includes(f.source)));
+    return piece === undefined ? [] : [{ path: f.source, hash: f.bytes, content: true, newName: piece.target, applied: result?.applied ?? 0, ...(gaps.length > 0 ? { spaced: gaps } : {}) }];
   });
   return {
-    scan, choices, again, targets: c.targets, pieces: c.pieces, unlinked: c.unlinked, present: c.present, linkedEarlier: c.linkedEarlier, shortRepeat: c.shortRepeat, elsewhere: c.elsewhere, noTemplate: c.noTemplate, partlyMarked: c.partlyMarked, stays: c.stays, changes, unchanged: [], waiting: r.waiting.map((w) => w.key), errors: [...c.errors, ...r.errors.map((e) => e.key)],
+    scan, choices, again, targets: c.targets, pieces: c.pieces, unlinked: c.unlinked, present: c.present, linkedEarlier: c.linkedEarlier, shortRepeat: c.shortRepeat, elsewhere: c.elsewhere, noTemplate: c.noTemplate, partlyMarked: c.partlyMarked, stays: c.stays, changes, unchanged: [], waiting: r.waiting.map((w) => w.key), errors: [...c.errors, ...c.busy, ...r.errors.map((e) => e.key)],
     skipped: [...scan.skipped], uncovered: [], partial: [], remaining: c.remaining, linkOnly: [], linkBlocked: [], ...(r.stopped ? { stopped: r.stopped.reason } : {}),
   };
 }
@@ -567,7 +597,7 @@ export function importDiff(preview: ImportPreview, source: string): { before: st
 // ---- 5: Schreiben ----------------------------------------------------------------------------------------------------------------------------
 
 export interface ImportOutcome {
-  /** Neue und verlängerte Notizen. */
+  /** Neue und verlängerte Notizen, deren Text nachweislich auf der Platte steht. */
   created: number;
   appended: number;
   /** Geschrieben, aber nicht gemerkt (Speichern der Plugin-Daten gescheitert). */
@@ -578,6 +608,10 @@ export interface ImportOutcome {
   errors: number;
   /** Nicht importiert, weil ein Name stehen geblieben wäre. */
   held: number;
+  /** Die Platzhalter, neben denen ein Leerzeichen (im Namen ein Bindestrich) dazukam, je Stelle einer. */
+  spaced?: string[];
+  /** Quelldateien, die nicht als importiert gelten; der nächste Import bietet sie wieder an (nur für das Fenster). */
+  open: OpenNote[];
   stopped?: PseudonymizeBatchStopReason | "snapshot-failed";
   runId?: string;
   snapshotIncomplete?: true;
@@ -617,7 +651,9 @@ async function missingFolders(h: ImportHost, targets: readonly ImportTarget[]): 
 export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: RunControl = {}): Promise<ImportOutcome> {
   const { scan } = preview;
   const { profile } = scan;
-  const out: ImportOutcome = { created: 0, appended: 0, unremembered: 0, skipped: 0, waiting: 0, errors: 0, held: preview.remaining.length };
+  const out: ImportOutcome = { created: 0, appended: 0, unremembered: 0, skipped: 0, waiting: 0, errors: 0, held: preview.remaining.length, open: [] };
+  const stayOpen = (sources: readonly string[], reason: OpenReason): void => { out.open.push(...sources.map((path) => ({ path, reason }))); };
+  const changedSince = (sources: readonly string[]): void => { out.skipped += sources.length; stayOpen(sources, "changed"); };
   const source = h.importPorts.source(profile.sourceFolder);
   const unchanged = async (file: Loaded): Promise<boolean> => source.readFile(file.source).then((data) => sha256Hex(data) === file.bytes, () => false);
   const planned = new Set(preview.changes.map((c) => c.path));
@@ -625,30 +661,34 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
   for (const file of loadedOf(scan)) {
     if (!planned.has(file.source)) continue;
     if (await unchanged(file)) files.push(file);
-    else out.skipped++;
+    else changedSince([file.source]);
   }
   if (files.length === 0) return out;
 
-  const results = new Map<string, Parts>();
+  const results = new Map<string, Result>();
   const r = await pseudonymizeBatch(files.map((file) => ({ key: file.source, req: file.req, file })), {
     port: h.port, total: files.length, ...(ctl.signal ? { signal: ctl.signal } : {}), ...(h.yieldToUi ? { yieldToUi: h.yieldToUi } : {}),
     onProgress: (done) => ctl.onProgress?.(done, files.length),
-    onItem: (_key, outcome, item) => { if (outcome.kind === "pseudonymized") results.set(item.file.docKey, outcome.result.parts); },
+    onItem: (_key, outcome, item) => { if (outcome.kind === "pseudonymized") results.set(item.file.docKey, outcome.result); },
   });
   out.waiting = r.waiting.length;
   out.errors = r.errors.length;
+  stayOpen(r.waiting.map((w) => w.key), "waiting");
+  stayOpen(r.errors.map((e) => e.key), "failed");
   if (r.stopped) return { ...out, stopped: r.stopped.reason };
 
   // Nur die Dateien dieses Schritts zusammensetzen, mit der Ziel-Wahl der Vorschau (ein inzwischen dazugekommener zweiter Treffer ändert sie nicht).
   const choices = new Map(files.map((f) => [f.source, preview.targets.find((t) => t.existing && t.sources.includes(f.source))?.path ?? null]));
   const c = await compose(h, scan, results, choices);
   out.errors += c.errors.length;
+  stayOpen(c.errors, "failed");
+  stayOpen(c.busy, "busy");
   out.held += c.remaining.length;
   out.skipped += c.present.length;
   const seen = new Map(preview.targets.filter((t) => t.existing).map((t) => [t.path, hashOf(t.before)]));
   const targets = c.targets.filter((t) => {
     const ok = !t.existing || seen.get(t.path) === hashOf(t.before);
-    if (!ok) out.skipped += t.sources.length;
+    if (!ok) changedSince(t.sources);
     return ok;
   });
   if (targets.length === 0) return out;
@@ -661,6 +701,8 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
     await run.capture(targets.map((t) => t.path));
   } catch {
     await run?.discard().catch(() => undefined);
+    const busy = new Set(await stillBusy(h, targets.map((t) => t.path)));
+    for (const t of targets) if (busy.has(t.path)) stayOpen(t.sources, "busy");
     return { ...out, stopped: "snapshot-failed" };
   }
 
@@ -671,26 +713,32 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
     try {
       if (target.existing) {
         // Gesichert ist der Stand der Platte: weicht er vom gezeigten ab (ungespeicherte Eingabe im Editor), schriebe das Zurückholen einen anderen Stand, als hier stand.
-        if (hashOf(run.secured().get(target.path) ?? "") !== hashOf(target.before)) { out.skipped += target.sources.length; continue; }
+        if (hashOf(run.secured().get(target.path) ?? "") !== hashOf(target.before)) { changedSince(target.sources); continue; }
         const swap = await swapNote(h.ports.notes, target.path, target.before, target.after);
-        if (swap.kind === "stale") { out.skipped += target.sources.length; continue; }
+        if (swap.kind === "stale") { changedSince(target.sources); continue; }
+        if (swap.kind === "error" && swap.reason === "busy") { stayOpen(target.sources, busyReason(swap.error)); continue; }
         if (swap.kind === "error") throw new Error("the note could not be written");
         const expected = swappedText(run.secured().get(target.path) ?? target.before, target.after);
         const disk = await h.ports.notes.vault.read(target.path).catch(() => expected);
         left.set(target.path, plainNoteText(disk) === plainNoteText(expected) ? disk : expected);
-        out.appended++;
       } else {
-        if (await h.ports.exists(target.path)) { out.skipped += target.sources.length; continue; }
+        if (await h.ports.exists(target.path)) { changedSince(target.sources); continue; }
         await h.importPorts.create(target.path, target.after);
         left.set(target.path, target.after);
-        out.created++;
       }
+      // Erst was auf der Platte steht, gilt als importiert. Sonst bleibt die Datei ungemerkt, und der nächste Import bietet sie wieder an (steht der Text dann doch da, lässt er sie aus).
+      if (!(await changeOnDisk(h.ports.notes, target.path, target.existing ? target.before : "", target.after))) { stayOpen(target.sources, "unconfirmed"); continue; }
+      if (target.existing) out.appended++;
+      else out.created++;
     } catch {
       out.errors++;
+      stayOpen(target.sources, "failed");
       continue;
     }
     const written = files.filter((f) => target.sources.includes(f.source));
     for (const file of written) moves.push([file.docKey, target.path]);
+    const gaps = written.flatMap((f) => gapsOf(results.get(f.docKey), target.existing));
+    if (gaps.length > 0) out.spaced = [...(out.spaced ?? []), ...gaps];
     // Erst nach dem Schreiben, je Notiz: ein Abbruch danach lässt keine geschriebene Datei ungemerkt.
     try {
       const at = Date.now();

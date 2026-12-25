@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/cli.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // The plugin's actions at the Obsidian CLI (`pseudonymizer:<name>`), under the contract of the kit (`cli-actions`).
 // The plain text the plugin protects counts as a secret: no parameter carries it, and no answer, error or status holds a value
 // from a note or from the table, a placeholder, a mapping between the two or a key. Nothing of a caught exception leaves, because
@@ -117,7 +117,10 @@ async function checkIds(host: CliHost): Promise<CliOutcome> {
   for (const path of selectSources(files, EMPTY_FILE_FILTER, rules).paths) {
     let count: number;
     try {
-      count = identifierSpots(await readNoteText(host.notes.ports(), path)).length;
+      const ports = host.notes.ports();
+      count = identifierSpots(await readNoteText(ports, path)).length;
+      // An open note whose last save failed shows the placeholder while the file still holds the number: the larger count is the honest one.
+      if (ports.editorFor(path) !== null) count = Math.max(count, identifierSpots(await ports.vault.read(path)).length);
     } catch {
       unreadable++;
       continue;

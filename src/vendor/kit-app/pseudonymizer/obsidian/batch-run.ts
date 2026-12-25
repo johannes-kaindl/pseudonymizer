@@ -1,16 +1,19 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
-// Vertrag der Ausgänge: Pfade sind Daten für die Oberfläche (Vorschau-Liste, Diff); sie gehen nie in eine Notice, ein Protokoll, die Konsole oder eine Fehlermeldung. Das Ergebnis des Schreibens trägt nur Zahlen und Gründe.
+// Vertrag der Ausgänge: Pfade sind Daten für die Oberfläche (Vorschau-Liste, Diff); sie gehen nie in eine Notice, ein Protokoll, die Konsole oder eine Fehlermeldung. Das Ergebnis des Schreibens trägt Zahlen, Gründe
+// und die Pfade der Notizen, die nicht erledigt sind oder in denen etwas stehen bleibt (`open`, `remaining`), für das Fenster danach.
+//
+// Als geändert zählt eine Notiz erst, wenn die Platte den ersetzten Text zeigt (`pure/on-disk`), geprüft nach dem Schreiben und noch einmal am Ende des Laufs. Sonst steht sie unter `open` und behält ihren Namen.
 //
 // Schreiben in zwei Phasen: erst alle Inhalte, dann alle Umbenennungen. Obsidian zieht beim Umbenennen die Links in anderen Notizen nach; läge das zwischen zwei Inhalten, gälte die nächste Notiz als
 // „geändert“. Ein Abbruch hält die erste Phase an; was schon geschrieben ist, bekommt noch seinen neuen Namen (eine Notiz ist ganz bearbeitet oder gar nicht).
 import type { App } from "obsidian";
 import { frontmatterCovered, noteTransformRequest, NOTE_NAME_PART_ID, rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
-import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";
-import { plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
+import { PSEUDONYMIZER_PLUGIN_ID, type StuckPlace, type TransformPart, type TransformRequest, type TransformResult } from "../../../kit/pseudonymizer-source";
+import { NoteBusyError, NoteFieldError, plainNoteText, swapNote, swappedText } from "../../../kit/note-edit";
 import { isLinkRetargetByMoves, withMovedNames } from "../../../kit/link-retarget";
 import { checkPart, locateHeldPlaces, type HeldCheck, type HeldPlace } from "../../../kit/held-places";
 import type { WritePorts } from "../../../kit/block-writer";
@@ -27,8 +30,10 @@ import { baseName } from "../../../kit/rel-path";
 import { sha256HexUtf8 } from "../../../kit/sha256";
 import { addOpenValues, decisionsTable, type OpenValue } from "../core/batch-scan";
 import type { PatternLoader } from "./pattern-file";
+import { addNameVariants } from "../core/name-variants";
 import { selectSources, type SkipReason, type SkippedFile, type SourceRules } from "../core/batch-source";
 import type { MemoryTable } from "../core/memory-table";
+import { changeOnDisk, readSaved, replacedIn, returned, type Replaced } from "../../../kit/on-disk";
 import type { RuleGroup } from "../core/settings";
 import type { ModelAsk, ModelDocument } from "../core/model-check";
 import type { PatternHost } from "../core/patterns";
@@ -47,6 +52,8 @@ export interface BatchPorts {
   /** Sind die Bytes der Datei UTF-8? Nur dann darf sie als Text geschrieben werden. */
   isText(path: string): Promise<boolean>;
   exists(path: string): Promise<boolean>;
+  /** Der Pfad dieser Notiz, auch nachdem jemand sie umbenannt hat. */
+  follow(path: string): () => string;
   /** Umbenennen mit Link-Nachzug (`fileManager.renameFile`). */
   rename(from: string, to: string): Promise<void>;
   parseYaml(yaml: string): unknown;
@@ -94,19 +101,26 @@ export interface RunControl { signal?: AbortSignal; onProgress?(done: number, to
 interface Doc { path: string; before: string; hash: string; split: NoteSplit; req: TransformRequest }
 
 export const hashOf = (text: string): string => sha256HexUtf8(plainNoteText(text));
+// Nicht `vaultDirname`: der Schrägstrich am Ende bleibt, die Aufrufer verketten direkt (in der Wurzel bleibt es "").
 const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/") + 1);
 export const newIdOf = (h: BatchHost) => (): string => placeholderIdFromBytes((h.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n))))(7)) ?? "";
 
 async function readDocument(h: BatchHost, path: string): Promise<Doc | { skip: SkipReason }> {
   try {
     if (!(await h.ports.isText(path))) return { skip: "not-text" };
-    const before = await readNoteText(h.ports.notes, path);
+    const before = await readSaved(h.ports.notes, path);
     const split = splitNote(before, (yaml) => h.ports.parseYaml(yaml));
     if (isMailNote(split)) return { skip: "mail" };
-    return { path, before, hash: hashOf(before), split, req: noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, path, split) };
-  } catch {
-    return { skip: "unreadable" };
+    return { path, before, hash: hashOf(before), split, req: { ...noteTransformRequest(PSEUDONYMIZER_PLUGIN_ID, path, split), acceptStuck: true } };
+  } catch (error) {
+    return { skip: error instanceof NoteBusyError ? "busy" : "unreadable" };
   }
+}
+
+/** Welche der Notizen gerade nicht zur Ruhe kommen. Scheitert die versiegelte Sicherung daran, nennt ihr Fehler bewusst keinen Pfad, der Bericht soll es aber. */
+export async function stillBusy(h: BatchHost, paths: readonly string[]): Promise<string[]> {
+  const calm = await Promise.all(paths.map(async (path) => (await h.ports.notes.settled?.(path)) ?? true));
+  return paths.filter((_, i) => calm[i] === false);
 }
 
 /** Was ein Ergebnis von `transform` aus der Notiz macht: neuer Gesamttext (`null`: Inhalt unverändert) und neuer Dateiname (`null`: unverändert). `{ ok: false }`: eine Eigenschaft ist nicht sicher umzuschreiben. */
@@ -172,6 +186,7 @@ export async function collectRun(h: BatchHost, filter: FileFilter, ctl: RunContr
     scan.paths.push(path);
     if (!frontmatterCovered(doc.split, (yaml) => h.ports.parseYaml(yaml))) scan.partial.push(path);
     addOpenValues(open, path, doc.req.parts, openCandidates(plan.candidates, h.autoIds?.() ?? false));
+    addNameVariants(open, path, doc.req.parts, plan, table, decisionsOf(table));
   });
   if (!done) return { kind: "cancelled" };
   scan.open = [...open.values()];
@@ -254,7 +269,13 @@ export interface PreviewFile {
   newName: string | null;
   /** Zahl der ersetzten Stellen. */
   applied: number;
+  /** Die Platzhalter, neben denen ein Leerzeichen (im Namen ein Bindestrich) dazukommt, je Stelle einer. */
+  spaced?: readonly string[];
 }
+
+/** Die Platzhalter mit neuem Leerzeichen im Inhalt oder mit neuem Bindestrich im Dateinamen. */
+export const spacedIn = (spaced: TransformResult["spaced"], where: "content" | "name"): string[] =>
+  (spaced ?? []).filter((s) => (s.id === NOTE_NAME_PART_ID) === (where === "name")).map((s) => s.placeholder);
 
 export interface RunPreview {
   /** „wird geändert“ (`content`) und „wird umbenannt“ (`newName`). */
@@ -295,7 +316,11 @@ export function idsOnlyHostOf(base: BatchHost, engine: Parameters<typeof scopedP
 }
 
 /** Eine Notiz, in der etwas stehen bleibt: Pfad und Art der Stelle, nie der Wert. */
-export interface Remaining { path: string; places: HeldPlace[] }
+export interface Remaining { path: string; places: (HeldPlace | StuckPlace)[] }
+
+/** Die Stellen einer Notiz: Wo ein Leerzeichen etwas zerbräche (`stuck`), weiß die Engine genau; die Gegenprüfung nennt dafür nur `outside`. */
+export const placesWith = (located: Remaining["places"], stuck: readonly StuckPlace[] = []): Remaining["places"] =>
+  (stuck.length === 0 ? located : [...new Set([...located.filter((p) => p !== "outside"), ...stuck])]);
 
 /** Die Prüfung eines fertigen Ergebnisses durch dieselbe Engine (Kit `held-places`). Der Dokument-Schlüssel ist der Pfad: „hier lassen“ zählt nicht als stehen geblieben. */
 export const heldCheck = (h: BatchHost, path: string) => async (part: TransformPart): Promise<HeldCheck> => {
@@ -315,6 +340,8 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
   const displaced = new Set<string>();
   /** Beanstandete Ergebnisse; nach den Umbenennungen noch einmal geprüft, weil der Link-Nachzug Namen in Linkzielen ersetzt. */
   const flagged = new Map<string, string>();
+  const stuck = new Map<string, readonly StuckPlace[]>();
+  const spaced = new Map<string, TransformResult["spaced"]>();
   let current: Doc | null = null;
   async function* items(): AsyncGenerator<{ key: string; req: TransformRequest }> {
     for (const path of scan.paths) {
@@ -333,6 +360,8 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
     if (!next.ok) preview.errors.push(doc.path);
     else if (next.text === null && next.name === null) preview.unchanged.push(doc.path);
     else preview.changes.push({ path: doc.path, hash: doc.hash, content: next.text !== null, newName: next.name, applied: outcome.result.applied });
+    spaced.set(doc.path, outcome.result.spaced);
+    if (outcome.result.stuck !== undefined) stuck.set(doc.path, outcome.result.stuck);
     if (next.ok) {
       const text = next.text ?? doc.split.work;
       if ((await heldCheck(h, doc.path)(checkPart("check", text))) !== "clean") flagged.set(doc.path, text);
@@ -352,6 +381,10 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
     c.newName = null;
   }
   preview.changes = preview.changes.filter((c) => c.content || c.newName !== null);
+  for (const c of preview.changes) {
+    const gaps = [...(c.content ? spacedIn(spaced.get(c.path), "content") : []), ...(c.newName === null ? [] : spacedIn(spaced.get(c.path), "name"))];
+    if (gaps.length > 0) c.spaced = gaps;
+  }
   const taken = new Set<string>();
   const freed = new Set<string>();
   for (const c of preview.changes) {
@@ -373,6 +406,11 @@ export async function previewRun(h: BatchHost, scan: RunScan, ctl: RunControl = 
     preview.remaining.push({ path, places: await locateHeldPlaces(after, check) });
   }
   for (const path of displaced) if (!preview.remaining.some((x) => x.path === path)) preview.remaining.push({ path, places: ["outside"] });
+  for (const [path, places] of stuck) {
+    const had = preview.remaining.find((x) => x.path === path);
+    if (had === undefined) preview.remaining.push({ path, places: [...places] });
+    else had.places = placesWith(had.places, places);
+  }
   const held = new Set(preview.remaining.map((x) => x.path));
   preview.unchanged = preview.unchanged.filter((path) => !held.has(path));
   return preview;
@@ -390,8 +428,15 @@ export async function previewNote(h: BatchHost, path: string): Promise<{ before:
 
 // ---- 5: Schreiben ----------------------------------------------------------------------------------------------------------------------------
 
+/** Warum eine Notiz am Ende nicht als erledigt gilt: seit der Vorschau geändert, noch am Laden oder Sichern, die Schreibmarke in einem betroffenen Feld, nicht geschrieben, geschrieben, aber auf der Platte nicht bestätigt, oder ohne Entscheidung. */
+export type OpenReason = "changed" | "busy" | "field" | "failed" | "unconfirmed" | "waiting";
+/** Der Grund zu einem abgelehnten Schreiben: Steht die Schreibmarke im Feld, hilft Warten nicht. */
+export const busyReason = (error: unknown): OpenReason => (error instanceof NoteFieldError ? "field" : "busy");
+/** Eine geplante Notiz (beim Import: die Quelldatei), die nicht erledigt ist: Daten für das Fenster, nie für eine Meldung. */
+export interface OpenNote { path: string; reason: OpenReason }
+
 export interface RunOutcome {
-  /** Notizen mit neuem Inhalt und mit neuem Namen (eine Notiz kann in beiden zählen). */
+  /** Notizen, deren neuer Inhalt nachweislich auf der Platte steht, und Notizen mit neuem Namen (eine Notiz kann in beiden zählen). */
   changed: number;
   renamed: number;
   /** Übersprungen, weil seit der Vorschau geändert. */
@@ -400,6 +445,8 @@ export interface RunOutcome {
   errors: number;
   /** Nicht umbenannt, weil eine verlinkende Notiz kein UTF-8 ist. */
   linkBlocked: number;
+  /** Die Platzhalter, neben denen ein Leerzeichen (im Namen ein Bindestrich) dazukam, je Stelle einer. */
+  spaced?: string[];
   /** Bearbeitete Notizen und Notizen laut Vorschau: „angehalten nach N von M“. */
   done: number;
   total: number;
@@ -410,17 +457,21 @@ export interface RunOutcome {
   snapshotIncomplete?: true;
   /** Wie in der Vorschau, mit dem Pfad nach dem Umbenennen: Daten für das Fenster, nie für eine Meldung. */
   remaining: Remaining[];
+  /** In diesen Notizen kann der Klartext noch stehen. */
+  open: OpenNote[];
   idsOnly?: true;
 }
 
 /** Schreibt, was die Vorschau unter `changes` nennt. Vorher werden ALLE Vorabstände versiegelt gesichert; scheitert das, wird nichts geschrieben. Wirft nicht. */
 export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunControl = {}): Promise<RunOutcome> {
   const planned = new Map(preview.changes.map((c) => [c.path, c]));
-  const out: RunOutcome = { changed: 0, renamed: 0, skipped: 0, waiting: 0, errors: 0, linkBlocked: preview.linkBlocked.length, done: 0, total: planned.size, remaining: preview.remaining, ...(preview.idsOnly ? { idsOnly: true as const } : {}) };
+  const out: RunOutcome = { changed: 0, renamed: 0, skipped: 0, waiting: 0, errors: 0, linkBlocked: preview.linkBlocked.length, done: 0, total: planned.size, remaining: preview.remaining, open: [], ...(preview.idsOnly ? { idsOnly: true as const } : {}) };
+  const stayOpen = (path: string, reason: OpenReason): void => { out.open.push({ path, reason }); };
   if (planned.size === 0) return out;
   // Hier und nicht nur im Fenster: mit geplanten Umbenennungen und ausgeschaltetem Link-Nachzug wird gar nichts geschrieben.
   if (preview.changes.some((c) => c.newName !== null) && !h.ports.linksFollowMoves()) return { ...out, stopped: "links-off" };
   const blocked = new Set(preview.linkBlocked);
+  const secure = [...planned.keys()];
   let run: RunHandle | null = null;
   try {
     run = await startRunSnapshot(h.app, { pluginId: h.pluginId, seal: h.seal, origin: RUN_ORIGIN });
@@ -428,18 +479,24 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
       if (c.newName !== null && (await nonUtf8Linkers(h.app, c.path)).length > 0) blocked.add(c.path);
     }
     // Auch die Notizen, die nur der Link-Nachzug ändert, kommen vor dem ersten Schreiben in die Sicherung.
-    const linkers: string[] = [];
-    for (const path of linkOnlyOf(h, preview.changes, blocked)) if (await h.ports.exists(path)) linkers.push(path);
-    await run.capture([...planned.keys(), ...linkers]);
+    for (const path of linkOnlyOf(h, preview.changes, blocked)) if (await h.ports.exists(path)) secure.push(path);
+    await run.capture(secure);
   } catch {
     await run?.discard().catch(() => undefined);
+    for (const path of await stillBusy(h, secure)) stayOpen(path, "busy");
     return { ...out, stopped: "snapshot-failed" };
   }
   out.runId = run.id;
 
   /** Was der Lauf je Pfad (vor dem Umbenennen) hinterlassen hat; ein nicht genannter trägt noch den gesicherten Stand. */
   const written = new Map<string, string>();
-  const renames: { path: string; name: string }[] = [];
+  /** Der Klartext, der aus den geänderten Notizen weg sein muss: Nach dem Lauf wird jede noch einmal gelesen. */
+  const swapped = new Map<string, Replaced | null>();
+  const spaced = new Map<string, readonly string[]>();
+  /** Wo eine geschriebene Notiz jetzt liegt: Während des Laufs kann jemand sie umbenennen. */
+  const places = new Map<string, () => string>();
+  const placeOf = (path: string): string => places.get(path)?.() ?? path;
+  const renames: { path: string; name: string; spaced: string[] }[] = [];
   /** Nur über dem gesammelten Stand schreiben: die Sicherung (Platte) und der Editor müssen ihn beide tragen. */
   const unchanged = (path: string, text: string | null | undefined): boolean => typeof text === "string" && hashOf(text) === planned.get(path)?.hash;
   const secured = run.secured();
@@ -447,7 +504,8 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
   async function* items(): AsyncGenerator<{ key: string; req: TransformRequest; doc: Doc }> {
     for (const path of planned.keys()) {
       const doc = await readDocument(h, path);
-      if ("skip" in doc || !unchanged(path, secured.get(path)) || !unchanged(path, doc.before)) { out.skipped++; continue; }
+      if ("skip" in doc && doc.skip === "busy") { stayOpen(path, "busy"); continue; }
+      if ("skip" in doc || !unchanged(path, secured.get(path)) || !unchanged(path, doc.before)) { out.skipped++; stayOpen(path, "changed"); continue; }
       yield { key: path, req: doc.req, doc };
     }
   }
@@ -460,26 +518,36 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
       const next = rewrite(item.doc, outcome.result.parts);
       if (!next.ok) throw new Error("a property cannot be rewritten");
       if (next.text !== null) {
+        places.set(path, h.ports.follow(path));
         const swap = await swapNote(h.ports.notes, path, item.doc.before, next.text);
-        if (swap.kind === "stale") { out.skipped++; return "skipped"; }
+        if (swap.kind === "stale") { out.skipped++; stayOpen(path, "changed"); return "skipped"; }
+        if (swap.kind === "error" && swap.reason === "busy") { stayOpen(path, busyReason(swap.error)); return "skipped"; }
         if (swap.kind === "error") throw new Error("the note could not be written");
+        const sure = await changeOnDisk(h.ports.notes, () => placeOf(path), item.doc.before, next.text);
         const expected = swappedText(secured.get(path) ?? item.doc.before, next.text);
-        const disk = await h.ports.notes.vault.read(path).catch(() => expected);
+        const disk = await h.ports.notes.vault.read(placeOf(path)).catch(() => expected);
         written.set(path, plainNoteText(disk) === plainNoteText(expected) ? disk : expected);
+        // Unklar heißt nicht ersetzt: Die Notiz behält auch ihren Namen, der Stand bleibt aber zurückholbar.
+        if (!sure) { stayOpen(path, "unconfirmed"); return "skipped"; }
+        swapped.set(path, replacedIn(item.doc.before, next.text));
+        spaced.set(path, spacedIn(outcome.result.spaced, "content"));
         out.changed++;
       }
-      if (next.name !== null) renames.push({ path, name: next.name });
+      if (next.name !== null) renames.push({ path, name: next.name, spaced: spacedIn(outcome.result.spaced, "name") });
       if (next.text !== null || next.name !== null) out.done++;
       return undefined;
     },
   });
   out.waiting = r.waiting.length;
   out.errors = r.errors.length;
+  for (const w of r.waiting) stayOpen(w.key, "waiting");
+  for (const e of r.errors) stayOpen(e.key, "failed");
   if (r.stopped) out.stopped = r.stopped.reason;
 
   const moves: [string, string][] = [];
   const taken = new Set<string>();
-  for (const { path, name } of renames) {
+  const inNames: string[] = [];
+  for (const { path, name, spaced: gaps } of renames) {
     try {
       if (blocked.has(path) || (await nonUtf8Linkers(h.app, path)).length > 0) { blocked.add(path); continue; }
       const to = await targetOf(h, path, name, taken);
@@ -489,9 +557,11 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
       await h.ports.rename(path, to);
       taken.add(to.toLowerCase());
       moves.push([path, to]);
+      inNames.push(...gaps);
       out.renamed++;
     } catch {
       out.errors++;
+      stayOpen(path, "failed");
     }
   }
 
@@ -502,8 +572,16 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
       const expected = written.get(origin) ?? secured.get(origin);
       if (typeof expected !== "string") continue;
       // Der Stand auf der Platte zählt, wenn er nur um den Link-Nachzug der Umbenennungen abweicht; jede andere Abweichung bleibt beim Zurückholen als „geändert“ stehen.
-      const disk = await h.ports.notes.vault.read(e.path).catch(() => null);
-      left.set(e.path, disk !== null && (disk === expected || isLinkRetargetByMoves(expected, disk, moves)) ? disk : expected);
+      const disk = await h.ports.notes.vault.read(e.movedFrom === undefined ? placeOf(e.path) : e.path).catch(() => null);
+      const ours = disk !== null && (disk === expected || isLinkRetargetByMoves(expected, disk, moves));
+      left.set(e.path, ours ? disk : expected);
+      // Eine zweite Ansicht kann den alten Stand zurückgeschrieben haben: Dann steht der Klartext wieder da.
+      const replaced = swapped.get(origin);
+      if (ours || replaced === undefined || (disk !== null && replaced !== null && !returned(disk, expected, replaced))) continue;
+      out.changed--;
+      out.done--;
+      spaced.delete(origin);
+      stayOpen(origin, "unconfirmed");
     }
     await run.finish(left);
   } catch {
@@ -515,8 +593,12 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
     if ((await h.persist((current) => carryKeepHere(current, moves, newIdOf(h)))) !== undefined) out.errors++;
   }
   out.linkBlocked = blocked.size;
+  const gaps = [...[...spaced.values()].flat(), ...inNames];
+  if (gaps.length > 0) out.spaced = gaps;
   const movedTo = new Map(moves);
-  out.remaining = preview.remaining.map((x) => ({ ...x, path: movedTo.get(x.path) ?? x.path }));
+  const pathNow = <T extends { path: string }>(x: T): T => ({ ...x, path: movedTo.get(x.path) ?? placeOf(x.path) });
+  out.remaining = preview.remaining.map(pathNow);
+  out.open = out.open.map(pathNow);
   h.changed();
   return out;
 }

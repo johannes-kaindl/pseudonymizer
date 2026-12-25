@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/restore-zones.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/restore-zones.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Wo der Klartext beim Kopieren zurückgesetzt werden darf (Sicherheits-Lesung Runde 1, W1; Spec 2 Anti-Ziel, Spec 8.6): nur dort, wo `transform` ersetzen würde, also in `listReplaceableSpans` (Kit `replaceable-spans`).
 // Ein Platzhalter in einem Link-Ziel, einer Bild-URL, einer nackten URL, einem Code-Stück, einem Kommentar, in Mathe oder einem Wikilink bleibt Platzhalter: sonst setzte das Kopieren den Klarnamen in eine Adresse, die ein
 // Markdown-Editor mit Vorschau von selbst abruft (ein Agent mit Schreibzugriff legt eine solche Adresse in die Notiz). EINE Stelle für beide Kopierwege: der Befehl „Mit Klartext kopieren“ (`copy.ts`, über die Plugin-API)
@@ -8,7 +8,7 @@
 // (`cover: https://…`), ein Wikilink (`up: "[[…]]"`) oder ein Code-Stück ist, bleibt geschützt. Darum wird jeder Wert des Blocks einzeln mit `listReplaceableSpans` geprüft und auf seine Stelle im Block abgebildet; Schlüssel,
 // Aufzählungszeichen, Fortsetzungs- und Kommentarzeilen sind geschützt (eine Zeile, die der Leser nicht ganz versteht, wird nie zurückgesetzt).
 import { findPlaceholders } from "../../../kit/placeholder";
-import { locateFrontmatter } from "../../../kit/frontmatter";
+import { frontmatterValues } from "../../../kit/note-parts";
 import { listReplaceableSpans, type TextRange } from "../../../kit/replaceable-spans";
 import type { ApiError, RestoreResult } from "../../../kit/pseudonymizer-source";
 
@@ -20,27 +20,9 @@ export interface RestoreZones {
   inside(start: number, end: number): boolean;
 }
 
-const KEY_LINE = /^([A-Za-z0-9_][\w .-]*?):[ \t]*(.*)$/;
-const ITEM_LINE = /^[ \t]*-[ \t]+(.*)$/;
-
 /** Die Bereiche der Werte im Frontmatter-Block (Offsets im ganzen Text), je Wert wie `transform` ihn als `line` ersetzen würde. */
-function frontmatterValueSpans(text: string): TextRange[] {
-  const fm = locateFrontmatter(text);
-  if (fm === null || fm.empty) return [];
-  const out: TextRange[] = [];
-  let lineStart = fm.open.length;
-  for (const line of fm.raw.split("\n")) {
-    const content = line.endsWith("\r") ? line.slice(0, -1) : line;
-    const m = KEY_LINE.exec(content) ?? ITEM_LINE.exec(content);
-    if (m !== null) {
-      const value = m[m.length - 1] ?? "";
-      const from = lineStart + content.length - value.length;
-      for (const r of listReplaceableSpans(value, { allow: ["mailto-target"] })) out.push({ start: from + r.start, end: from + r.end });
-    }
-    lineStart += line.length + 1;
-  }
-  return out;
-}
+const frontmatterValueSpans = (text: string): TextRange[] =>
+  frontmatterValues(text).flatMap(({ from, value }) => listReplaceableSpans(value, { allow: ["mailto-target"] }).map((r) => ({ start: from + r.start, end: from + r.end })));
 
 /** Die Bereiche für `text`. Ein Text ohne Schutzstellen ist ein Bereich. */
 export function restoreZones(text: string): RestoreZones {

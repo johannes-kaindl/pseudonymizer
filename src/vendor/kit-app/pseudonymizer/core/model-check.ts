@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/model-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/model-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Modell-Schicht (Spec pseudonymisierung-im-stapel §9 Scheibe 3): ein lokales Modell liest den BEREITS tokenisierten Text und nennt unbekannte Namen und Kennungen Dritter als JSON.
 // Rein: kein `obsidian`-Import. Nichts wird hier geschrieben; jeder Fund geht als offener Wert in die Gesamtprüfung, höchstens drei Runden.
 import type { TransformPart } from "../../../kit/pseudonymizer-source";
@@ -8,7 +8,7 @@ import type { PlaceholderTable } from "../../../kit/placeholder-table";
 import { validateInput, type ObjectSchema } from "../../../kit/validate-input";
 import { addOpenValues, type OpenValue } from "./batch-scan";
 import { buildPatternSet, PATTERN_KINDS, startPatternRun, type PatternHost } from "./patterns";
-import { candidateKey, decisionsOf, type Answer, type Candidate, type CandidateKind } from "./transform";
+import { candidateKey, decisionsOf, emphasisOf, wordAfter, wordBefore, type Answer, type Candidate, type CandidateKind } from "./transform";
 
 export const MODEL_ROUNDS = 3;
 /** Zeichen je Anfrage: längere Texte gehen in Stücken an Zeilengrenzen. */
@@ -106,14 +106,20 @@ const WORD = /[\p{L}\p{N}_]/u;
 /** Die wörtlichen Stellen von `value` in den Teilen: nicht mitten in einem Wort und nicht in einem Platzhalter. */
 function occurrences(doc: ModelDocument, value: string, kind: CandidateKind): Candidate[] {
   const out: Candidate[] = [];
+  // Das Modell antwortet meist zusammengesetzt, der Text kann zerlegt sein: gesucht wird in beiden Schreibweisen.
+  const forms = new Set([value, value.normalize("NFC"), value.normalize("NFD")]);
   for (const part of doc.parts) {
     const taken = findPlaceholders(part.value);
-    for (let at = part.value.indexOf(value); at >= 0; at = part.value.indexOf(value, at + 1)) {
-      const end = at + value.length;
-      if (WORD.test(value[0] ?? "") && WORD.test(part.value[at - 1] ?? "")) continue;
-      if (WORD.test(value[value.length - 1] ?? "") && WORD.test(part.value[end] ?? "")) continue;
-      if (taken.some((p) => at < p.end && end > p.start)) continue;
-      out.push({ value, kind, partId: part.id, start: at, end, confidence: CONFIDENCE, suggestedOwner: null });
+    const emphasis = emphasisOf(part.kind, part.value);
+    for (const form of forms) {
+      for (let at = part.value.indexOf(form); at >= 0; at = part.value.indexOf(form, at + 1)) {
+        const end = at + form.length;
+        // Dieselbe Wortgrenze wie die Engine bei markierten Stellen.
+        if (WORD.test(form[0] ?? "") && wordBefore(part.value, at, emphasis)) continue;
+        if (WORD.test(form.normalize("NFC").slice(-1)) && wordAfter(part.value, end, emphasis)) continue;
+        if (taken.some((p) => at < p.end && end > p.start)) continue;
+        out.push({ value: form, kind, partId: part.id, start: at, end, confidence: CONFIDENCE, suggestedOwner: null });
+      }
     }
   }
   return out;

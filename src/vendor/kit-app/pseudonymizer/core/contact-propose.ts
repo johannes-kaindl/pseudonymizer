@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/contact-propose.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/contact-propose.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Was aus einer Personenkarte des Prüffensters ein Kontakt-Vorschlag wird. Rein: kein `obsidian`-Import.
 import { normalizeTableValue } from "../../../kit/placeholder-table";
 import { isNameKind, type ReviewCard } from "./review-model";

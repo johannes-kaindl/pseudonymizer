@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Vorschau eines Laufs (Spec pseudonymisierung-im-stapel §4 Schritt 4): Plan-Karte mit Gruppen (Kit `plan-card`), der Pflichttext zu Klartext-Resten, je Notiz auf Wunsch der Unterschied (nur Anzeige).
 // Pfade sind hier Daten für das Fenster; sie gehen in keine Meldung. Das Fenster schreibt nichts.
 import { ButtonComponent, Modal, Notice } from "obsidian";
@@ -8,7 +8,8 @@ import { diffWords, wordDiffSegments } from "../../../kit/word-diff";
 import { renderPlanCard, type PlanCardGroup, type PlanCardRow } from "../../../kit-obsidian/plan-card";
 import { renderRedline } from "../../../kit-obsidian/redline";
 import type { Mark } from "../core/transform";
-import type { Remaining, RunPreview } from "./batch-run";
+import type { OpenNote, Remaining, RunPreview } from "./batch-run";
+import { placeholderNames } from "./note-actions";
 
 /** Vorher und nachher einer Notiz (`previewNote`). */
 export type NoteDiff = (path: string) => Promise<{ before: string; after: string; newName: string | null } | null>;
@@ -43,14 +44,29 @@ function remainingGroup(remaining: readonly Remaining[], idsOnly = false): PlanC
   }];
 }
 
-/** Nach dem Lauf: wo etwas stehen geblieben ist. */
+/** Die Gruppe „Leerzeichen dazu“: Notiz (beim Import: Quelldatei) und die Platzhalter, neben denen es steht. */
+export function spacedGroup(changes: RunPreview["changes"]): PlanCardGroup[] {
+  const rows = changes.flatMap((c): PlanCardRow[] => (c.spaced === undefined ? [] : [{ key: `spaced:${c.path}`, label: c.path, note: t("modal.preview.spaced", placeholderNames(c.spaced)) }]));
+  return rows.length === 0 ? [] : [{ id: "spaced", open: true, label: t("modal.preview.group.spaced", rows.length), hint: t("modal.preview.group.spacedHint"), rows }];
+}
+
+/** Die Gruppe „Nicht erledigt“: welche Notiz und warum. Ein Text für den Lauf (`run`: dort kann Klartext stehen) und einer für den Import (`import`: der nächste bietet die Datei wieder an). */
+function openGroup(open: readonly OpenNote[], what: "run" | "import"): PlanCardGroup[] {
+  if (open.length === 0) return [];
+  return [{
+    id: "open", open: true, label: t(`modal.open.group.${what}`, open.length), hint: t(`modal.open.hint.${what}`),
+    rows: open.map((o) => ({ key: `open:${o.path}`, label: o.path, note: t(`modal.open.reason.${o.reason}`) })),
+  }];
+}
+
+/** Nach dem Lauf: welche Notizen nicht erledigt sind und wo etwas stehen geblieben ist. */
 class RemainingModal extends Modal {
-  constructor(app: App, private readonly remaining: readonly Remaining[], private readonly idsOnly: boolean) { super(app); }
+  constructor(app: App, private readonly title: string, private readonly heading: string, private readonly groups: PlanCardGroup[]) { super(app); }
 
   onOpen(): void {
     this.modalEl.addClass("pseu-review-modal");
-    this.titleEl.setText(t(this.idsOnly ? "modal.remaining.titleIds" : "modal.remaining.title"));
-    renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: t(this.idsOnly ? "batch.result.remainingIds" : "batch.result.remaining", this.remaining.length), groups: remainingGroup(this.remaining, this.idsOnly) }, { moreText: (rest) => t("modal.preview.more", rest) });
+    this.titleEl.setText(this.title);
+    renderPlanCard(this.contentEl.createDiv({ cls: "pseu-review-scroll" }), { heading: this.heading, groups: this.groups }, { moreText: (rest) => t("modal.preview.more", rest) });
     const btns = this.contentEl.createDiv({ cls: "modal-button-container" });
     new ButtonComponent(btns).setButtonText(t("modal.preview.close")).onClick(() => { this.close(); });
   }
@@ -58,8 +74,15 @@ class RemainingModal extends Modal {
   onClose(): void { this.contentEl.empty(); }
 }
 
-export function openBatchRemaining(app: App, remaining: readonly Remaining[], idsOnly = false): void {
-  new RemainingModal(app, remaining, idsOnly).open();
+export function openBatchRemaining(app: App, remaining: readonly Remaining[], idsOnly = false, open: readonly OpenNote[] = []): void {
+  const groups = [...openGroup(open, "run"), ...remainingGroup(remaining, idsOnly)];
+  if (open.length > 0) new RemainingModal(app, t("modal.open.title.run"), t("modal.open.group.run", open.length), groups).open();
+  else new RemainingModal(app, t(idsOnly ? "modal.remaining.titleIds" : "modal.remaining.title"), t(idsOnly ? "batch.result.remainingIds" : "batch.result.remaining", remaining.length), groups).open();
+}
+
+/** Nach dem Import: welche Quelldateien nicht erledigt sind. */
+export function openImportOpen(app: App, open: readonly OpenNote[]): void {
+  new RemainingModal(app, t("modal.open.title.import"), t("modal.open.group.import", open.length), openGroup(open, "import")).open();
 }
 
 /** Was eine Vorschau zeigt; der Lauf über Ordner und der Import (`import-modals.ts`) teilen das Fenster. */
@@ -148,6 +171,7 @@ function runGroups(p: RunPreview, showDiff: (path: string) => void): PlanCardGro
   return [
     ...group("change", p.changes.filter((c) => c.content).map((c) => withDiff(`change:${c.path}`, c.path, c.path)), { open: true }),
     ...group("rename", p.changes.filter((c) => c.newName !== null).map((c) => withDiff(`rename:${c.path}`, c.path, `${c.path} → ${c.newName ?? ""}`)), { open: true }),
+    ...spacedGroup(p.changes),
     ...group("linkOnly", plain("linkOnly", p.linkOnly), { open: true, hint: t("modal.preview.group.linkOnlyHint") }),
     ...group("linkBlocked", plain("linkBlocked", p.linkBlocked), { open: true }),
     ...remainingGroup(p.remaining, p.idsOnly),

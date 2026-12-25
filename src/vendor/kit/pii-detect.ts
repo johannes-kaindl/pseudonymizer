@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/pure/pii-detect.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.148.0, src/ts/pure/pii-detect.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 36, kp2d, order 9 of the pseudonymizer design, spec sections 7.3 row 7 and 8.4). Nothing like it existed: measured 2026-11-19,
 // `naehte_suche.py anrede gruss signatur postadresse` found 0 hits in the libraries and the plugins. The shapes for e-mail, IBAN and phone are those of
 // `redact.ts` (`PII_PATTERNS`, shared by an additive export, not copied); the IBAN is read through `checkIban` (check digits, so an order number in IBAN
@@ -41,7 +41,7 @@ import { checkIban, IBAN_LENGTHS } from "./iban";
 import { checkPensionId } from "./pension-id";
 import { checkTaxId } from "./tax-id";
 import { normalizePhone } from "./phone";
-import { applyEdits, type Edit } from "./placeholder";
+import { applyEdits, findPlaceholders, wordRunsAfter, wordRunsBefore, type Edit } from "./placeholder";
 import { PII_PATTERNS } from "./redact";
 
 // ---- types ----------------------------------------------------------------------------------
@@ -63,6 +63,9 @@ export interface Finding {
   kind: FindingKind;
   rule: FindingRule;
   confidence: FindingConfidence;
+  /** A word runs on directly beside it or behind underscores (`Konto_DE89…`, `…00é`): `findPlaceholders` does not find a placeholder put there as it stands, and the value would never come
+   *  back. Whoever replaces sets a space in between, or leaves the value and says that it is there. Only set where it holds. */
+  joined?: true;
 }
 
 /** A detector: reports, never replaces. Same signature for every rule, so a model detector can be appended. */
@@ -118,10 +121,24 @@ interface Span {
   end: number;
 }
 
-/** One name word at `i`: its length without trailing hyphens and apostrophes, or -1 (no name word, or one from {@link NOT_A_NAME}). */
+/** A quick look before {@link emailHits}; the backslash for a letter written `\u00df`. */
+const ADDRESS_REST_Y = /[\p{L}\p{M}\p{N}._%+'\u2019\\-]{0,64}@/uy;
+/** Where the e-mail address starts that the word at `i` runs into ({@link detectEmail} finds it), or -1. With `len` 0: an address that starts at `i`. Bounded, so a name word costs the
+ *  same whatever stands behind it. */
+function addressFrom(s: string, i: number, len: number): number {
+  if (matchAt(ADDRESS_REST_Y, s, i + len) < 0) return -1;
+  const from = Math.max(0, i - 1);
+  const hit = emailHits(s.slice(from, i + len + 400)).find((h) => from + h.start <= i + len && from + h.end > i + len);
+  return hit === undefined ? -1 : from + hit.start;
+}
+
+/** One name word at `i`: its length without trailing hyphens and apostrophes, or -1 (no name word, or one from {@link NOT_A_NAME}). It ends where an e-mail address starts
+ *  (`Frau Schmidt Info@example.org`, `Frau Schmidt'max@example.org`): read further it would overlap the address, and one of the two would stay in clear text. */
 function nameWordAt(s: string, i: number): number {
   let len = matchAt(NT_Y, s, i);
   if (len <= 0) return -1;
+  const address = addressFrom(s, i, len);
+  if (address >= 0) len = address - i;
   while (len > 0 && "-'’".includes(s.charAt(i + len - 1))) len--;
   if (len < 2) return -1;
   return NOT_A_NAME.has(s.slice(i, i + len)) ? -1 : len;
@@ -200,7 +217,8 @@ function splitLines(text: string): Line[] {
 // ---- building findings -------------------------------------------------------------------------
 
 function make(text: string, start: number, end: number, kind: FindingKind, rule: FindingRule, confidence: FindingConfidence): Finding {
-  return { start, end, text: text.slice(start, end), kind, rule, confidence };
+  const joined = wordRunsBefore(text, start) || wordRunsAfter(text, end);
+  return { start, end, text: text.slice(start, end), kind, rule, confidence, ...(joined ? { joined: true as const } : {}) };
 }
 
 /** The hits of a pattern with a lead group (group 1 the character in front, group 2 the hit), as offsets in `s`. The pattern is copied: a global one carries `lastIndex`. */
@@ -222,61 +240,107 @@ function patternOf(label: "EMAIL" | "IBAN" | "PHONE"): RegExp {
 const EMAIL_RE = patternOf("EMAIL");
 const IBAN_RE = patternOf("IBAN");
 /** The IBAN shape for a country written in lower or mixed case ("de89 3704 …") and for groups apart by a line break, a no-break space or a narrow no-break space (a copied mail or PDF): the shape of `redact.ts`
- *  reads capitals and plain spaces only. The lead is stricter than there (no letter, no digit in front), because a lowercase start behind a letter is more likely the tail of a word. The check digits still decide. */
+ *  reads capitals and plain spaces only. A hyphen or an underscore between the groups ("DE89-3704-…") reads like a space. The lead is stricter than there (no letter, no digit in front), because a lowercase start behind a letter is more likely the tail of a word. The check digits still decide. */
 // Limit: a line break in the middle of a group of four ("DE89370400\n440532013000") is not read; groups apart are.
-const IBAN_SEP = "(?:\\r?\\n|[ \\u00a0\\u202f])";
-const IBAN_ANYCASE_RE = new RegExp(`(^|[^A-Za-z0-9])([A-Za-z]{2}\\d{2}(?:${IBAN_SEP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_SEP}?[A-Za-z0-9]{1,4})?\\b)`, "g");
-const isIbanSep = (ch: string | undefined): boolean => ch === " " || ch === "\u00a0" || ch === "\u202f" || ch === "\n" || ch === "\r";
+const IBAN_SEP = "(?:\\r?\\n|[ \\u00a0\\u202f_-])";
+const IBAN_ANYCASE_RE = new RegExp(`(^|[^A-Za-z0-9])([A-Za-z]{2}\\d{2}(?:${IBAN_SEP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_SEP}?[A-Za-z0-9]{1,4})?)(?![A-Za-z0-9])`, "g");
+/** The same behind a lowercase letter, for a country in capitals only ("aDE89-3704-…"), as `redact.ts` reads it with spaces. */
+const IBAN_CAPITAL_RE = new RegExp(`(^|[^A-Z0-9])([A-Z]{2}\\d{2}(?:${IBAN_SEP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_SEP}?[A-Za-z0-9]{1,4})?)(?![A-Za-z0-9])`, "g");
+const isIbanSep = (ch: string | undefined): boolean => ch === " " || ch === "\u00a0" || ch === "\u202f" || ch === "\n" || ch === "\r" || ch === "-" || ch === "_";
 const PHONE_RE = patternOf("PHONE");
 
-const ALNUM_RE = new RegExp(`[0-9${LETTER}_]`);
+const ALNUM_RE = new RegExp(`[0-9${LETTER}]`);
 const alnum = (ch: string): boolean => ch !== "" && ALNUM_RE.test(ch);
+
+/** A Latin letter or a digit directly at one of the ends: a part of a longer word or number ("ID1234567"). A letter of another script is none (`电话0171 2345678`), as it always was. */
+const glued = (s: string, start: number, end: number): boolean => alnum(s.charAt(start - 1)) || alnum(s.charAt(end));
+/** Behind underscores a word runs on (`Tel_0171 2345678`, `…489_2`); with nothing behind them they are emphasis (`_65929970489_`). An underscore parts like a space: a number with check digits is read
+ *  beside one, and the finding says so (`joined`). Without check digits it takes more, see {@link phoneHits}. */
+const besideUnderscore = (s: string, start: number, end: number): boolean => (s.charAt(start - 1) === "_" && wordRunsBefore(s, start)) || (s.charAt(end) === "_" && wordRunsAfter(s, end));
+
+const UUID_RE = /[0-9a-f]{8}([-_])[0-9a-f]{4}\1[0-9a-f]{4}\1[0-9a-f]{4}\1[0-9a-f]{12}/i;
+/** The place is the start of a later group of a UUID (`…-4ddd-be87-5a6d07b5bd9f` ends in the shape of a Belgian IBAN, one in 13,000 with the right check digits). */
+function insideUuid(s: string, start: number): boolean {
+  const from = Math.max(0, start - 24);
+  const m = UUID_RE.exec(s.slice(from, start + 27));
+  return m !== null && from + m.index < start && start < from + m.index + 36;
+}
+
+/** The hits of a pattern with a lead group that `endOf` accepts (it gives the end of the hit, or -1). The search goes on behind an accepted hit, and one character
+ *  behind the start of a refused one: a pattern that ran on into the next number does not hide it. Only for patterns whose hit has a bounded length. */
+function checkedHits(re: RegExp, s: string, endOf: (start: number, end: number) => number): Span[] {
+  const copy = new RegExp(re.source, re.flags);
+  const out: Span[] = [];
+  for (let m = copy.exec(s); m !== null; m = copy.exec(s)) {
+    const start = m.index + (m[1] ?? "").length;
+    const end = endOf(start, start + (m[2] ?? "").length);
+    if (end >= 0) out.push({ start, end });
+    copy.lastIndex = end >= 0 ? end : start + 1;
+  }
+  return out;
+}
 
 function emailHits(s: string): Span[] {
   return leadHits(EMAIL_RE, s);
 }
 
 /** An IBAN written in groups can run into the next word ("DE89 3704 0044 0532 0130 00 und"): the pattern's hit is cut to the length the country gives, and read only
- *  when the check digits are right. */
-function ibanHits(s: string): Span[] {
-  const out: Span[] = [];
-  const seen = new Set<number>();
-  for (const hit of [...leadHits(IBAN_RE, s), ...leadHits(IBAN_ANYCASE_RE, s)]) {
-    if (seen.has(hit.start)) continue;
-    const raw = s.slice(hit.start, hit.end);
-    const want = IBAN_LENGTHS[raw.slice(0, 2).toUpperCase()];
-    if (want === undefined) continue;
-    let count = 0;
-    let end = -1;
-    for (let i = 0; i < raw.length; i++) {
-      if (!isIbanSep(raw.charAt(i))) count++;
-      if (count === want) {
-        end = i + 1;
-        break;
-      }
-    }
-    if (end < 0) continue;
-    // The start is remembered only for a valid hit: the capital pattern may read a short form ("DE89 3704 0044") that the check digits refuse, and the other pattern the whole IBAN from the same start.
-    if (checkIban(raw.slice(0, end).replace(/[\n\r\u202f]/g, "")).valid) {
-      seen.add(hit.start);
-      out.push({ start: hit.start, end: hit.start + end });
-    }
-  }
-  return out.sort((a, b) => a.start - b.start);
+ *  when the check digits are right. What stands beside it does not matter (`Konto_DE89…`, `DE89-…-00é`, `…00BIC`): the check digits decide, and `joined` says that a word runs on. */
+function ibanEnd(s: string, start: number, stop: number): number {
+  const want = IBAN_LENGTHS[s.slice(start, start + 2).toUpperCase()];
+  if (want === undefined) return -1;
+  let count = 0;
+  let end = start;
+  for (; end < stop && count < want; end++) if (!isIbanSep(s.charAt(end))) count++;
+  if (count < want) return -1;
+  const raw = s.slice(start, end);
+  if (/[-_]/.test(raw) && insideUuid(s, start)) return -1;
+  return checkIban(raw.replace(/[\n\r\u202f_-]/g, "")).valid ? end : -1;
 }
 
-/** A phone hit the normalisation accepts and that does not sit inside a longer word or number ("ID1234567", "1234567abc"). */
+function ibanHits(s: string): Span[] {
+  // Three patterns, one start: that of `redact.ts` may read a short form ("DE89 3704 0044") that the check digits refuse, and another the whole IBAN from the same start.
+  const byStart = new Map<number, Span>();
+  for (const re of [IBAN_RE, IBAN_ANYCASE_RE, IBAN_CAPITAL_RE]) for (const hit of checkedHits(re, s, (from, to) => ibanEnd(s, from, to))) if (!byStart.has(hit.start)) byStart.set(hit.start, hit);
+  return [...byStart.values()].sort((x, y) => x.start - y.start);
+}
+
+interface PhoneHit extends Span {
+  hit: string;
+  ok: boolean;
+}
+
+/** The phone hits the normalisation accepts and that do not sit inside a longer word or number ("ID1234567", "1234567abc"). A hit that starts in the digits at the end of a placeholder
+ *  (`Person_k3x9m2ab42 0151 2345678`) is read again behind the placeholder; behind any other word it is not (`DE12 3456 7890 1234` is no phone number). An opening parenthesis without
+ *  its closing one belongs to the sentence (`(0151 2345678)`); directly behind a word only a number with a `0` or `+` in front counts (`Tel(0151 2345678)`, not `rgb(255 255 255)`). The same holds beside
+ *  an underscore with a word behind it: `Tel_0151 23456789`, not the date in `scan_20261225_143000.pdf`. */
 function phoneHits(s: string): { span: Span; sure: boolean }[] {
   const out: { span: Span; sure: boolean }[] = [];
   const copy = new RegExp(PHONE_RE.source, PHONE_RE.flags);
-  for (let m = copy.exec(s); m !== null; m = copy.exec(s)) {
+  const read = (from: number): PhoneHit | null => {
+    copy.lastIndex = from;
+    const m = copy.exec(s);
+    if (m === null) return null;
     const hit = m[0];
-    const start = m.index;
-    const end = start + hit.length;
-    if (alnum(s.charAt(start - 1)) || alnum(s.charAt(end))) continue;
-    // redundant with the current pattern (it needs seven digits, the normalisation six); kept so a shorter pattern cannot report a short run as a number
-    if (normalizePhone(hit) === null) continue;
-    out.push({ span: { start, end }, sure: hit.startsWith("+") || hit.startsWith("0") || /[ /()-]/.test(hit) });
+    const start = m.index + (hit.startsWith("(") && !hit.includes(")") ? 1 : 0);
+    const end = m.index + hit.length;
+    const called = !/^\(?[+0]/.test(hit) && ((start > m.index && glued(s, m.index, end)) || besideUnderscore(s, m.index, end));
+    // the normalisation is redundant with the current pattern (it needs seven digits, the normalisation six); kept so a shorter pattern cannot report a short run as a number
+    return { start, end, hit, ok: !glued(s, start, end) && !called && normalizePhone(hit) !== null };
+  };
+  let placeholders: readonly Span[] | undefined;
+  let next = 0; // the hits come from left to right, so the first placeholder that ends behind one is never before this index
+  let h = read(0);
+  while (h !== null) {
+    if (!h.ok) {
+      const places = (placeholders ??= findPlaceholders(s));
+      while ((places[next]?.end ?? Infinity) <= h.start) next++;
+      const around = places[next];
+      const behind = around !== undefined && around.start < h.start ? read(around.end) : null;
+      if (behind?.ok === true) h = behind;
+    }
+    if (h.ok) out.push({ span: { start: h.start, end: h.end }, sure: h.hit.startsWith("+") || h.hit.startsWith("0") || /[ /()-]/.test(h.hit) });
+    h = read(h.end);
   }
   return out;
 }
@@ -304,24 +368,37 @@ export const detectPhone: Detector = (text) => {
 
 // ---- identification numbers: tax ID, pension insurance number ----------------------------------
 
-/** Separators between the groups of an identification number as typesetting tools write them: space, no-break space, narrow no-break space (U+202F, macOS), thin space, hyphen; up to two in a row.
+/** Separators between the groups of an identification number as typesetting tools write them: space, no-break space, narrow no-break space (U+202F, macOS), thin space, hyphen, underscore; up to two in a row.
  *  The detectors take any mix of them and strip them before the strict check (`checkTaxId`, `checkPensionId`), so "65 929970489" and "65 929 970 489" with U+202F are read like the plain form. */
-const SEP = "[ \\u00a0\\u202f\\u2009-]";
-const TAX_ID_RE = new RegExp(`(^|[^0-9${LETTER}_])([0-9]{2}${SEP}{0,2}[0-9]{3}${SEP}{0,2}[0-9]{3}${SEP}{0,2}[0-9]{3})(?![0-9${LETTER}_])`, "g");
-const PENSION_ID_RE = new RegExp(`(^|[^0-9${LETTER}_])([0-9]{2}${SEP}{0,2}(?:[0-9]{2}${SEP}{0,2}){3}[A-Za-z]${SEP}{0,2}[0-9]{2}${SEP}{0,2}[0-9])(?![0-9${LETTER}_])`, "g");
+const SEP = "[ \\u00a0\\u202f\\u2009_-]";
+const TAX_ID_RE = new RegExp(`(^|[^0-9${LETTER}])([0-9]{2}${SEP}{0,2}[0-9]{3}${SEP}{0,2}[0-9]{3}${SEP}{0,2}[0-9]{3})(?![0-9${LETTER}])`, "g");
+const PENSION_ID_RE = new RegExp(`(^|[^0-9${LETTER}])([0-9]{2}${SEP}{0,2}(?:[0-9]{2}${SEP}{0,2}){3}[A-Za-z]${SEP}{0,2}[0-9]{2}${SEP}{0,2}[0-9])(?![0-9${LETTER}])`, "g");
 const SEP_RE = new RegExp(SEP, "g");
 
+/** The hits of `re` that are not glued to a word (see {@link glued}; an underscore parts) and pass `valid`, separators stripped. */
+function numberHits(re: RegExp, s: string, valid: (digits: string) => boolean): Span[] {
+  return checkedHits(re, s, (start, end) => {
+    const raw = s.slice(start, end);
+    return !glued(s, start, end) && (!raw.includes("_") || GROUPED_RE.test(raw)) && valid(raw.replace(SEP_RE, "")) ? end : -1;
+  });
+}
+
+/** With underscores only the official groups count (2-3-3-3 and 2-6-1-3). `79058641_262.pdf`, `82190209_B274.dwg` and `20150101_V001` are file names of two numbers, and one in a few
+ *  hundred of them passes the check. */
+const GROUPED_RE = /^[0-9]{2}[^0-9A-Za-z]+(?:[0-9]{3}[^0-9]+[0-9]{3}[^0-9]+|[0-9]{6}[^0-9A-Za-z]+[A-Za-z][^0-9A-Za-z]+)[0-9]{3}$/;
+
 /** `tax-id`: eleven digits (or the groups 2-3-3-3) whose first digit, digit distribution and check digit are those of a Steuer-ID (`checkTaxId`). `number`, certainty high. A line of digits that
- *  merely has eleven places is not reported: about one in fifty passes, so a bare eleven-digit run is a candidate only because the rule is strict. */
+ *  merely has eleven places is not reported: about one in fifty passes, so a bare eleven-digit run is a candidate only because the rule is strict. Limit: a number in code
+ *  with underscores for the thousands (`47_853_392_031`) has the groups of a Steuer-ID and is read as one when the check digit fits. */
 export const detectTaxId: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return leadHits(TAX_ID_RE, text).filter((h) => checkTaxId(text.slice(h.start, h.end).replace(SEP_RE, "")).valid).map((h) => make(text, h.start, h.end, "number", "tax-id", "high"));
+  return numberHits(TAX_ID_RE, text, (d) => checkTaxId(d).valid).map((h) => make(text, h.start, h.end, "number", "tax-id", "high"));
 };
 
 /** `pension-id`: twelve characters in the shape of a Rentenversicherungsnummer with a plausible date of birth and the right check digit (`checkPensionId`). `number`, certainty high. */
 export const detectPensionId: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return leadHits(PENSION_ID_RE, text).filter((h) => checkPensionId(text.slice(h.start, h.end).replace(SEP_RE, "")).valid).map((h) => make(text, h.start, h.end, "number", "pension-id", "high"));
+  return numberHits(PENSION_ID_RE, text, (d) => checkPensionId(d).valid).map((h) => make(text, h.start, h.end, "number", "pension-id", "high"));
 };
 
 // ---- salutation ---------------------------------------------------------------------------------
@@ -376,7 +453,9 @@ export const detectGreeting: Detector = (text) => {
       spans.push(next);
       p = next.end;
     }
-    const closed = matchAt(TERMINATOR_Y, c, p) >= 0;
+    // An address ends the names like a stop does ("Hallo Anna und Bernd und Max.Muster@example.org").
+    const next = p + Math.max(matchAt(JOIN_Y, c, p), matchAt(SPACES_Y, c, p), 0);
+    const closed = matchAt(TERMINATOR_Y, c, p) >= 0 || (next > p && addressFrom(c, next, 0) === next);
     const use = closed ? spans : [first];
     for (const s of use) out.push(make(text, line.base + s.start, line.base + s.end, "person", "greeting", closed ? "high" : "medium"));
   }

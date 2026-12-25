@@ -1,8 +1,9 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 // Regel: `reloadSettings` speichert nicht; das vereinigte Import-Register steht bis zum nächsten eigenen Speichern nur im Speicher.
 import { EMPTY_FILE_FILTER } from "../../../kit/file-filter";
+import { noteName } from "../../../kit/rel-path";
 import { selectSources, type SourceRules } from "../core/batch-source";
 import { createTypingIds } from "./typing-ids";
 import { createSignal } from "../../../kit/typed-emitter";
@@ -26,8 +27,9 @@ import { visibleVaultPath } from "../../../kit/visible-path";
 import { readObsidianLanguage } from "../../../kit-obsidian/plugin-language";
 import { createDeviceFiles, defaultDeviceFilePorts, loadOrCreateDeviceId } from "../../../kit-obsidian/device-files";
 import { obsidianSecretStore } from "../../../kit-obsidian/secrets";
+import { saveDataChecked } from "../../../kit-obsidian/save-checked";
 import { openMainView } from "../../../kit-obsidian/sidebar-view";
-import type { PseudonymizerApi } from "../../../kit/pseudonymizer-source";
+import { waitingPseudonymizer, type PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import { PseudonymizerEngine, scopedPort } from "./engine";
 import { createReviewFn, KIND_KEY } from "./review-modal";
 import { obsidianBatchPorts } from "./batch-ports";
@@ -122,11 +124,14 @@ export class PseudonymizerApp {
   private statusBar: PluginStatusBar | null = null;
   /** Die Lesesicht: Postprozessor und Auffrischen (Aufgabe 16); `setUpLivePreview` hängt die Live Preview über `onRefresh` an (Aufgabe 17). */
   reading!: ReadingHandle;
+  /** Die Schnittstelle dieses Geräts ohne den Aufschub beim Start (`openingApi`). */
+  private ownApi!: PseudonymizerApi;
+  /** Die Gerätedateien sind seit dem Start einmal gelesen. */
+  private tablesRead = false;
   private readonly changes = createSignal({ onListenerError: () => undefined });
 
   /** Aufrufort: `mountPseudonymizer` aus `onload`; die Sprache ist dort schon gesetzt. */
   async load(): Promise<void> {
-    this.plugin.register(() => { this.unload(); });
     const stored: unknown = await this.plugin.loadData();
     // D3: `statusBar` heißt jetzt `showStatusBar`; einmal übernehmen und speichern, ein schon gespeicherter neuer Wert gewinnt.
     const renamed = adoptRenamedKey(stored, "statusBar", "showStatusBar");
@@ -137,11 +142,13 @@ export class PseudonymizerApp {
       device: this.device,
       salt: () => this.settings.vaultSalt,
       setSalt: (salt) => { this.settings.vaultSalt = salt; },
-      saveSalt: () => this.persistSettings(),
+      // Scheitert es, nimmt `keys` das Salz im Speicher zurück; das nächste Auffrischen versucht es wieder.
+      saveSalt: () => { const salt = this.settings.vaultSalt; return this.persistChecked((stored) => stored.vaultSalt === salt); },
     });
     await this.stayInUsedFolder(isRecord(stored) && typeof stored.folder === "string" ? visibleVaultPath(stored.folder) : null);
     if (renamed) await this.persistSettings();
-    this.api = createApi(() => this.engine, () => this.device.showPlaintext);
+    this.ownApi = createApi(() => this.engine, () => this.device.showPlaintext);
+    this.api = this.openingApi();
     this.plugin.registerView(VIEW_TYPE_PSEUDONYMIZER, (leaf) => new PseudonymizerView(leaf, {
       state: () => this.state(),
       run: (id) => { this.run(id); },
@@ -203,11 +210,15 @@ export class PseudonymizerApp {
   private watchTyping(): void {
     const typing = createTypingIds({
       enabled: () => this.settings.replaceIds,
-      ready: () => !this.batchBusy && this.memory.table() !== null,
+      ready: () => this.memory.table() !== null,
+      busy: () => this.batchBusy,
+      ports: () => noteHostPorts(this.app).ports(),
       excluded: (path) => selectSources([{ path, tags: [], frontmatter: {} }], EMPTY_FILE_FILTER, this.sourceRules()).paths.length === 0,
       engine: { transform: (req, scope) => this.engine.transform(req, scope) },
       parseYaml: (yaml) => parseYaml(yaml) as unknown,
       changed: () => { this.emitChange(); },
+      exists: (path) => this.app.vault.getAbstractFileByPath(path) !== null,
+      stays: (path) => { new Notice(t("notice.typing.open", noteName(path)), 10_000); },
     });
     this.plugin.registerEvent(this.app.workspace.on("editor-change", (editor, info) => { typing.onChange(editor, info); }));
     this.plugin.register(() => { typing.stop(); });
@@ -250,7 +261,22 @@ export class PseudonymizerApp {
 
   /** Zustand für Statusleiste, Ansicht und Befehle: immer über die API, die nie wirft. */
   state(): PluginState {
-    return this.api.status().state;
+    return this.ownApi.status().state;
+  }
+
+  /** Was andere Plugins sehen. Bis die Gerätedateien einmal gelesen sind, ist die Tabelle leer und der Zustand „nicht eingerichtet“, und „Wenn verfügbar“ schriebe Klartext. Liegt hier ein Schlüssel, ist das Gerät eingerichtet:
+   *  dann wartet der Aufrufer, wie im Warten auf die Einstellungen. */
+  private openingApi(): PseudonymizerApi {
+    const own = this.ownApi;
+    const opening = waitingPseudonymizer(() => t("api.opening"));
+    const now = (): PseudonymizerApi => (!this.tablesRead && own.status().state === "not-set-up" && this.folderLocked() ? opening : own);
+    return {
+      version: own.version,
+      status: () => now().status(),
+      transform: (req) => now().transform(req),
+      restore: (text, opts) => now().restore(text, opts),
+      containsPlaceholder: (text) => own.containsPlaceholder(text),
+    };
   }
 
   /** Führt einen Befehl aus, wie die Palette es täte (Statusleiste und Ansicht rufen das). */
@@ -321,7 +347,7 @@ export class PseudonymizerApp {
     if (await this.followPendingFolder()) return;
     const store = this.tableStore;
     if (store === null) return;
-    await store.refresh();
+    try { await store.refresh(); } finally { this.tablesRead = true; }
     // Der Schlüssel hat die Tabelle geöffnet: erst jetzt zieht er unter die Kennung dieses Vaults um. Scheitert das, bleibt er, wo er ist.
     if (this.state() === "ready") await this.keys.settle().catch(() => undefined);
     this.emitChange();
@@ -421,7 +447,16 @@ export class PseudonymizerApp {
 
   /** Der eine Schreibweg nach data.json: solange ein fremder Ordner gemerkt ist, steht er dort, nicht der eigene. */
   private async persistSettings(): Promise<void> {
-    await this.plugin.saveData(this.pendingFolder === null ? this.settings : { ...this.settings, folder: this.pendingFolder });
+    await this.plugin.saveData(this.toStore());
+  }
+
+  private toStore(): PseudonymizerSettings { return this.pendingFolder === null ? this.settings : { ...this.settings, folder: this.pendingFolder }; }
+
+  /** Speichert und wirft, wenn es danach nicht in data.json steht: `saveData` endet bei einem Schreibfehler ohne Fehler. `kept` entscheidet, wenn dort ein anderer Stand liegt, etwa weil gleich danach jemand anders gespeichert hat. */
+  private async persistChecked(kept: (stored: Record<string, unknown>) => boolean): Promise<void> {
+    const saved = await saveDataChecked(this.plugin, () => this.toStore());
+    if (saved.ok || (saved.reason === "changed-outside" && isRecord(saved.found) && kept(saved.found))) return;
+    throw new Error("data.json did not keep the settings");
   }
 
   /** Ob der Ordner der Tabelle nicht mehr frei änderbar ist, weil dieses Gerät eingerichtet ist: ein Schlüssel liegt im Schlüsselbund (auch ein beschädigter und auch dann,
@@ -618,7 +653,10 @@ export class PseudonymizerApp {
         // Umbenannt oder gelöscht, während geschrieben wurde: sagen (`unremembered`), nicht still übergehen.
         if (profile === undefined) throw new Error("the import profile is gone");
         Object.assign(profile, withImported(profile, imported));
-        await this.persistSettings();
+        const targets = profile.imported.map((e) => e.target).join("\n");
+        const isKept = (stored: Record<string, unknown>): boolean => loadSettings(stored).importProfiles.some((p) => p.name === name && p.imported.map((e) => e.target).join("\n") === targets);
+        // Das gewöhnliche Speichern danach wiederholt es und sagt es, wenn data.json nur kurz gesperrt war oder es dabei bleibt.
+        await this.persistChecked(isKept).catch(async (e: unknown) => { await this.persistSettings(); throw e; });
       },
     };
   }

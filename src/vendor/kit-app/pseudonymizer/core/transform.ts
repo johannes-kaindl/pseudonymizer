@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -34,6 +34,9 @@
 // bleibt die Domain dahinter stehen; sie trägt kein Stück eines lokalen Teils. Reicht eine Nummer bis an das `@` (`030-1234567@example.com`), wird die ganze Folge ein Mail-Wert; wer ihn „hier lassen“ beantwortet,
 // lässt die Nummer darin mit stehen, auch wenn die Tabelle sie kennt (die längere Stelle gewinnt beim Planen).
 //
+// Zeichen am Rand eines Namens (`„Zwirner Kestrel“`, `Kestrel!`): Der Wert wird gefunden, wie er dasteht. Ist er ohne den Rand sicher ein Name (`trimmedName`), gilt er auch so, und ein neuer Eintrag entsteht ohne
+// den Rand. Steht in der Tabelle schon ein Wert mit Rand, kommt er auf dem Rückweg mit seinem Rand zurück, auch wo der Name ohne ihn stand (wie bei Groß- und Kleinschreibung zählt die Schreibweise der Tabelle).
+//
 // Benannte Lücken (Spec 8.4): Ein Dritter mitten im Satz ohne Anrede („die Kollegin Schmidt“) wird nicht gefunden. Wer in `keep` steht, wird nur geschützt, wenn er als eigene Fundstelle auftaucht
 // oder als Wort im Text steht; Einträge der Ausnahmeliste und „hier lassen“ sperren nur die Fundstelle, die sie selbst treffen. Eine Fundstelle in einem Wikilink-Ziel (`[[Max Mustermann]]`) bleibt stehen
 // (das Ziel ist geschützt), der Anzeigetext nach `|` ist frei.
@@ -49,6 +52,8 @@ import {
   findPlaceholders,
   formatPlaceholder,
   isPlaceholderId,
+  wordRunsAfter,
+  wordRunsBefore,
   type Edit,
   type PlaceholderCarrier,
   type PlaceholderField,
@@ -79,8 +84,9 @@ import {
   type Finding,
   type FindingKind,
 } from "../../../kit/pii-detect";
-import { listReplaceableSpans, type TextRange } from "../../../kit/replaceable-spans";
-import type { TransformEntity, TransformRequest } from "../../../kit/pseudonymizer-source";
+import { listProtectedSpans, listReplaceableSpans, type TextRange } from "../../../kit/replaceable-spans";
+import { apart, type GapRefusal } from "../../../kit/placeholder-gap";
+import type { StuckPlace, TransformEntity, TransformRequest, TransformResult } from "../../../kit/pseudonymizer-source";
 import { startPatternRun, type PatternFound, type PatternSet } from "./patterns";
 import type { RuleGroup } from "./settings";
 
@@ -99,14 +105,16 @@ export type Candidate = { value: string; kind: CandidateKind; partId: string; st
 /** Eine geplante Ersetzung. `placeholder` ist der Text für einen bekannten Wert, `null` für einen offenen (dann hängt `candidate` daran). */
 export interface PlannedEdit { partId: string; start: number; end: number; value: string; field: PlaceholderField | null; kind: CandidateKind; placeholder: string | null; candidate: Candidate | null }
 
-/** Ein Wert aus `entities`: `kept` (bleibt im Klartext), bekannt (`placeholder`) oder offen (`placeholder` `null`, Kandidat in `candidates`). */
-export interface EntitySlot { value: string; field: PlaceholderField | null; kind: CandidateKind; kept: boolean; placeholder: string | null }
+/** Ein Wert aus `entities`: `kept` (bleibt im Klartext), bekannt (`placeholder`) oder offen (`placeholder` `null`, Kandidat in `candidates`). `lead`, `tail`: Zeichen am Rand, die nicht zum Wert gehören und stehen bleiben. */
+export interface EntitySlot { value: string; field: PlaceholderField | null; kind: CandidateKind; kept: boolean; placeholder: string | null; lead?: string; tail?: string }
 export interface PlannedEntity { name?: EntitySlot; email?: EntitySlot }
 
 /** `replacements`: Wortlaut eines bekannten Werts, wie er im Text stand, zu seinem Platzhalter. `candidates`: Entities zuerst, dann nach Teil und Stelle. */
 export type PlanResult = { replacements: Map<string, string>; candidates: Candidate[]; edits: PlannedEdit[]; entities: PlannedEntity[]; incomplete?: true;
   /** Nur mit `idsFirst`: Teile, in denen von einem offenen Fund etwas im Klartext stehen bleibt. Kein Wert. */
-  displaced?: string[] };
+  displaced?: string[];
+  /** Wo ein Fund an einem Wort klebt und stehen bleibt, weil ein Leerzeichen dort etwas zerbräche (`solidIn`). */
+  stuck?: StuckPlace[] };
 
 /** Die Antwort zu einem Kandidaten (eine Karte je Wert, `candidateKey`). `replace`: bei Person oder Organisation neuer Eintrag mit `carrier` (Vorgabe: Person) oder ein weiterer Name für `entry`;
  *  bei Adresse, Telefon, Mail oder IBAN gehört der Wert `owner`: dem vorgeschlagenen Besitzer (`"suggested"`, Vorgabe wenn es einen gibt), niemandem (`"nobody"`, sonst Vorgabe) oder einem Eintrag. */
@@ -151,6 +159,101 @@ function codePointAt(text: string, index: number): string | undefined {
 }
 const isWord = (ch: string | undefined): boolean => ch !== undefined && WORD_CHAR.test(ch);
 const isAlnum = (ch: string | undefined): boolean => ch !== undefined && ALNUM.test(ch);
+const MARK = /\p{M}/u;
+/** Variantenwähler und Tastenkappe (`ℹ️`, `1️⃣`) sind Kombinationszeichen, aber Teil eines Symbols: dahinter beginnt ein Wort. */
+const SYMBOL_MARK = /[\uFE0E\uFE0F\u20E3]/u;
+const isMark = (ch: string | undefined): boolean => ch !== undefined && MARK.test(ch) && !SYMBOL_MARK.test(ch);
+/** So weit liest die Wortgrenze über Kombinationszeichen hinweg; längere Folgen gelten als Grenze (die Suche bleibt linear). */
+const MAX_SKIP = 32;
+
+/** Das Zeichen vor `index`, das ein Kombinationszeichen trägt: zerlegte Schreibweise (NFD) zählt wie das zusammengesetzte Zeichen, ein Variantenwähler hinter `⚠` bleibt Satzzeichen. */
+function baseBefore(text: string, index: number): { ch: string | undefined; at: number } {
+  let at = index;
+  for (let step = 0; step < MAX_SKIP; step++) {
+    const ch = codePointBefore(text, at);
+    if (ch === undefined || !isMark(ch)) return { ch, at: at - (ch?.length ?? 0) };
+    at -= ch.length;
+  }
+  return { ch: undefined, at };
+}
+
+// ---- Unterstrich als Auszeichnung --------------------------------------------------------------------------------------------------------------
+
+interface UnderscoreRun { start: number; end: number; partner: number }
+/** Die Unterstrich-Folgen eines Teils, die ein echtes Markdown-Paar bilden, nach Anfang und Ende. Nur sie lesen sich als Grenze; alle anderen sind Wortzeichen. */
+export interface Emphasis { byStart: ReadonlyMap<number, UnderscoreRun>; byEnd: ReadonlyMap<number, UnderscoreRun> }
+
+const PUNCT = /[\p{P}\p{S}]/u;
+const SPACE = /\s/u;
+/** Wo ein Unterstrich nichts auszeichnet, obwohl dort ersetzt werden darf: Link-Text und HTML-Tag. */
+const NO_EMPHASIS = /!?\[[^[\]\n]*\](?=[([])|<[^<>\n]*>/g;
+/** Zeilen, die einen neuen Block beginnen: ein Paar reicht nicht über sie hinweg. */
+const BLOCK_START = /^[ \t]*(?:$|[-*+>|]|\d+[.)]|#{1,6}\s)/;
+const HEADING = /^[ \t]*#{1,6}\s/;
+
+/** Die Auszeichnungs-Paare eines Teils: nur in Text-Teilen, in ersetzbaren Bereichen, Folgen bis drei Zeichen, nach den Flanken-Regeln für `_`, innerhalb eines Absatzes. Linear. */
+export function emphasisOf(kind: "text" | "line" | "filename", text: string): Emphasis {
+  const byStart = new Map<number, UnderscoreRun>();
+  const byEnd = new Map<number, UnderscoreRun>();
+  if (kind !== "text" || !text.includes("_")) return { byStart, byEnd };
+  const holes = [...text.matchAll(NO_EMPHASIS)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  const free = subtract(listReplaceableSpans(text, { wikilinkAlias: "protected" }), holes);
+  const open: { start: number; end: number }[][] = [[], [], []];
+  const clear = (): void => { for (const stack of open) stack.length = 0; };
+  let lineStart = 0;
+  for (const line of text.split("\n")) {
+    if (BLOCK_START.test(line)) clear();
+    let cells = false;
+    for (const m of line.matchAll(/_+|\|/g)) {
+      if (m[0] === "|") {
+        // Tabellenzelle: ein Paar reicht nicht über `|` (nicht maskiert) hinweg.
+        // Der `|` eines Wikilinks oder einer Einbettung liegt im geschützten Bereich und trennt nichts.
+        if (line.charAt(m.index - 1) !== "\\" && inside(free, lineStart + m.index, lineStart + m.index + 1)) { clear(); cells = true; }
+        continue;
+      }
+      const run = { start: lineStart + m.index, end: lineStart + m.index + m[0].length };
+      if (m[0].length > 3 || !inside(free, run.start, run.end)) continue;
+      let slashes = 0;
+      while (text.charAt(run.start - 1 - slashes) === "\\") slashes++;
+      if (slashes % 2 === 1) continue;
+      const prev = codePointBefore(text, run.start);
+      const next = codePointAt(text, run.end);
+      const space = (c: string | undefined): boolean => c === undefined || SPACE.test(c);
+      const punct = (c: string | undefined): boolean => c !== undefined && PUNCT.test(c);
+      const left = !space(next) && (!punct(next) || space(prev) || punct(prev));
+      const right = !space(prev) && (!punct(prev) || space(next) || punct(next));
+      const stack = open[m[0].length - 1] ?? [];
+      const other = right && (!left || punct(next)) ? stack.pop() : undefined;
+      if (other !== undefined) {
+        for (const s of open) while ((s[s.length - 1]?.start ?? -1) > other.start) s.pop();
+        for (const [a, b] of [[other, run], [run, other]] as const) {
+          const entry = { start: a.start, end: a.end, partner: b.start };
+          byStart.set(a.start, entry);
+          byEnd.set(a.end, entry);
+        }
+      } else if (left && (!right || punct(prev))) stack.push(run);
+    }
+    if (cells || HEADING.test(line)) clear();
+    lineStart += line.length + 1;
+  }
+  return { byStart, byEnd };
+}
+
+/** Ob vor `index` ein Wort weiterläuft. Unterstriche zählen nur, wenn davor ein Buchstabe oder eine Ziffer steht (`a_|`), und nicht, wenn sie zu einem Auszeichnungs-Paar gehören (`emphasis`):
+ *  dieselbe Regel, nach der `findPlaceholders` den Rand eines Platzhalters liest. Was hier Grenze ist, findet der Rückweg wieder. */
+export function wordBefore(text: string, index: number, emphasis: Emphasis | undefined): boolean {
+  const prev = baseBefore(text, index);
+  if (prev.ch === "_") return emphasis?.byEnd.has(index) !== true && wordRunsBefore(text, prev.at + 1);
+  return isWord(prev.ch);
+}
+
+/** Wie `wordBefore`, hinter `index`. Ein Kombinationszeichen gehört zum Zeichen davor: dort endet kein Wort. */
+export function wordAfter(text: string, index: number, emphasis: Emphasis | undefined): boolean {
+  const ch = codePointAt(text, index);
+  if (isMark(ch)) return isWord(baseBefore(text, index).ch);
+  if (ch === "_") return emphasis?.byStart.has(index) !== true && wordRunsAfter(text, index);
+  return isWord(ch);
+}
 const isBlank = (ch: string): boolean => ch === " " || ch === "\n" || ch === "\t" || ch === "\r" || ch === " " || ch === "\f" || ch === "\v";
 
 /** Das Gerüst eines Platzhalters oder `null`, wenn der Eintrag den Wert nicht hat (vergessen, Konflikt). */
@@ -249,7 +352,7 @@ function stemEnd(name: string): number {
 }
 
 /** Was ein Teil für die Suche ist: der Text, in dem gesucht wird (gleich lang wie das Original), und die Bereiche, in denen ersetzt werden darf. */
-function viewOf(part: { kind: "text" | "line" | "filename"; value: string }): { view: string; ranges: TextRange[] } {
+export function viewOf(part: { kind: "text" | "line" | "filename"; value: string }): { view: string; ranges: TextRange[] } {
   if (part.kind === "filename") {
     const end = stemEnd(part.value);
     const stem = part.value.slice(0, end);
@@ -265,6 +368,30 @@ function viewOf(part: { kind: "text" | "line" | "filename"; value: string }): { 
   return { view: part.value, ranges: subtract(listReplaceableSpans(part.value, { allow: ["mailto-target"] }), placeholders) };
 }
 
+// ---- zusammengesetzte Sicht für die Erkenner -----------------------------------------------------------------------------------------------------
+
+/** Die Erkenner lesen keine zerlegte Schreibweise (`Gu` statt `Günther Müller`): sie bekommen den Text Zeichen für Zeichen zusammengesetzt, ihre Funde werden auf die Stellen im Original zurückgerechnet.
+ *  Ein Kombinationszeichen ohne zusammengesetzte Form (`m̈`) entfällt in der Sicht, der Fund deckt es im Original mit ab. Einmal je Teil gebaut. */
+function composedView(view: string): (run: Detector) => Finding[] {
+  const whole = view.normalize("NFC");
+  if (whole === view && ![...view.matchAll(/\p{M}/gu)].some((m) => !SYMBOL_MARK.test(m[0]))) return (run) => run(view);
+  let composed = "";
+  const starts: number[] = [];
+  const ends: number[] = [0];
+  for (const m of view.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    const cluster = m[0].normalize("NFC").replace(/\p{M}/gu, (c) => (SYMBOL_MARK.test(c) ? c : ""));
+    for (let i = 0; i < cluster.length; i++) { starts.push(m.index); ends.push(m.index + m[0].length); }
+    composed += cluster;
+  }
+  starts.push(view.length);
+  // Stellen UND Wortlaut kommen aus dem Original.
+  return (run) => run(composed).map((f) => {
+    const start = starts[f.start] ?? view.length;
+    const end = ends[f.end] ?? view.length;
+    return { ...f, start, end, text: view.slice(start, end) };
+  });
+}
+
 // ---- bekannte Formen im Text suchen --------------------------------------------------------------------------------------------------------------
 
 type Tag = "keep" | "known" | "entity";
@@ -272,7 +399,38 @@ const TAG_RANK: Readonly<Record<Tag, number>> = { entity: 0, known: 1, keep: 2 }
 type ScanField = null | "address" | "mail";
 const SCAN_FIELDS: readonly ScanField[] = [null, "address", "mail"];
 
-interface FormSet { map: Map<string, Tag>; first: Set<string>; maxWords: number; maxLength: number }
+/** `leads`, `tails`: Zeichen, mit denen eine Form anfängt oder aufhört, obwohl dort kein Wort beginnt oder endet (`„Zwirner Kestrel“`, `Kestrel!`). */
+interface FormSet { map: Map<string, Tag>; first: Set<string>; maxWords: number; maxLength: number; leads: Set<string>; tails: Set<string> }
+
+const startsWord = (text: string): boolean => isWord(codePointAt(text, 0));
+const endsWord = (text: string): boolean => isAlnum(baseBefore(text, text.length).ch) || text.endsWith(".");
+
+/** Der Wert ohne die Zeichen am Rand, die weder Buchstabe noch Ziffer sind: `„Zwirner Kestrel“` zu `Zwirner Kestrel`. */
+function withoutEdges(text: string): { lead: string; core: string; tail: string } {
+  let start = 0;
+  while (start < text.length && !isAlnum(codePointAt(text, start))) start += codePointAt(text, start)?.length ?? 1;
+  let end = text.length;
+  while (end > start && !endsWord(text.slice(start, end))) end -= codePointBefore(text, end)?.length ?? 1;
+  return { lead: text.slice(0, start), core: text.slice(start, end), tail: text.slice(end) };
+}
+
+const MAIL_CORE = /^[^\s<>()[\]"',;:]+@[^\s<>()[\]"',;:@]+$/;
+/** Klammern und Anführungszeichen im Inneren: `Zwirner Kestrel (Vertrieb` ist kein Name. */
+const ENCLOSING = /[()[\]{}<>"„“”‚‘«»‹›]/;
+/** Zeichen, die paarweise etwas einfassen und auch im Namen vorkommen: steht eines nur an einem Rand und im Inneren (`'Zwirner' Kestrel`), gehört es zum Wert. */
+const PAIRED = ["'", "’", "`", "*", "_", "~"];
+
+/** Trägt der Wert Zeichen am Rand und ist er ohne sie sicher ein Name (mindestens zwei Wörter) oder eine Adresse, dann seine Teile, sonst `null`. Ein einzelnes Wort (`(Team)`, `Max!`) gilt nur, wie es
+ *  dasteht: ohne den Rand ersetzte es ein alltägliches Wort im ganzen Text. Fasst ein Randzeichen nur einen Teil ein (`"Zwirner" Kestrel`), gehört es zum Wert. */
+function trimmedName(field: ScanField, text: string): { lead: string; core: string; tail: string } | null {
+  const parts = withoutEdges(text);
+  const { lead, core, tail } = parts;
+  if (core === "" || (lead.trim() === "" && tail.trim() === "")) return null;
+  if (field === "mail") return MAIL_CORE.test(core) ? parts : null;
+  if (ENCLOSING.test(core) || PAIRED.some((ch) => core.includes(ch) && lead.includes(ch) !== tail.includes(ch))) return null;
+  const words = core.split(/\s+/u).filter((w) => /\p{L}/u.test(w));
+  return words.length >= 2 && words.some((w) => /\p{L}{3}/u.test(w.normalize("NFC"))) ? parts : null;
+}
 
 const formKey = (field: ScanField, key: string): string => `${field ?? ""}|${key}`;
 /** Wie viele Zeichen vom Anfang des ersten Wortes die Vorauswahl vergleicht. */
@@ -288,22 +446,25 @@ function addForm(set: FormSet, field: ScanField, text: string, tag: Tag): void {
   if (had !== undefined && TAG_RANK[had] >= TAG_RANK[tag]) return;
   set.map.set(k, tag);
   const words = key.split(" ");
-  set.first.add((words[0] ?? "").slice(0, PREFIX));
+  // Ein Randzeichen allein (`- Zwirner Kestrel`) wählt nichts aus: dort zählt der Anfang des Namens mit.
+  set.first.add((startsWord(key) ? (words[0] ?? "") : key).slice(0, PREFIX));
   set.maxWords = Math.min(MAX_WORDS, Math.max(set.maxWords, words.length));
   set.maxLength = Math.max(set.maxLength, key.length);
+  if (!startsWord(key)) set.leads.add(codePointAt(key, 0) ?? "");
+  if (!endsWord(key)) set.tails.add(codePointBefore(key, key.length) ?? "");
 }
 
 /** Nach dem Wort liest ein Bindestrich oder ein Adresszeichen weiter: dort endet ein ganzes Wort nicht. */
-function boundaryOk(view: string, start: number, end: number, field: ScanField): boolean {
+export function boundaryOk(view: string, start: number, end: number, field: ScanField, emphasis?: Emphasis): boolean {
   const before = codePointBefore(view, start);
   if (before !== undefined) {
-    if (isWord(before)) return false;
-    if (before === "-" && (field === "mail" || isAlnum(codePointBefore(view, start - 1)))) return false;
+    if (wordBefore(view, start, emphasis) || (field === "mail" && before === "_")) return false;
+    if (before === "-" && (field === "mail" || isAlnum(baseBefore(view, start - 1).ch))) return false;
     if (field === "mail" && (before === "." || before === "%" || before === "+" || before === "@")) return false;
   }
   const after = codePointAt(view, end);
   if (after !== undefined) {
-    if (isWord(after)) return false;
+    if (wordAfter(view, end, emphasis)) return false;
     const next = codePointAt(view, end + after.length);
     if (after === "-" && (field === "mail" || isAlnum(next))) return false;
     if (field === "mail" && (after === "@" || (after === "." && isAlnum(next)))) return false;
@@ -313,24 +474,29 @@ function boundaryOk(view: string, start: number, end: number, field: ScanField):
 
 interface ScanHit { start: number; end: number; field: ScanField; tag: Tag; text: string }
 
-/** Ob ein Wortanfang an `i` eine bekannte Form eröffnen könnte: die ersten Zeichen (eins bis drei), gefaltet, stehen unter den Anfängen der Formen. */
+/** Wie viele Code-Einheiten die Vorauswahl faltet: genug für `PREFIX` Zeichen auch in zerlegter Schreibweise. */
+const PREFIX_WINDOW = 16;
+
+/** Ob ein Wortanfang an `i` eine bekannte Form eröffnen könnte: die ersten Zeichen (eins bis drei) des GEFALTETEN Ausschnitts stehen unter den Anfängen der Formen (NFD und `ß` zählen wie in der Tabelle). */
 function mayStart(view: string, i: number, set: FormSet): boolean {
-  for (let k = 1; k <= PREFIX && i + k <= view.length; k++) {
-    if (set.first.has(normalizeTableValue(null, view.slice(i, i + k)))) return true;
+  const head = normalizeTableValue(null, view.slice(i, i + PREFIX_WINDOW));
+  for (let k = 1; k <= PREFIX && k <= head.length; k++) {
+    if (set.first.has(head.slice(0, k))) return true;
   }
   return false;
 }
 
 /** `filename`: die Sicht eines Dateinamens, in der `_` und `-` Leerzeichen sind; dort darf eine Mail-Form Leerzeichen tragen (ihre Dateinamenform, `max muster@example.org`). */
-function scanForms(view: string, set: FormSet, filename = false): ScanHit[] {
+function scanForms(view: string, set: FormSet, filename = false, emphasis?: Emphasis): ScanHit[] {
   const out: ScanHit[] = [];
   const n = view.length;
   if (set.map.size === 0) return out;
-  const window = Math.min(MAX_FORM_LENGTH, set.maxLength * 2 + 16);
+  const window = Math.min(MAX_FORM_LENGTH, set.maxLength * 3 + 16); // zerlegte Schreibweise ist bis zu dreimal so lang
   let i = 0;
   while (i < n) {
     const ch = codePointAt(view, i) ?? " ";
-    const atStart = isWord(ch) && !isWord(codePointBefore(view, i));
+    // Von einer Unterstrich-Folge zählt nur der erste als Wortanfang; jeder weitere läse die Folge davor noch einmal.
+    const atStart = (isWord(ch) || set.leads.has(ch)) && !(ch === "_" && view.charAt(i - 1) === "_") && !wordBefore(view, i, emphasis);
     if (atStart && mayStart(view, i, set)) {
       let gaps = 0;
       let tested = 0;
@@ -340,14 +506,14 @@ function scanForms(view: string, set: FormSet, filename = false): ScanHit[] {
         if (cur !== "" && isBlank(cur) && !isBlank(prev)) gaps++;
         const low = cur.charCodeAt(0);
         if (cur !== "" && low >= 0xdc00 && low <= 0xdfff) continue; // mitten in einem Zeichenpaar
-        const wordEnd = (isAlnum(codePointBefore(view, j)) || prev === ".") && (cur === "" || !isWord(codePointAt(view, j)));
+        const wordEnd = (isAlnum(baseBefore(view, j).ch) || prev === "." || set.tails.has(codePointBefore(view, j) ?? "")) && (cur === "" || !wordAfter(view, j, emphasis));
         if (!wordEnd) continue;
         tested++;
         const sub = view.slice(i, j);
         for (const field of SCAN_FIELDS) {
           if (field === "mail" && !filename && sub.includes(" ")) continue;
           const tag = set.map.get(formKey(field, normalizeTableValue(field, sub)));
-          if (tag !== undefined && boundaryOk(view, i, j, field)) out.push({ start: i, end: j, field, tag, text: sub });
+          if (tag !== undefined && boundaryOk(view, i, j, field, emphasis)) out.push({ start: i, end: j, field, tag, text: sub });
         }
       }
     }
@@ -381,7 +547,10 @@ type KeepFn = (field: PlaceholderField | null, text: string) => boolean;
 function keepMatcher(keep: readonly string[], decisions: Decisions, documentKey: string): KeepFn {
   const fields: (PlaceholderField | null)[] = [null, "mail", "phone", "address", "iban", "number"];
   const set = new Set<string>();
-  for (const k of keep) for (const f of fields) { const key = normalizeTableValue(f, k); if (key !== "") set.add(`${f ?? ""}|${key}`); }
+  for (const k of keep) for (const f of fields) {
+    const core = f === null || f === "mail" ? trimmedName(f, k)?.core : undefined;
+    for (const text of core === undefined ? [k] : [k, core]) { const key = normalizeTableValue(f, text); if (key !== "") set.add(`${f ?? ""}|${key}`); }
+  }
   return (field, text) => set.has(`${field ?? ""}|${normalizeTableValue(field, text)}`) || decisions.isException(text) || decisions.keepHere(documentKey, text);
 }
 
@@ -472,6 +641,7 @@ function earliestSpan(n: number, spans: readonly TextRange[]): { start: Int32Arr
  * Ausnahmeliste, „hier lassen“, `keep`), entfällt sie, und es gilt, was ohne sie gälte. Zurück kommen nur Fassungen, die kein Fund der Sicht schon trägt; der längere gewinnt dann in `applyEdits`.
  * Linear: jedes Zeichen wird je `@` höchstens einmal gelesen und nie über das Ende des vorigen Funds hinaus, die Prüfungen sind Präfixsummen.
  */
+const DOMAIN_AHEAD = /^@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/u;
 function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly (ScanHit | Finding)[], viewMails: readonly Finding[], held: (text: string) => boolean): { start: number; end: number; text: string }[] {
   const stem = name.slice(0, stemEnd(name));
   const n = stem.length;
@@ -486,18 +656,52 @@ function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly
   const shown = new Set(free.map((v) => `${String(v.start)}:${String(v.end)}`));
   // Je `@` das weiteste Ende (das rohe Muster liest eine Domain mit Bindestrich, die Sicht nicht).
   const ends = new Map<number, number>();
-  for (const f of [...detectEmail(stem), ...free]) {
+  // Je `@` einer Adresse, die für sich gefunden ist (Sicht, bekannte Form, Mail-Kopf, `keep`), ihr Anfang.
+  const starts = new Map<number, number>();
+  for (const f of [...free, ...stops.filter((h) => "field" in h && h.field === "mail")]) {
     const at = stem.indexOf("@", f.start);
     if (at < 0 || at >= f.end) continue;
+    starts.set(at, Math.min(starts.get(at) ?? f.start, f.start));
     ends.set(at, Math.max(ends.get(at) ?? 0, f.end));
+  }
+  for (const f of detectEmail(stem)) {
+    const ats: number[] = [];
+    for (let at = stem.indexOf("@", f.start); at >= 0 && at < f.end; at = stem.indexOf("@", at + 1)) ats.push(at);
+    // Adressen, zwischen denen nur `-` oder `_` steht, liest das Muster als EINEN Fund. Von rechts: Eine für sich gefundene Adresse bleibt für sich (die letzte bis zum Ende des Funds). Eine andere
+    // (Domain mit Bindestrich) reicht bis vor die nächste, die für sich gefunden ist, sonst bis zum Ende des Funds.
+    let until = f.end;
+    // `info_kasse@example.org-neu.person@…`: Das Muster liest den Anfang der nächsten Adresse als Ende dieser Domain. Ist die nächste für sich gefunden, reicht diese hier nur bis davor.
+    for (const [at, start] of starts) if (at >= f.end && start > (ats.at(-1) ?? 0)) until = Math.min(until, start);
+    while (until < f.end && /[-_.]/.test(stem.charAt(until - 1))) until--;
+    for (const at of ats.reverse()) {
+      if (!ends.has(at) || at === ats[0]) ends.set(at, Math.max(ends.get(at) ?? 0, until));
+      const start = starts.get(at);
+      if (start === undefined) continue;
+      until = start;
+      while (until > f.start && /[-_]/.test(stem.charAt(until - 1))) until--;
+    }
   }
   const out: { start: number; end: number; text: string }[] = [];
   let floor = 0;
   let ri = 0;
+  let last: TextRange | null = null;
+  // `max@example.orgDE8937…`: Der Fund liest den Anfang der IBAN als Ende der Domain, und die längere IBAN nähme ihm die Stelle. Dann endet die Adresse davor.
+  const ibans = stops.filter((h) => "kind" in h && h.kind === "iban");
+  const foundStarts = [...starts.values()].sort((x, y) => x - y);
+  const cutAt = (at: number, end: number, limit: number): number => {
+    const h = ibans.find((x) => x.start > at && x.start < end && x.end > end);
+    if (h !== undefined && /\.\p{L}{2,}$/u.test(stem.slice(at, h.start))) return h.start;
+    // `info@example.org.jörg@example.org`: Der Fund liest den Namen der nächsten Adresse als Ende dieser Domain. Hinter ihm steht dann noch deren Domain, sie gehört dazu,
+    // aber nichts von einer Adresse, die für sich gefunden ist.
+    const stop = Math.min(limit, foundStarts.find((x) => x >= end) ?? n);
+    let to = end;
+    for (let next = DOMAIN_AHEAD.exec(stem.slice(to, stop)); next !== null; next = DOMAIN_AHEAD.exec(stem.slice(to, stop))) to += next[0].length;
+    return to;
+  };
   for (const at of [...ends.keys()].sort((x, y) => x - y)) {
-    const end = ends.get(at) ?? at;
     while (ri < ranges.length && (ranges[ri]?.end ?? 0) <= at) ri++;
     const range = ranges[ri];
+    const end = cutAt(at, ends.get(at) ?? at, range?.end ?? n);
     const low = Math.max(floor, range?.start ?? 0);
     floor = Math.max(floor, end);
     if (range === undefined || range.start > at || end > range.end) continue;
@@ -518,7 +722,10 @@ function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly
       start -= ch.length;
     }
     while (start < at && LOCAL_LEAD.test(stem.charAt(start))) start++;
+    // `info@example.org.jörg@example.org`: Der vorige Fund reicht schon über dieses `@` oder bis davor. Dann gehört auch der Rest dieser Adresse zu ihm, sonst bliebe ihre Domain stehen.
+    if (low >= at && last !== null && last.end >= at && last.end < end && last.start >= range.start) start = last.start;
     if (start >= at || covered(heldCov, start, end)) continue;
+    last = { start, end };
     const key = `${String(start)}:${String(end)}`;
     if (shown.has(key)) continue;
     shown.add(key);
@@ -557,12 +764,21 @@ export async function planWithPatterns(req: TransformRequest, table: Placeholder
 export function planTransform(req: TransformRequest, table: PlaceholderTable, decisions: Decisions, enabled: Record<RuleGroup, boolean>, lang: "de" | "en" = "de", patterns: PatternReads | null = null, idsFirst = false): PlanResult {
   const keep = keepMatcher(req.keep ?? [], decisions, req.documentKey);
   const lookup = (field: PlaceholderField | null, text: string): string | null => formatFound(tableFindValue(table, field, text), lang);
+  // Steht ein Wert mit Randzeichen in der Tabelle (`„Zwirner Kestrel“`), gilt der Name ohne sie als derselbe Wert, außer er steht selbst darin.
+  const trimmedOriginal = new Map<string, string>();
+  const formOf = (field: PlaceholderField | null, text: string): string => `${field ?? ""}|${normalizeTableValue(field, text)}`;
+  const original = (field: PlaceholderField | null, text: string): string => (lookup(field, text) !== null ? text : (trimmedOriginal.get(formOf(field, text)) ?? text));
 
   // Die Formen, nach denen im Text gesucht wird. Sie werden gesammelt und am Ende gebaut: für Dateinamen gibt es eine eigene Liste (N4).
   const adds: { field: ScanField; text: string; tag: Tag }[] = [];
   for (const v of table.values) {
     if (v.field !== null && v.field !== "address" && v.field !== "mail") continue;
-    if (lookup(v.field, v.text) !== null) adds.push({ field: v.field, text: v.text, tag: "known" });
+    if (lookup(v.field, v.text) === null) continue;
+    adds.push({ field: v.field, text: v.text, tag: "known" });
+    const core = v.field === "address" ? undefined : trimmedName(v.field, v.text)?.core;
+    if (core === undefined || lookup(v.field, core) !== null || trimmedOriginal.has(formOf(v.field, core))) continue;
+    trimmedOriginal.set(formOf(v.field, core), v.text);
+    adds.push({ field: v.field, text: core, tag: "known" });
   }
   for (const k of req.keep ?? []) for (const f of SCAN_FIELDS) adds.push({ field: f, text: k, tag: "keep" });
   // Im Dateinamen trennen `_` und `-` wie ein Leerzeichen (`viewOf`): ein `keep`-Wert mit Bindestrich (`max-muster@example.org`) wäre dort nie zu finden, und sein hinterer Teil würde Kandidat (K2b).
@@ -593,8 +809,14 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
   const partner = new Map<string, string>();
   const slotOf = (value: string | undefined, field: PlaceholderField | null): EntitySlot | undefined => {
     if (value === undefined || value.trim() === "") return undefined;
-    const kept = keep(field, value);
-    return { value, field, kind: kindOfField(field), kept, placeholder: kept ? null : lookup(field, value) };
+    const slot = { field, kind: kindOfField(field) };
+    const trimmed = trimmedName(field === "mail" ? "mail" : null, value);
+    if (keep(field, value) || (trimmed !== null && keep(field, trimmed.core))) return { ...slot, value, kept: true, placeholder: null };
+    // Kennt die Tabelle den Wert nicht, wie er dasteht, zählt der Name ohne seine Randzeichen: Sie bleiben im Text, und eine Person bekommt nicht je Schreibung einen Eintrag.
+    const known = original(field, value);
+    if (trimmed === null || lookup(field, known) !== null) return { ...slot, value: known, kept: false, placeholder: lookup(field, known) };
+    const core = original(field, trimmed.core);
+    return { ...slot, value: core, kept: false, placeholder: lookup(field, core), lead: trimmed.lead, tail: trimmed.tail };
   };
   (req.entities ?? []).forEach((e: TransformEntity) => {
     const name = slotOf(e.name, null);
@@ -609,7 +831,7 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
   });
   const partnerOf = (field: PlaceholderField | null, text: string): string | null => partner.get(`${field ?? ""}|${normalizeTableValue(field, text)}`) ?? null;
   const buildForms = (list: readonly { field: ScanField; text: string; tag: Tag }[]): FormSet => {
-    const set: FormSet = { map: new Map(), first: new Set(), maxWords: 1, maxLength: 0 };
+    const set: FormSet = { map: new Map(), first: new Set(), maxWords: 1, maxLength: 0, leads: new Set(), tails: new Set() };
     for (const a of list) addForm(set, a.field, a.text, a.tag);
     return set;
   };
@@ -631,25 +853,42 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
   let incomplete = patterns !== null && patterns.fileError;
 
   const displaced: string[] = [];
+  const stuck = new Set<StuckPlace>();
   for (const part of req.parts) {
     if (part.value === "") continue;
     const { view, ranges } = viewOf(part);
     if (ranges.length === 0) continue;
     const hits: Hit[] = [];
+    const blocked: (TextRange & { place: StuckPlace | null })[] = [];
+    const emphasis = emphasisOf(part.kind, part.value);
+    const solid = solidOf(req, part);
+    const detect = composedView(view);
     const push = (start: number, end: number, field: PlaceholderField | null, kind: CandidateKind, rank: number, confidence: number, tag: Tag | null, owner: string | null = null, raw?: string, auto = false): void => {
+      // Unterstriche: ein Paar, das der Fund am Rand mitliest (`_max@…`), bleibt außen.
+      const lead = emphasis.byStart.get(start);
+      if (lead !== undefined && lead.end < end) start = lead.end;
+      const tail = emphasis.byEnd.get(end);
+      if (tail !== undefined && tail.start > start) end = tail.start;
       if (end <= start || !inside(ranges, start, end)) return;
-      const seen = raw ?? view.slice(start, end);
-      const text = part.kind === "filename" ? (filenameOriginal.get(filenameKey(field, seen)) ?? seen) : seen;
+      // `raw` gilt nur für Dateinamen; sonst zählt die (ggf. gekürzte) Stelle.
+      const seen = part.kind === "filename" ? (raw ?? view.slice(start, end)) : view.slice(start, end);
+      const text = original(field, part.kind === "filename" ? (filenameOriginal.get(filenameKey(field, seen)) ?? seen) : seen);
       const placeholder = lookup(field, text);
-      const kept = tag === "keep" || keep(field, text);
+      const kept = tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen));
+      // Läuft neben dem Fund hinter Unterstrichen ein Wort weiter (`Konto_DE89…`), fände der Rückweg den Platzhalter nicht: dann wird nicht ersetzt, und der Teil gilt als nicht ganz geprüft.
+      if (part.kind !== "filename" && ((view.charAt(start - 1) === "_" && wordBefore(view, start, emphasis)) || (view.charAt(end) === "_" && wordAfter(view, end, emphasis)))) {
+        // Im Lauf „Nur Kennnummern“ halten nur Kennnummern die Notiz an.
+        if (!kept && (!idsFirst || auto)) blocked.push({ start, end, place: solid({ start, end }, true, true) });
+        return;
+      }
       hits.push({ start, end, text, field, kind, rank: kept ? RANK_KEPT : placeholder !== null ? RANK_KNOWN : rank, kept, placeholder: kept ? null : placeholder, confidence, owner, auto });
     };
-    const formHits = part.kind === "filename" ? scanForms(view, filenameForms, true) : scanForms(view, forms);
+    const formHits = part.kind === "filename" ? scanForms(view, filenameForms, true) : scanForms(view, forms, false, emphasis);
     for (const h of formHits) {
       const field = h.field;
       push(h.start, h.end, field, kindOfField(field), RANK_ENTITY, CONFIDENCE.high, h.tag);
     }
-    const found = DETECTORS.map((d) => ({ group: d.group, findings: d.run(view) }));
+    const found = DETECTORS.map((d) => ({ group: d.group, findings: detect(d.run) }));
     if (part.kind === "filename") {
       const all = found.flatMap((g) => g.findings);
       const viewMails = all.filter((f) => f.kind === "email");
@@ -695,6 +934,14 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       const bare = (i: number): boolean => isAlnum(view.charAt(i)) && !settled.some((h) => h.start <= i && i < h.end);
       if (hits.some((h) => !h.auto && !h.kept && h.placeholder === null && Array.from({ length: h.end - h.start }, (_, i) => h.start + i).some(bare))) displaced.push(part.id);
     }
+    // Gemeldet wird nur, was auch kein anderer Fund abdeckt (ersetzt, offen oder bewahrt).
+    const settledSpans = resolved.map((r) => pool[Number(r.insert)]).filter((h): h is Hit => h !== undefined);
+    for (const b of blocked) {
+      if (settledSpans.some((h) => h.start <= b.start && b.end <= h.end)) continue;
+      // Wo auch ein Leerzeichen nichts nützte, hält die Stelle nicht die ganze Notiz an: Sie wird einzeln gemeldet.
+      if (b.place === null) incomplete = true;
+      else stuck.add(b.place);
+    }
     for (const r of resolved) {
       const h = pool[Number(r.insert)];
       if (h === undefined || h.kept) continue;
@@ -708,7 +955,7 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       }
     }
   }
-  return { replacements, candidates, edits, entities, ...(incomplete ? { incomplete: true as const } : {}), ...(displaced.length > 0 ? { displaced } : {}) };
+  return { replacements, candidates, edits, entities, ...(incomplete ? { incomplete: true as const } : {}), ...(displaced.length > 0 ? { displaced } : {}), ...(stuck.size > 0 ? { stuck: [...stuck] } : {}) };
 }
 
 // ---- Von Hand markierte Stellen ------------------------------------------------------------------------------------------------------------------
@@ -724,16 +971,17 @@ function markPlaces(part: TransformRequest["parts"][number], { value, kind }: Ma
   const needle = part.kind === "filename" ? value.replace(/[_-]/g, " ") : value;
   if (needle.trim() === "") return [];
   const out: { needle: string; start: number; end: number }[] = [];
+  const emphasis = emphasisOf(part.kind, part.value);
   const first = codePointAt(needle, 0);
-  const last = codePointBefore(needle, needle.length);
+  const last = baseBefore(needle, needle.length).ch;
   let from = 0;
   for (;;) {
     const at = view.indexOf(needle, from);
     if (at < 0) return out;
     from = at + needle.length;
     const end = at + needle.length;
-    if (isWord(first) && isWord(codePointBefore(view, at))) continue;
-    if (isWord(last) && isWord(codePointAt(view, end))) continue;
+    if (isWord(first) && wordBefore(view, at, emphasis)) continue;
+    if (isWord(last) && wordAfter(view, end, emphasis)) continue;
     // Bei Namen ist `_` im Dateinamen nur ein Leerzeichen; Nummern, IBAN, Adressen behalten ihre Trennzeichen.
     if (inside(ranges, at, end)) out.push({ needle: kind === "person" || kind === "organisation" ? value.replace(/_/g, " ") : value, start: at, end });
   }
@@ -823,7 +1071,7 @@ export type Outcome = {
   parts: { id: string; value: string }[];
   entities: TransformEntity[];
   applied: number;
-};
+} & Pick<TransformResult, "spaced" | "stuck" | "remaining">;
 export type Applied = ({ ok: true } & Outcome) | { ok: false };
 
 /** Die Vorgabe zu einem Kandidaten, wenn niemand etwas anderes sagt: ersetzen, Besitzer nur aus der Struktur (Spec 8.1 Leitplanke 1). Ein Name, dessen Adresse die Tabelle schon einer Person oder
@@ -859,6 +1107,93 @@ export function knownStillHold(plan: PlanResult, table: PlaceholderTable, lang: 
   for (const ent of plan.entities) for (const slot of [ent.name, ent.email]) if (slot !== undefined && !slot.kept && slot.placeholder !== null && !holds(slot.field, slot.value, slot.placeholder)) return false;
   return true;
 }
+
+/** Die Auszeichnungs-Paare neben `edits` werden zu `*`: `findPlaceholders` liest `_` als Wortzeichen, `_Person_…_` fände der Rückweg nicht. `*` zeichnet in Markdown gleich aus. */
+function emphasisEdits(emphasis: Emphasis, edits: readonly Edit[]): Edit[] {
+  const hit = new Map<number, UnderscoreRun>();
+  for (const e of edits) {
+    for (const run of [emphasis.byEnd.get(e.start), emphasis.byStart.get(e.end)]) {
+      const other = run === undefined ? undefined : emphasis.byStart.get(run.partner);
+      if (run !== undefined && other !== undefined) hit.set(run.start, run).set(other.start, other);
+    }
+  }
+  return [...hit.values()].map((r) => ({ start: r.start, end: r.end, insert: "*".repeat(r.end - r.start), priority: SEPARATOR_PRIORITY }));
+}
+
+const FOOTNOTE = /\[\^[^[\]\s]+\]/g;
+
+/** Was ein Leerzeichen neben einer Stelle zerbräche (`null`: nichts). */
+type Solid = GapRefusal<StuckPlace>;
+
+/** Das Ziel eines Mail-Links, eine Fußnotenmarke, eine Eigenschaft ohne Leerzeichen, eine Mail-Adresse, die auf der klebenden Seite weitergeht. Andere Link-Ziele, Tags und Code
+ *  sind geschützt, dort wird gar nichts ersetzt. Gelesen wird der Text erst, wenn eine Stelle danach fragt. */
+export function solidIn(text: string, properties: readonly TextRange[] = []): Solid {
+  let read: { links: TextRange[]; notes: TextRange[]; mails: TextRange[] } | null = null;
+  return ({ start, end }, lead, tail) => {
+    read ??= {
+      links: listProtectedSpans(text).filter((s) => s.kind === "mailto-target"),
+      notes: [...text.matchAll(FOOTNOTE)].map((m) => ({ start: m.index, end: m.index + m[0].length })),
+      mails: detectEmail(text),
+    };
+    if (inside(properties, start, end)) return "property";
+    if (inside(read.links, start, end)) return "link";
+    if (inside(read.notes, start, end)) return "footnote";
+    // Nur die klebende Seite zählt: In `_max@example.org_` liest das Muster den Unterstrich als Teil der Adresse, er zeichnet sie aber nur aus.
+    return (lead && inside(read.mails, start - 1, end)) || (tail && inside(read.mails, start, end + 1)) ? "address" : null;
+  };
+}
+// ---- Was von den mitgegebenen Werten noch dasteht ----------------------------------------------------------------------------------------------
+
+/** Ein Wert, wie ihn der Rückblick sucht: wie er dasteht, ohne Randzeichen und ohne Zusatz in Klammern (`Zwirner Kestrel (Vertrieb)`). */
+function shapesOf(value: string): string[] {
+  const plain = withoutEdges(value.replace(/\([^()]*\)|\[[^[\]]*\]/g, " ")).core;
+  return [...new Set([value, withoutEdges(value).core, plain].map((v) => normalizeTableValue(null, v)))].filter((v) => /[\p{L}\p{N}]/u.test(v));
+}
+
+/** Hinter einem Namen: der Genitiv (`Kestrels`, `Kestrel’s`), kein längeres Wort (`Mustermann` hinter `Muster`). */
+const GENITIVE = /^['’]?s?(?![\p{L}\p{M}])/u;
+
+/** Steht `needle` als ganzes Wort in `text` (beide in der Form der Tabelle)? `mail`: `x.max@example.org` ist eine andere Adresse als `max@example.org`. Ein Name aus mehreren Wörtern zählt auch im Genitiv und in
+ *  einer Zusammensetzung (`Zwirner Kestrel-Team`): Er steht dort ganz da, und ein Fehlalarm schadet weniger. Ein einzelnes Wort nicht, sonst hielte `Kestrel-Weg` jeden Text an. */
+function standsIn(text: string, needle: string, mail: boolean): boolean {
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
+    const end = at + needle.length;
+    const before = codePointBefore(text, at);
+    const after = codePointAt(text, end);
+    if (!mail && needle.includes(" ")) {
+      if (!(startsWord(needle) && /\p{L}/u.test(before ?? "")) && (!endsWord(needle) || GENITIVE.test(text.slice(end, end + 4)))) return true;
+      continue;
+    }
+    const lead = startsWord(needle) && (isAlnum(before) || (before === "-" && isAlnum(codePointBefore(text, at - 1))) || (mail && before !== undefined && ".%+_-".includes(before)));
+    const tail = isAlnum(codePointBefore(needle, needle.length)) && (isAlnum(after) || ((after === "-" || (mail && after === ".")) && isAlnum(codePointAt(text, end + 1))));
+    if (!lead && !tail) return true;
+  }
+  return false;
+}
+
+/** Welche mitgegebenen Werte nach dem Ersetzen noch in einem Teil stehen, auch dort, wo nie ersetzt wird (Code, Link-Ziele, Tags). Was bleiben soll (`keep`, Ausnahmeliste, „hier lassen“), zählt nicht. */
+function remainingEntities(req: TransformRequest, plan: PlanResult, parts: readonly { id: string; value: string }[], decisions: Decisions): { id: string; entity: number }[] {
+  const kinds = new Map(req.parts.map((p) => [p.id, p.kind]));
+  const texts = parts.map(({ id, value }) => {
+    const open = findPlaceholders(value).reduceRight((t, p) => `${t.slice(0, p.start)}\uFFFC${t.slice(p.end)}`, value);
+    const filename = kinds.get(id) === "filename";
+    return { id, filename, text: normalizeTableValue(null, filename ? open.replace(/[_-]/g, " ") : open) };
+  });
+  const left = (value: string): boolean => decisions.isException(value) || decisions.keepHere(req.documentKey, value);
+  const out: { id: string; entity: number }[] = [];
+  const wanted = (req.entities ?? []).map((e, i) => ([[e.name, plan.entities[i]?.name, false], [e.email, plan.entities[i]?.email, true]] as const).flatMap(([value, slot, mail]) =>
+    (value === undefined || slot === undefined || slot.kept || left(value) || left(slot.value) ? [] : shapesOf(value).map((shape) => ({ shape, mail })))));
+  for (const { id, filename, text } of texts) {
+    wanted.forEach((shapes, entity) => {
+      if (shapes.some(({ shape, mail }) => standsIn(text, filename ? shape.replace(/[_-]/g, " ") : shape, mail))) out.push({ id, entity });
+    });
+  }
+  return out;
+}
+
+/** Ohne `acceptStuck` liest der Aufrufer `stuck` nicht und hielte das Ergebnis für ganz ersetzt: Dann bleibt nichts stehen. */
+const solidOf = (req: TransformRequest, part: TransformRequest["parts"][number]): Solid =>
+  (part.kind === "filename" || req.acceptStuck !== true ? () => null : solidIn(part.value, part.noSpace === true ? [{ start: 0, end: part.value.length }] : []));
 
 /** Setzt die Antworten um: legt in einer Kopie von `base` die neuen Einträge an (die Kennungen kommen aus `newId`) und baut die Texte. Ein Wert, den `base` inzwischen kennt (ein anderer Weg hat ihn
  *  angelegt), bekommt dessen Platzhalter, keinen zweiten Eintrag. `{ ok: false }`, wenn die Tabelle einen Schritt ablehnt (etwa 99 Werte im Feld, ein vergessener Besitzer): dann ist nichts geändert. */
@@ -962,12 +1297,19 @@ export function applyPlan(req: TransformRequest, plan: PlanResult, base: Placeho
     byPart.set(e.partId, list);
   }
   let applied = 0;
+  const spaced: { id: string; placeholder: string }[] = [];
+  const stuck = new Set(plan.stuck);
   const parts = req.parts.map((p) => {
-    const edits = byPart.get(p.id) ?? [];
+    const emphasis = emphasisOf(p.kind, p.value);
+    const placed = apart(p.value, byPart.get(p.id) ?? [], p.kind === "filename" ? "-" : " ", solidOf(req, p), (e) => p.kind !== "filename" && (emphasis.byEnd.has(e.start) || emphasis.byStart.has(e.end)));
+    const { edits } = placed;
+    for (const s of placed.stuck) stuck.add(s.place);
+    for (const e of placed.spaced) spaced.push({ id: p.id, placeholder: e.insert });
     if (p.kind === "filename") for (const e of [...edits]) {
       if (p.value.charAt(e.start - 1) === "_") edits.push({ start: e.start - 1, end: e.start, insert: "-", priority: SEPARATOR_PRIORITY });
       if (p.value.charAt(e.end) === "_") edits.push({ start: e.end, end: e.end + 1, insert: "-", priority: SEPARATOR_PRIORITY });
     }
+    else edits.push(...emphasisEdits(emphasis, edits));
     const r = applyEdits(p.value, edits);
     applied += r.applied.filter((e) => e.priority !== SEPARATOR_PRIORITY).length;
     return { id: p.id, value: r.text };
@@ -977,12 +1319,13 @@ export function applyPlan(req: TransformRequest, plan: PlanResult, base: Placeho
     if (slot === undefined) return undefined;
     if (slot.kept) return slot.value;
     const text = slot.placeholder ?? resolved.get(candidateKey({ kind: slot.kind, value: slot.value }));
-    return text ?? slot.value;
+    return `${slot.lead ?? ""}${text ?? slot.value}${slot.tail ?? ""}`;
   };
   const entities = plan.entities.map((e): TransformEntity => {
     const name = entityValue(e.name);
     const email = entityValue(e.email);
     return { ...(name !== undefined ? { name } : {}), ...(email !== undefined ? { email } : {}) };
   });
-  return { ok: true, table, changed, parts, entities, applied };
+  const remaining = req.entities === undefined ? undefined : remainingEntities(req, plan, parts, decisionsOf(table));
+  return { ok: true, table, changed, parts, entities, applied, ...(remaining ? { remaining } : {}), ...(spaced.length > 0 ? { spaced } : {}), ...(stuck.size > 0 ? { stuck: [...stuck] } : {}) };
 }

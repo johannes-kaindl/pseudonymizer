@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/api.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { isRecord } from "../../../kit/is-record";
 import {
   PSEUDONYMIZER_API_VERSION,
@@ -24,6 +24,7 @@ function checkRequest(req: unknown): PseudonymizerApiError | null {
   if (!isFilled(req.documentKey)) return invalid("documentKey must be a non-empty string");
   if (typeof req.interactive !== "boolean") return invalid("interactive must be a boolean");
   if (req.title !== undefined && typeof req.title !== "string") return invalid("title must be a string");
+  if (req.acceptStuck !== undefined && typeof req.acceptStuck !== "boolean") return invalid("acceptStuck must be a boolean");
   if (!Array.isArray(req.parts)) return invalid("parts must be an array");
   const ids = new Set<string>();
   for (const p of req.parts as unknown[]) {
@@ -33,6 +34,7 @@ function checkRequest(req: unknown): PseudonymizerApiError | null {
     ids.add(p.id);
     if (!KINDS.has(p.kind)) return invalid("part kind must be \"text\", \"line\" or \"filename\"");
     if (typeof p.value !== "string") return invalid("part value must be a string");
+    if (p.noSpace !== undefined && typeof p.noSpace !== "boolean") return invalid("part noSpace must be a boolean");
   }
   if (req.entities !== undefined) {
     if (!Array.isArray(req.entities)) return invalid("entities must be an array");

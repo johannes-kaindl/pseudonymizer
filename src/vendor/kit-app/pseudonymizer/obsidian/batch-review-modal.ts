@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/batch-review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/batch-review-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Gesamtprüfung eines Laufs über viele Notizen (Spec pseudonymisierung-im-stapel §4 Schritt 3): eine Karte je Wert (Kit `review-list`), Zahl der Notizen und Stellen, bis zu drei Kontextzeilen, Besitzer, Mehrfachauswahl.
 // Das Fenster schreibt nichts; es liefert die Antworten nach `candidateKey` (oder `null`: Abbrechen), geschrieben wird von `applyDecisions` in EINEM `persist`.
 import { ButtonComponent, Modal, Notice, Platform } from "obsidian";
@@ -44,7 +44,7 @@ class BatchReviewModal extends Modal {
     contentEl.createDiv({ cls: "pseu-review-summary", text: tn("modal.batch.summary", this.cards.length) });
 
     const bar = contentEl.createDiv({ cls: "pseu-batch-bulk" });
-    new ButtonComponent(bar).setButtonText(t("modal.batch.selectAll")).onClick(() => { this.cards.forEach((_c, i) => this.selected.add(i)); this.draw(); });
+    new ButtonComponent(bar).setButtonText(t("modal.batch.selectAll")).onClick(() => { this.cards.forEach((c, i) => { if (!this.isSuggestion(c)) this.selected.add(i); }); this.draw(); });
     new ButtonComponent(bar).setButtonText(t("modal.batch.selectNone")).onClick(() => { this.selected.clear(); this.draw(); });
     this.countEl = bar.createSpan({ cls: "pseu-review-summary" });
     this.bulk = WAYS.map((w) => new ButtonComponent(bar).setButtonText(wayLabel(w)).onClick(() => {
@@ -79,21 +79,26 @@ class BatchReviewModal extends Modal {
     for (const b of this.bulk) b.setDisabled(this.selected.size === 0);
   }
 
+  private isSuggestion(card: ReviewCard): boolean { return this.values.get(card.key)?.variant?.only === true; }
+
   private item(card: ReviewCard, i: number): ReviewCandidate {
     const value = this.values.get(card.key);
     const also = alsoOf(card, this.cards);
+    const variant = value?.variant;
+    const similar = variant === undefined ? "" : ` · ${t("modal.batch.similar", variant.name)}`;
     return {
       kind: "candidate",
       id: `c${String(i)}`,
       found: card.value,
-      type: `${t(KIND_KEY[card.kind])} · ${tn("modal.batch.files", value?.files.length ?? 0)}`,
+      type: `${t(KIND_KEY[card.kind])} · ${tn("modal.batch.files", value?.files.length ?? 0)}${similar}`,
       places: value !== undefined && value.contexts.length > 0 ? value.contexts : [{ before: "", hit: card.value, after: "" }],
       placeCount: value?.count ?? 1,
-      ways: WAYS.map((w) => ({ id: w, label: wayLabel(w), title: wayTitle(w) })),
+      // Eine reine Variante wird beim Stehenlassen nicht gemerkt, die Beschriftung sagt das.
+      ways: WAYS.map((w) => (w === "keep-here" && variant?.only === true ? { id: w, label: t("modal.batch.way.skip"), title: t("modal.batch.way.skip.title") } : { id: w, label: wayLabel(w), title: wayTitle(w) })),
       way: card.way,
       owner: { options: ownerOptions(card, this.entries).map((o) => ({ id: o.id, label: ownerLabel(o) })), value: card.owner },
-      selected: this.selected.has(i),
-      selectLabel: t("modal.batch.select"),
+      // Eine reine Variante hat kein Kästchen: sie wird nie über den Sammelweg angenommen, nur auf ihrer Karte.
+      ...(this.isSuggestion(card) ? {} : { selected: this.selected.has(i), selectLabel: t("modal.batch.select") }),
       ...(also.length > 0 ? { also } : {}),
     };
   }

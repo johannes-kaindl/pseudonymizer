@@ -1,30 +1,13 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/identifiers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/identifiers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Kennnummern in einem Notiztext finden: IBAN, Steuer-ID, Rentenversicherungsnummer mit gültiger Prüfziffer, nur in Bereichen, in denen `transform` ersetzen würde (`restoreZones`: nicht in Code, Kommentar,
 // Link-Ziel, URL, Wikilink, Frontmatter-Schlüssel). Für das Ersetzen beim Tippen und den lesenden CLI-Befehl. Rein, ohne `obsidian`-Import; liest keine Tabelle.
-import { detectIban, detectPensionId, detectTaxId, type Detector } from "../../../kit/pii-detect";
+import { detectIban, detectPensionId, detectTaxId } from "../../../kit/pii-detect";
 import { restoreZones } from "./restore-zones";
 
 export interface IdentifierSpot { start: number; end: number; value: string }
 
-/** Ein `-` oder `_` zwischen zwei Zeichen einer Nummer („DE89-3704-…“, „65_929_…“): gelesen wie ein Leerzeichen, gleiche Länge, die Stellen bleiben. */
-const JOINT = /([A-Za-z0-9])[-_](?=[A-Za-z0-9])/g;
-const GLUED_BEFORE = /[A-Za-z0-9][-_]$/;
-const GLUED_AFTER = /^(?:[-_]?[A-Za-z0-9])/;
-
-/** Der Erkenner des Kits, zusätzlich auf dem Text mit gelesenen Verbindern. Ein dort neu gefundener Wert zählt nur, wenn er nicht Teil eines längeren Worts ist (`a_6592…`, `…00x`); die Prüfziffer prüft der Erkenner. */
-function alsoJoined(detect: Detector): Detector {
-  return (text) => {
-    const plain = detect(text);
-    const view = text.replace(JOINT, "$1 ");
-    if (view === text) return plain;
-    const more = detect(view).filter((f) => !plain.some((p) => p.start < f.end && f.start < p.end)
-      && !GLUED_BEFORE.test(text.slice(Math.max(0, f.start - 2), f.start)) && !GLUED_AFTER.test(text.slice(f.end, f.end + 2)));
-    return [...plain, ...more.map((f) => ({ ...f, text: text.slice(f.start, f.end) }))].sort((a, b) => a.start - b.start);
-  };
-}
-
 /** Die Kennnummer-Erkenner der Engine und dieser Suche. */
-export const ID_DETECTORS = { iban: alsoJoined(detectIban), taxId: alsoJoined(detectTaxId), pensionId: alsoJoined(detectPensionId) } as const;
+export const ID_DETECTORS = { iban: detectIban, taxId: detectTaxId, pensionId: detectPensionId } as const;
 
 /** Ein noch offener Backtick in der Zeile davor: der Nutzer schreibt vermutlich gerade ein Code-Stück, Markdown kennt es aber noch nicht. */
 function inOpenCode(text: string, start: number): boolean {

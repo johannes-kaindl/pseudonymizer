@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.164.4"
+      "ref": "0.171.0"
     },
     "code-kit": {
-      "ref": "0.138.1"
+      "ref": "0.148.0"
     }
   },
   "targets": [
@@ -94,7 +94,13 @@
         "race-abort",
         "secret-value",
         "sse",
-        "text-clip"
+        "text-clip",
+        "data-url",
+        "koelner-phonetik",
+        "similarity",
+        "read-value",
+        "visible-line",
+        "diff"
       ]
     },
     {
@@ -155,7 +161,12 @@
         "endpoint-origin",
         "endpoint-secret-hook",
         "override-guard",
-        "unknown-overrides"
+        "unknown-overrides",
+        "marked-path",
+        "on-disk",
+        "placeholder-gap",
+        "edit-confirmed",
+        "strict-text"
       ],
       "rewrite": [
         [
@@ -249,7 +260,15 @@
         "request-session",
         "safe-redirect-request",
         "secret-link",
-        "shortcuts-bridge"
+        "shortcuts-bridge",
+        "edit-note",
+        "note-flush",
+        "plugin-dir",
+        "save-checked",
+        "settings-file-notices",
+        "short-name",
+        "trash-path",
+        "note-settled"
       ],
       "rewrite": [
         [

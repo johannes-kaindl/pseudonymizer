@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/pure/placeholder-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.148.0, src/ts/pure/placeholder-table.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 36, kp2c, order 5 of the pseudonymizer design, spec sections 8.1 to 8.3, released by Johannes 2026-11-18 22:44). Builds on
 // `placeholder.ts` (the grammar, `PlaceholderParts`, `PlaceholderResolution`, `restorePlaceholders`); it is the table behind the placeholders: who an ID
 // belongs to, which values and spellings it stands for, what was forgotten.
@@ -186,7 +186,7 @@ const MAX_N = 99;
 const BLANKS = /\s+/gu;
 
 /** The form in which two spellings of one value are the same value, per field (spec 8.1 "Schreibweisen"; look-ups go through it):
- *  name and address: case-folded (NFC), runs of white space become one blank, trimmed; mail: trimmed and case-folded; phone: `normalizePhone`
+ *  name and address: case-folded (`foldCase`), runs of white space become one blank, trimmed; mail: trimmed and case-folded; phone: `normalizePhone`
  *  (`+49…`), or, below six digits, the digits and plus signs behind a `~`; IBAN: no white space, upper case; number: like a name. `""` when nothing is left (such a value
  *  is refused). Linear. */
 export function normalizeTableValue(field: PlaceholderField | null, text: string): string {

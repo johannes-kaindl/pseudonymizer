@@ -1,12 +1,13 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/import-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ein Import mit seinen Fenstern (Spec pseudonymisierung-im-stapel §6): sammeln, Gesamtprüfung, Ziel-Wahl, Vorschau, schreiben, Ergebnis. Der Import selbst steht in `import-run.ts`.
-// Keine Meldung trägt Pfad, Dateiname oder Inhalt: nur Zahlen und Gründe.
+// Keine Meldung trägt Pfad, Dateiname oder Inhalt: nur Zahlen und Gründe. Welche Dateien nicht erledigt sind, nennt das Fenster nach dem Import.
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { t } from "../../../kit/i18n";
-import { runModelStep, startRunProgress, type BatchUi, type RunProgress } from "./batch-flow";
+import { openLines, runModelStep, spacedLines, startRunProgress, type BatchUi, type RunProgress } from "./batch-flow";
 import { openBatchReview } from "./batch-review-modal";
-import { applyDecisions } from "./batch-run";
+import { openImportOpen } from "./batch-preview-modal";
+import { applyDecisions, type OpenNote } from "./batch-run";
 import { choosableFiles, openImportMark, openImportPreview, openImportTargets, type FindMark, type ImportChoices } from "./import-modals";
 import { collectImport, findImportMarks, importRequests, previewImport, writeImport, type ImportFile, type ImportHost, type ImportOutcome, type ImportPreview } from "./import-run";
 import type { ImportProfile } from "../core/settings";
@@ -24,6 +25,8 @@ export interface ImportUi {
   mark(find: FindMark): Promise<OpenValue[] | null>;
   /** Eine Meldung; `undo` fügt den Knopf zum Zurückholen an. */
   report: BatchUi["report"];
+  /** Das Fenster nach dem Import: welche Dateien nicht erledigt sind. */
+  open(list: readonly OpenNote[]): void;
 }
 
 export function obsidianImportUi(app: App): ImportUi {
@@ -37,15 +40,17 @@ export function obsidianImportUi(app: App): ImportUi {
       if (undo === undefined) new Notice(text, 10_000);
       else actionNotice(text, [{ label: t("batch.result.undo"), run: undo }]);
     },
+    open: (list) => { openImportOpen(app, list); },
   };
 }
 
 /** Die Zeilen des Ergebnisses: Zahlen und Gründe. */
 export function importResultText(o: ImportOutcome): string {
-  if (o.stopped === "snapshot-failed") return t("batch.stopped.snapshot-failed");
-  const lines = [t("import.result.summary", o.created, o.appended)];
+  if (o.stopped === "snapshot-failed") return [t("batch.stopped.snapshot-failed"), ...openLines(o.open, "import.result.unconfirmed")].join("\n");
+  const lines = [t("import.result.summary", o.created, o.appended), ...spacedLines(o.spaced)];
   if (o.unremembered > 0) lines.push(t("import.result.unremembered", o.unremembered));
   if (o.skipped > 0) lines.push(t("import.result.skipped", o.skipped));
+  lines.push(...openLines(o.open, "import.result.unconfirmed"));
   if (o.held > 0) lines.push(t("import.result.held", o.held));
   if (o.waiting > 0) lines.push(t("batch.result.waiting", o.waiting));
   if (o.errors > 0) lines.push(t("batch.result.errors", o.errors));
@@ -141,6 +146,7 @@ export async function runImportFlow(host: ImportHost, profile: ImportProfile, ui
     }
     const outcome = await withProgress(ui, "import.progress.write", (p) => writeImport(active(), preview, ctl(p)));
     ui.report(importResultText(outcome), outcome.runId === undefined ? undefined : undo);
+    if (outcome.open.length > 0) ui.open(outcome.open);
   } catch {
     // Die Meldung eines Fehlers kann Pfade oder Dateinamen nennen: nur der feste Satz.
     ui.report(t("notice.failed"));

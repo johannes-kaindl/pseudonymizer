@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/pure/note-parts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/pure/note-parts.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Eine Notiz in die Teile für `transform` zerlegen und das Ergebnis zu EINEM neuen Gesamttext zusammensetzen (Bauplan Aufgabe 15; Spec 8.9 „Diese Notiz pseudonymisieren“).
 // Rein: kein `obsidian`-Import, kein Schreiben. Das Schreiben (ein `swapNote`) macht der Aufrufer (App `pseudonymizer`: `obsidian/note-actions.ts`).
 //
@@ -47,6 +47,41 @@ export interface NoteSplit {
 const NOT_TEXT = /^(?:true|false|null|yes|no|on|off|~|\d{4}-\d{2}-\d{2}(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?(?:Z|[+-]\d{2}(?::?\d{2})?))?)?|\d{1,2}:\d{2}(?::\d{2})?)$/i;
 const isText = (v: string): boolean => v.trim() !== "" && !NOT_TEXT.test(v.trim());
 
+/** Eigenschaften, deren Werte kein Leerzeichen vertragen: Obsidian läse den Tag oder die Klasse nicht mehr. */
+const NO_SPACE_KEY = /^(?:tags?|cssclass(?:es)?)$/i;
+export const isNoSpaceProperty = (key: string): boolean => NO_SPACE_KEY.test(key.trim());
+
+const NAMED_VALUE = /^([\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .-]*?):[ \t]*(.*)$/u;
+const LISTED_VALUE = /^[ \t]*-[ \t]+(.*)$/;
+
+/** Ein Wert im Frontmatter-Block: seine Eigenschaft und wo er im ganzen Text beginnt. */
+export interface PropertyValue { key: string; from: number; value: string }
+
+/** Die Werte im Frontmatter-Block mit ihrer Stelle im ganzen Text und der Eigenschaft, zu der sie gehören. */
+export function frontmatterValues(text: string): PropertyValue[] {
+  const fm = locateFrontmatter(text);
+  if (fm === null || fm.empty) return [];
+  const out: PropertyValue[] = [];
+  let lineStart = fm.open.length;
+  let key = "";
+  for (const line of fm.raw.split("\n")) {
+    const content = line.endsWith("\r") ? line.slice(0, -1) : line;
+    const named = NAMED_VALUE.exec(content);
+    if (named !== null) key = named[1] ?? "";
+    const m = named ?? LISTED_VALUE.exec(content);
+    if (m !== null) {
+      const value = m[m.length - 1] ?? "";
+      out.push({ key, from: lineStart + content.length - value.length, value });
+    }
+    lineStart += line.length + 1;
+  }
+  return out;
+}
+
+/** Die Werte der Eigenschaften, die kein Leerzeichen vertragen (`tags`, `cssclasses`). */
+export const noSpaceValueSpans = (text: string): { start: number; end: number }[] =>
+  frontmatterValues(text).filter((v) => isNoSpaceProperty(v.key)).map(({ from, value }) => ({ start: from, end: from + value.length }));
+
 /** Die Vergleichsform eines Notiztexts: ohne BOM, `\r\n` als `\n` (dieselbe wie im Kit-`swapNote`). */
 function plain(text: string): string {
   return (text.startsWith(BOM) ? text.slice(1) : text).replace(/\r\n/g, "\n");
@@ -88,17 +123,18 @@ export function splitNote(text: string, reader: ((yaml: string) => unknown) | Re
     if (!sendable) return;
     const cached = cache !== null && cache !== undefined && Object.hasOwn(cache, key) ? cache[key] : undefined;
     if (!isWholeValue(v, cached)) { skipped.push(key); return; }
+    const tight = isNoSpaceProperty(key) ? { noSpace: true } : {};
     if (Array.isArray(v)) {
       if (span !== null && new RegExp(`^${escapeRegExp(key)}:[ \\t]*$`, "m").test(span.raw)) blockLists.add(key);
       v.forEach((item, n) => {
         if (!isText(item)) return;
         const id = `p${String(i)}.${String(n)}`;
-        parts.push({ id, kind: "line", value: item });
+        parts.push({ id, kind: "line", value: item, ...tight });
         targets.set(id, { kind: "property", key, index: n });
       });
     } else if (typeof v === "string" && isText(v)) {
       const id = `p${String(i)}`;
-      parts.push({ id, kind: "line", value: v });
+      parts.push({ id, kind: "line", value: v, ...tight });
       targets.set(id, { kind: "property", key, index: null });
     }
   });
@@ -164,7 +200,7 @@ const HASH_AFTER_BLANK = /(?:^|[ \t])#/;
 
 /** Ist der Frontmatter-Block einer zerlegten Notiz VOLLSTÄNDIG an den Pseudonymizer gegangen? `splitNote` sendet nur, was es sicher zurückschreiben kann; der Rest bliebe
  *  im Klartext stehen. Wer „nichts Ungeprüftes schreiben“ zusagt, muss das vorher wissen. Geprüft wird gegen den YAML-Leser, nicht gegen den Kit-Leser allein: der übergeht zum Beispiel
- *  Schlüssel mit Umlaut ganz, sie stünden dann weder in den Teilen noch in `skipped`. Im Zweifel `false`. Schlüsselnamen selbst werden nicht geprüft.
+ *  gequotete Schlüssel ganz, sie stünden dann weder in den Teilen noch in `skipped`. Im Zweifel `false`. Schlüsselnamen selbst werden nicht geprüft.
  *
  * `reader` ist Obsidians `parseYaml`.
  *  @example frontmatterCovered(splitNote(text, parseYaml), parseYaml); // false bei verschachtelten Werten, Kommentaren, Fortsetzungszeilen */

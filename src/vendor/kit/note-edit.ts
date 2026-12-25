@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/pure/note-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/pure/note-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: vault-rag `src/note_edit.ts` (Welle 34, Minion rag2; Wunsch ans Kit über das Bibliothek-Gate), aufgenommen in Welle 35. Gegenüber der Vorlage geändert, jeweils mit Grund:
 // (1) Ergebnis mit `changed`, `via`, `persisted` und dem gefangenen Fehler (Z5), (2) ein Wurf von `decide` lehnt das Promise ab, auf beiden Wegen (Z6; die Vorlage meldete ihn auf dem
 // Vault-Weg als `not-found`), (3) Optionen statt einer Zahl, mit einsetzbarem Zeitgeber, (4) `swapNote` vergleicht ohne BOM und mit `\r\n` als `\n` und schreibt in den Zeilenenden der Notiz
@@ -19,7 +19,7 @@
 //   Callback wiederholen: es zählt der letzte Aufruf, `decide` muss rein sein.
 // - **Editorweg (Z4).** Ersetzt wird nur die Spanne, in der sich alter und neuer Text unterscheiden, mit einem `replaceRange` (ein Undo-Schritt; Schreibmarke und Auswahl außerhalb bleiben).
 //   Die Spanne reißt kein Surrogatpaar auseinander.
-// - **Ergebnis (Z5).** `{ kind: "done", outcome, changed, via, persisted }` oder `{ kind: "error", reason: "not-found" | "write-failed", error }`. `not-found`: `process` warf, bevor `decide` lief.
+// - **Ergebnis (Z5).** `{ kind: "done", outcome, changed, via, persisted }` oder `{ kind: "error", reason: "not-found" | "busy" | "write-failed", error }`. `not-found`: `process` warf, bevor `decide` lief.
 //   `write-failed`: `decide` lief, das Schreiben warf.
 // - **Wurf in `decide` (Z6)** ist ein Programmierfehler: Das Promise wird abgelehnt, nichts geschrieben, auf beiden Wegen gleich. **Sonst wirft `editAtomic` nie (Z8).**
 // - **Warten auf die Platte (Z7).** Nach einem Schreiben über den Editor wartet `editAtomic` bis zu `persistWaitMs` (Standard 3000), dass `ports.vault.read(path)` `next` liefert; Obsidian speichert den
@@ -28,6 +28,29 @@
 //   (`persisted` falsch). Verglichen wird ohne BOM und mit `\r\n` als `\n`. Auf dem Vault-Weg und wenn nichts zu schreiben war, ist `persisted` wahr; bei einem Editor mit ungespeichertem Text und
 //   `decide` ohne Schreiben also auch dann, wenn die Platte den Editortext (noch) nicht trägt.
 //   Die Frist zählt die Wartezeit in Schritten zu 50 ms (die Lesezeit kommt dazu); der Zeitgeber ist über `opts.sleep` einsetzbar, damit kein Test echte Zeit braucht.
+//
+// - **Warten auf die Ansicht (Z9, 0.170.0).** Beim Notizwechsel sichert Obsidian erst die alte Notiz und leert dann den Editor; `view.file` nennt sie so lange noch. Wer dann in den Editor oder mit
+//   `vault.process` schreibt, verliert die Änderung ohne Meldung, und mit einem zweiten Bereich kann die nächste Notiz geleert werden. Deshalb fragt `editAtomic` vor dem Schreiben `ports.settled(path)`:
+//   `null` heißt ruhig, dann bleibt der Aufruf ein Zug wie bisher; sonst wartet er und fragt danach noch einmal. Kommt die Ansicht nicht zur Ruhe (höchstens 10 s je Warten), wird nichts geschrieben:
+//   `{ kind: "error", reason: "busy", error: NoteBusyError }`, dessen Text die Notiz nennt, in der Sprache des Plugins. `readNoteText` wartet ebenso und wirft dann `NoteBusyError`.
+// - **Sofort sichern (Z10, 0.170.0).** Nach dem Schreiben über den Editor sichert `ports.save` die Ansicht gleich, statt 2 s zu warten: So lädt ein zweiter Bereich den neuen Stand, bevor dort getippt
+//   wird. `persisted` ist damit meist nach wenigen Millisekunden wahr. Bei `persistWaitMs: 0` läuft das Sichern, ohne dass der Aufruf darauf wartet.
+//   **Wer Erfolg meldet, während etwas auf der Platte verschwunden sein soll (Klartext, eine Datei im Papierkorb), prüft `persisted`.**
+// - **Nur UTF-8 (Z11, 0.171.0).** Eine Datei in einer anderen Kodierung (Latin-1, UTF-16) liest Obsidian mit Ersatzzeichen; jedes Schreiben legte sie statt der Umlaute auf die Platte. Trägt der Text ein
+//   U+FFFD und will `decide` etwas ändern, sieht `ports.isUtf8` die Bytes an. Sind sie kein UTF-8, wird nichts geschrieben: `{ kind: "error", reason: "write-failed", error: NoteNotUtf8Error }`.
+//   Ohne Ersatzzeichen, also fast immer, kostet das kein Lesen, und der Aufruf bleibt ein Zug.
+// - **Vom Editor verworfen (Z12, 0.171.0).** Stehen die Eigenschaften als Block über dem Text (jede Einstellung außer „Quelltext“), verwirft Obsidian eine Änderung an ihnen ohne Meldung, wenn die
+//   Schreibmarke danach nicht hinter ihrem alten Ende läge. Das trifft jedes Kürzen der Eigenschaften, solange die Marke am Anfang des Textes steht, also auch in einer eben geöffneten Notiz (gelesen und
+//   gemessen in 1.16.2, Welle 50). Trägt der Editor nach dem Schreiben noch den alten Text, setzt `ports.setText` den neuen über die Ansicht, wie Obsidians eigenes Eigenschaften-Feld.
+// - **Schreibmarke im geänderten Eigenschaften-Feld (Z13, 0.171.0).** Obsidian zeichnet ein Feld mit der Schreibmarke nicht neu und sichert beim Verlassen, was darin steht: Der alte Wert kam nach gemeldetem Erfolg
+//   zurück, auch ohne Getipptes und genauso bei `vault.process` (gemessen in 1.16.2, Welle 50). `ports.leaveField` verlässt es vorher, der Schreiber beginnt von vorn, und `decide` sieht auch, was dort getippt war
+//   und noch nicht bestätigt; `decide` kann also mehrmals laufen. Über den Editor nur, wenn sich genau dieses Feld ändert; ohne Editor (Lesemodus) jedes, weil `decide` dort erst im Schreiben rechnet.
+//   **Grenzen:** Im Lesemodus kommt der alte Wert noch zurück, wenn jemand genau während des Schreibens in das Feld klickt; das Fenster ist so lang wie ein Schreibvorgang. Steht dort in einem anderen Feld Getipptes,
+//   meldet `swapNote` `stale`, weil das Verlassen den Text übernimmt.
+//   **Seitenleiste („Dateieigenschaften“):** Steht die Schreibmarke dort im geänderten Feld, wird nichts geschrieben (`busy` mit `NoteFieldError`, Port `heldField`). Verlassen hilft dort nicht: Die Ansicht sichert
+//   über `vault.process` erst nach dem Neubeginn des Schreibers, und Getipptes ging verloren (gemessen in 1.16.2).
+//   Grenze: Wer das Feld dort kurz nach dem Schreiben betritt, bevor die Ansicht den neuen Wert zeigt, holt beim Verlassen den alten zurück, obwohl der Aufrufer Erfolg gemeldet hat (Nachbau: rund 14 ms; im
+//   echten Obsidian nicht gemessen).
 //
 // `swapNote(ports, path, expected, next, opts?)`: Vergleichen und Tauschen. `next` wird nur geschrieben, wenn die Notiz im Zug des Schreibens noch `expected` trägt.
 // - **Gleicher Stand (S1)** heißt: gleich nach Abzug eines führenden BOM und mit `\r\n` als `\n`. Adapter, Vault und Editor führen BOM und Zeilenenden verschieden; ein Editor liefert LF, die Platte
@@ -78,13 +101,45 @@ export interface EditOptions {
 
 export type EditResult<T> =
   | { kind: "done"; outcome: T; changed: boolean; via: "editor" | "vault"; persisted: boolean }
-  | { kind: "error"; reason: "not-found" | "write-failed"; error: unknown };
+  | { kind: "error"; reason: EditFailure; error: unknown };
+
+/** `busy`: die Ansicht der Notiz kam nicht zur Ruhe, nichts geschrieben (`error` ist ein `NoteBusyError`). */
+export type EditFailure = "not-found" | "busy" | "write-failed";
+
+/** Obsidian lädt oder sichert die Notiz noch; es wurde nichts gelesen oder geschrieben. */
+export class NoteBusyError extends Error {
+  /** Der Code des CLI-Vertrags (`cliErrorOf` liest ihn an der Form): abgelehnt, nichts geschrieben. */
+  readonly code = "refused";
+  constructor(readonly path: string, message = `${path} is still being loaded or saved; nothing was written. Try again in a moment.`) {
+    super(message);
+    this.name = "NoteBusyError";
+  }
+}
+
+/** In der Seitenleiste steht die Schreibmarke in dem Eigenschaften-Feld, das sich ändern soll; nichts geschrieben, sonst käme der alte Wert beim Verlassen zurück (Z13). Warten hilft nicht, die Person muss
+ *  das Feld verlassen. */
+export class NoteFieldError extends NoteBusyError {
+  constructor(path: string, message = `The cursor is in a property of ${path} that would change; nothing was written. Leave it first, then try again.`) {
+    super(path, message);
+    this.name = "NoteFieldError";
+  }
+}
+
+/** Die Datei ist nicht in UTF-8 gespeichert; es wurde nichts geschrieben, sonst gingen ihre Umlaute verloren. */
+export class NoteNotUtf8Error extends Error {
+  /** Wie bei `NoteBusyError`. */
+  readonly code = "refused";
+  constructor(readonly path: string, message = `${path} is not saved as UTF-8; nothing was written, because its special characters would be lost.`) {
+    super(message);
+    this.name = "NoteNotUtf8Error";
+  }
+}
 
 export type SwapResult =
   | { kind: "swapped"; via: "editor" | "vault"; persisted: boolean }
   | { kind: "same" }
   | { kind: "stale" }
-  | { kind: "error"; reason: "not-found" | "write-failed"; error: unknown };
+  | { kind: "error"; reason: EditFailure; error: unknown };
 
 /** Position `offset` im Text als Zeile/Zeichen (UTF-16, wie CodeMirror/Obsidian). */
 function posAt(text: string, offset: number): { line: number; ch: number } {
@@ -149,7 +204,8 @@ export function swappedText(current: string, next: string): string {
 /** Derselbe Stand im Sinn von `swapNote` (S1): gleich nach Abzug eines führenden BOM und mit `\r\n` als `\n`. */
 export function sameNoteText(a: string, b: string): boolean { return plainNoteText(a) === plainNoteText(b); }
 
-const defaultSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
+/** Vorgabe für `opts.sleep`. */
+export const defaultSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
 
 /** Wartet, bis die Datei auf der Platte `next` trägt, höchstens `maxMs`. `true` = sie trägt es. */
 async function waitPersisted(ports: WritePorts, path: string, next: string, maxMs: number, sleep: (ms: number) => Promise<void>): Promise<boolean> {
@@ -177,8 +233,47 @@ function sourceEditor(ports: WritePorts, path: string): { editor: EditorHandle; 
   }
 }
 
+/** So oft wird höchstens gewartet: Nach „ruhig“ kann der nächste Wechsel schon begonnen haben, deshalb fragt der Schreiber danach noch einmal. */
+const SETTLE_ROUNDS = 5;
+
+/** Das Warten auf eine beschäftigte Ansicht; `null` im Normalfall, dann bleibt der Aufruf bis zum Schreiben ein Zug. */
+function settling(ports: WritePorts, path: string): Promise<boolean> | null {
+  try { return ports.settled?.(path)?.catch(() => false) ?? null; } catch { return null; }
+}
+
+/** Verlässt ein Eigenschaften-Feld, das sich ändert (Z13). Ein Fehler zählt nicht: Dann bleibt es bei Obsidians Verhalten. */
+function leaving(ports: WritePorts, path: string, before?: string, after?: string): boolean {
+  try { return ports.leaveField?.(path, before, after) ?? false; } catch { return false; }
+}
+
+/** Hält die Seitenleiste ein Feld fest, das sich ändert (Z13)? Ein Fehler zählt nicht, wie bei `leaving`. */
+function holding(ports: WritePorts, path: string, before: string, after: string): Extract<EditResult<never>, { kind: "error" }> | null {
+  let message: string | null = null;
+  try { message = ports.heldField?.(path, before, after) ?? null; } catch { /* Dann bleibt es bei Obsidians Verhalten. */ }
+  return message === null ? null : { kind: "error", reason: "busy", error: new NoteFieldError(path, message) };
+}
+
+/** Sichert, was eben in den Editor geschrieben wurde. Ein Fehler zählt hier nicht: Ob der Text auf der Platte steht, sagt `persisted`. */
+async function saving(ports: WritePorts, path: string, editor: EditorHandle): Promise<void> {
+  try { await ports.save?.(path, editor); } catch { /* Obsidian meldet den Fehler selbst */ }
+}
+
+const busyError = (ports: WritePorts, path: string): NoteBusyError => new NoteBusyError(path, ports.busyText?.(path));
+
+/** Ersatzzeichen im Text: Vielleicht ist die Datei nicht in UTF-8, vielleicht steht das Zeichen wirklich so da. Das sagen nur die Bytes. `null`: Es darf geschrieben werden. */
+async function foreignBytes(ports: WritePorts, path: string): Promise<Extract<EditResult<never>, { kind: "error" }> | null> {
+  try {
+    if (await ports.isUtf8?.(path) !== false) return null;
+  } catch (error) {
+    return { kind: "error", reason: "write-failed", error };
+  }
+  return { kind: "error", reason: "write-failed", error: new NoteNotUtf8Error(path, ports.notUtf8Text?.(path)) };
+}
+const REPLACED = "\uFFFD";
+
 /** Notiztext aus derselben Quelle, über die `editAtomic` schreiben würde: offener Quell-Editor (ungespeicherter Stand, LF), sonst die Platte. */
 export async function readNoteText(ports: WritePorts, path: string): Promise<string> {
+  for (let i = 0, busy = settling(ports, path); busy !== null; i++, busy = settling(ports, path)) if (i === SETTLE_ROUNDS || !(await busy)) throw busyError(ports, path);
   return sourceEditor(ports, path)?.text ?? (await ports.vault.read(path));
 }
 
@@ -189,18 +284,40 @@ export async function editAtomic<T>(
   decide: (text: string) => EditDecision<T>,
   opts: EditOptions = {},
 ): Promise<EditResult<T>> {
+  return editIn(ports, path, decide, opts, ports.isUtf8 === undefined);
+}
+
+/** `utf8`: Die Bytes sind geprüft, oder niemand kann sie prüfen. Sonst fragt der erste Durchgang bei einem Ersatzzeichen nach und beginnt von vorn. */
+async function editIn<T>(ports: WritePorts, path: string, decide: (text: string) => EditDecision<T>, opts: EditOptions, utf8: boolean): Promise<EditResult<T>> {
+  for (let i = 0, busy = settling(ports, path); busy !== null; i++, busy = settling(ports, path)) {
+    if (i === SETTLE_ROUNDS || !(await busy)) return { kind: "error", reason: "busy", error: busyError(ports, path) };
+  }
   const source = sourceEditor(ports, path);
+  // Ohne Editor rechnet `decide` erst im Schreiben: Welches Feld sich ändert, weiß vorher niemand.
+  if (source === null && leaving(ports, path)) return editIn(ports, path, decide, opts, utf8);
   if (source) {
     // Ab hier bis `replaceRange` kein `await`: getValue (oben), decide und der Schreibzug sind ein Zug.
     const d = decide(source.text);
     if (d.next === null || d.next === source.text) return { kind: "done", outcome: d.outcome, changed: false, via: "editor", persisted: true };
-    try { replaceDiff(source.editor, source.text, d.next); } catch (error) { return { kind: "error", reason: "write-failed", error }; }
-    const persisted = await waitPersisted(ports, path, d.next, opts.persistWaitMs ?? DEFAULT_PERSIST_WAIT_MS, opts.sleep ?? defaultSleep);
+    if (!utf8 && source.text.includes(REPLACED)) return (await foreignBytes(ports, path)) ?? editIn(ports, path, decide, opts, true);
+    const held = holding(ports, path, source.text, d.next);
+    if (held !== null) return held;
+    if (leaving(ports, path, source.text, d.next)) return editIn(ports, path, decide, opts, utf8);
+    try {
+      replaceDiff(source.editor, source.text, d.next);
+      if (ports.setText !== undefined && source.editor.getValue() === source.text) ports.setText(path, source.editor, d.next);
+    } catch (error) { return { kind: "error", reason: "write-failed", error }; }
+    const wait = opts.persistWaitMs ?? DEFAULT_PERSIST_WAIT_MS;
+    const saved = saving(ports, path, source.editor);
+    if (wait > 0) await saved;
+    const persisted = await waitPersisted(ports, path, d.next, wait, opts.sleep ?? defaultSleep);
     return { kind: "done", outcome: d.outcome, changed: true, via: "editor", persisted };
   }
   // `vault.process` darf den Callback wiederholen: jeder Aufruf beginnt von vorn, es zählt der letzte.
   let decision: EditDecision<T> | null = null;
   let changed = false;
+  let doubt = false;
+  let held: ReturnType<typeof holding> = null;
   let thrown: { error: unknown } | null = null;
   try {
     await ports.vault.process(path, (current) => {
@@ -213,12 +330,18 @@ export async function editAtomic<T>(
         throw error;
       }
       changed = decision.next !== null && decision.next !== current;
+      doubt = changed && !utf8 && current.includes(REPLACED);
+      held = changed && decision.next !== null ? holding(ports, path, current, decision.next) : null;
+      if (doubt || held !== null) return current;
       return decision.next ?? current;
     });
   } catch (error) {
     if (thrown !== null) throw (thrown as { error: unknown }).error;
     return { kind: "error", reason: decision === null ? "not-found" : "write-failed", error };
   }
+  const refused = held as ReturnType<typeof holding>;
+  if (refused !== null) return refused;
+  if (doubt as boolean) return (await foreignBytes(ports, path)) ?? editIn(ports, path, decide, opts, true);
   const last = decision as EditDecision<T> | null;
   // `process` kehrte zurück, ohne den Callback je zu rufen: die Notiz war nicht zu lesen.
   if (last === null) return { kind: "error", reason: "not-found", error: new Error("vault.process did not run") };

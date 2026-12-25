@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.164.4, src/apps/pseudonymizer/core/batch-scan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/batch-scan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Sammeln und Entscheiden für einen Lauf über viele Notizen (Spec pseudonymisierung-im-stapel §4 Schritte 2 und 3). Rein: kein `obsidian`-Import, nichts wird geschrieben.
 // Die offenen Funde aller Notizen werden je WERT vereinigt (`candidateKey`): eine Karte, eine Antwort. Die Antworten gehen als EINE neue Tabelle in EIN `persist`.
 import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";
@@ -18,6 +18,8 @@ export interface OpenValue {
   files: string[];
   count: number;
   contexts: { path: string; before: string; hit: string; after: string }[];
+  /** Ähnelt einem bekannten Namen (`name-variants.ts`). `only`: kein Erkenner hat den Wert gefunden; dann ändert sich ohne „Ersetzen“ oder „immer lassen“ nichts. */
+  variant?: { entry: string | null; name: string; only: boolean };
 }
 
 /** Nimmt die offenen Funde einer Notiz in die Sammlung auf. */
@@ -28,6 +30,12 @@ export function addOpenValues(into: Map<string, OpenValue>, path: string, parts:
     if (had === undefined) {
       had = { key, value: c.value, kind: c.kind, confidence: c.confidence, suggestedOwner: c.suggestedOwner, files: [], count: 0, contexts: [] };
       into.set(key, had);
+    }
+    // Ein Erkenner fand den Wert: ab jetzt gilt für ihn die Vorgabe der Engine.
+    if (had.variant?.only === true) {
+      had.variant = { ...had.variant, only: false };
+      had.kind = c.kind;
+      had.confidence = c.confidence;
     }
     had.suggestedOwner ??= c.suggestedOwner;
     had.count++;
@@ -40,7 +48,12 @@ const candidateOf = (o: OpenValue): Candidate => ({ value: o.value, kind: o.kind
 
 /** Die Karten der Gesamtprüfung mit den Vorgaben des Prüffensters (`ownerOptions`, `answersOf` gelten unverändert). Zahlen und Kontext stehen am `OpenValue` mit demselben `key`. */
 export function openCards(open: readonly OpenValue[], table: PlaceholderTable): ReviewCard[] {
-  return buildCards(open.map(candidateOf), table);
+  const variants = new Map(open.flatMap((o) => (o.variant?.only === true ? [[o.key, o.variant.entry] as const] : [])));
+  return buildCards(open.map(candidateOf), table).map((card): ReviewCard => {
+    const entry = variants.get(card.key);
+    // Gleichstand (`null`): kein Eintrag vorgewählt.
+    return entry === undefined ? card : { ...card, way: "keep-here", ...(entry === null ? {} : { owner: `entry:${entry}` }) };
+  });
 }
 
 /** Die Tabelle nach allen Antworten, oder `null`, wenn die Tabelle einen Schritt ablehnt (dann ändert sich nichts). Ohne Antwort gilt die Vorgabe der Engine.
@@ -52,8 +65,14 @@ export function decisionsTable(table: PlaceholderTable, open: readonly OpenValue
     return r.ok ? r.table : null;
   };
   const here = (o: OpenValue): boolean => answers.get(o.key)?.action === "keep-here";
-  let next = apply(table, "batch", open.filter((o) => !here(o)).map(candidateOf));
-  for (const o of open.filter(here)) {
+  // Eine reine Variante ist ein Vorschlag: nur ein ausdrückliches „Ersetzen“ oder „immer lassen“ zählt, sonst bleibt die Tabelle, wie sie ist.
+  const chosen = open.filter((o) => {
+    const action = answers.get(o.key)?.action;
+    return o.variant?.only !== true || action === "replace" || action === "keep-always";
+  });
+  if (chosen.length === 0) return table;
+  let next = apply(table, "batch", chosen.filter((o) => !here(o)).map(candidateOf));
+  for (const o of chosen.filter(here)) {
     for (const path of o.files) {
       if (next === null) return null;
       next = apply(next, path, [candidateOf(o)]);

@@ -1,4 +1,4 @@
-// vendored from code-kit@0.138.1, src/ts/pure/regex-relax.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.148.0, src/ts/pure/regex-relax.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: obsidian-plugins `obsidian-kit/src/apps/transmute/core/regex/relax.ts`, moved for the second user (the pseudonymizer). The code is the
 // original's; the rule parameter is the structural minimum `ReplacementRule`.
 import type { ReplacementRule } from "./regex-compile";
@@ -75,6 +75,16 @@ const RELAXATIONS: readonly Relaxation[] = [
   { kind: "loose-space", apply: (rule) => ({ ...rule, regex: replaceOutsideClasses(rule.regex, " ", "\\s+") }) },
 ];
 
+/** The loosened rules `probeRelaxations` measures, without running any: one per relaxation that changes the rule. For a caller that must run them elsewhere
+ *  (in a worker with a time limit), because a variant can backtrack where the rule itself does not. */
+export function relaxedVariants(rule: ReplacementRule): { kind: ProbeKind; rule: ReplacementRule }[] {
+  return (
+    RELAXATIONS.map((relaxation) => ({ kind: relaxation.kind, rule: relaxation.apply(rule) }))
+      // A relaxation that changes nothing would report "it would match if …" although nothing was loosened.
+      .filter((variant) => variant.rule.regex !== rule.regex || variant.rule.flags !== rule.flags)
+  );
+}
+
 /**
  * Measures why a pattern matches nothing (or whether it would match more when loosened).
  *
@@ -87,18 +97,14 @@ const RELAXATIONS: readonly Relaxation[] = [
  */
 export function probeRelaxations(rule: ReplacementRule, text: string, opts: EvalOptions): ProbeFinding[] {
   const findings: ProbeFinding[] = [];
-  for (const relaxation of RELAXATIONS) {
-    const variant = relaxation.apply(rule);
-    // A relaxation that changes nothing would report "it would match if …" although nothing was loosened.
-    if (variant.regex === rule.regex && variant.flags === rule.flags) continue;
-
+  for (const { kind, rule: variant } of relaxedVariants(rule)) {
     const res = evaluate(variant, text, false, opts);
     if (res.kind === "too-many") {
-      findings.push({ kind: relaxation.kind, line: null });
+      findings.push({ kind, line: null });
       continue;
     }
     if (res.kind === "ok" && res.hits.length > 0) {
-      findings.push({ kind: relaxation.kind, line: res.hits[0]?.line ?? null });
+      findings.push({ kind, line: res.hits[0]?.line ?? null });
     }
   }
   return findings;
