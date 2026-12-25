@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
@@ -10,7 +10,8 @@ import type { App } from "obsidian";
 import { frontmatterCovered, noteTransformRequest, NOTE_NAME_PART_ID, rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
 import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";
-import { plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
+import { plainNoteText, readNoteText, swappedText } from "../../../kit/note-edit";
+import { swapConfirmed } from "../../../kit/edit-confirmed";
 import { isLinkRetargetByMoves, withMovedNames } from "../../../kit/link-retarget";
 import { checkPart, locateHeldPlaces, type HeldCheck, type HeldPlace } from "../../../kit/held-places";
 import type { WritePorts } from "../../../kit/block-writer";
@@ -407,9 +408,10 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
       const next = rewrite(item.doc, outcome.result.parts);
       if (!next.ok) throw new Error("a property cannot be rewritten");
       if (next.text !== null) {
-        const swap = await swapNote(h.ports.notes, path, item.doc.before, next.text);
+        const swap = await swapConfirmed(h.ports.notes, path, item.doc.before, next.text);
         if (swap.kind === "stale") { out.skipped++; return "skipped"; }
-        if (swap.kind === "error") throw new Error("the note could not be written");
+        // Nicht auf der Platte heißt nicht geschrieben: Dort steht noch der alte Text.
+        if (swap.kind === "error" || !swap.persisted) throw new Error("the note could not be written");
         const expected = swappedText(secured.get(path) ?? item.doc.before, next.text);
         const disk = await h.ports.notes.vault.read(path).catch(() => expected);
         written.set(path, plainNoteText(disk) === plainNoteText(expected) ? disk : expected);

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/core/patterns.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/core/patterns.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Muster-Datei (Spec pseudonymisierung-im-stapel §6, Anforderung B2): eigene Regex für strukturierte Daten aus einer JSON-Datei im Vault. Rein: kein `obsidian`-Import.
 // Die Datei enthält Muster, nie Werte. Format: { "version": 1, "patterns": [ { "name": "Customer number", "kind": "phone", "regex": "KD-\\d{6}", "flags": "i" } ] }
 //

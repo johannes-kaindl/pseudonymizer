@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */
@@ -387,6 +387,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "notice.note.storage": "The table could not be written. The note is unchanged.",
     "notice.note.properties": "The properties could not be rewritten safely. The note is unchanged; the new entries stay in the table.",
     "notice.note.stale": "The note changed while you decided, so nothing was written to it. The new entries stay in the table; run the command again.",
+    "notice.open.unconfirmed": "Not confirmed: the change to “{0}” may not have been saved. The plain text may still be in it. Open the note and check.",
     "notice.note.writeFailed": "The note could not be written. It is unchanged; the new entries stay in the table.",
     "notice.note.done": "Pseudonymized: {0} place(s) replaced. Undo with Obsidian's Undo, or restore the earlier version from the file history.",
     "command.pseudonymize-folder": "Pseudonymize folder",
@@ -1026,6 +1027,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "notice.note.storage": "Die Tabelle konnte nicht geschrieben werden. Die Notiz ist unverändert.",
     "notice.note.properties": "Die Eigenschaften ließen sich nicht sicher umschreiben. Die Notiz ist unverändert; die neuen Einträge bleiben in der Tabelle.",
     "notice.note.stale": "Die Notiz hat sich geändert, während du entschieden hast, deshalb wurde nichts in sie geschrieben. Die neuen Einträge bleiben in der Tabelle; führe den Befehl erneut aus.",
+    "notice.open.unconfirmed": "Nicht bestätigt: Die Änderung an „{0}“ wurde vielleicht nicht gesichert. Der Klartext kann noch darin stehen. Öffne die Notiz und sieh nach.",
     "notice.note.writeFailed": "Die Notiz konnte nicht geschrieben werden. Sie ist unverändert; die neuen Einträge bleiben in der Tabelle.",
     "notice.note.done": "Pseudonymisiert: {0} Stelle(n) ersetzt. Mit „Rückgängig“ von Obsidian oder über den Dateiverlauf stellst du die frühere Fassung wieder her.",
     "command.pseudonymize-folder": "Ordner pseudonymisieren",

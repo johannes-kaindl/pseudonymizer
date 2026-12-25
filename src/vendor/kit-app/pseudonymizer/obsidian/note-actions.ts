@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import { listPersons, type PersonOption } from "../core/forget-plan";
 import type { MemoryTable } from "../core/memory-table";
@@ -6,8 +6,10 @@ import { rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts"
 import { UNCHECKED_MESSAGE } from "../core/patterns";
 import { applyPlan, planSelection, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
-import { editAtomic, readNoteText, swapNote } from "../../../kit/note-edit";
+import { editConfirmed, swapConfirmed } from "../../../kit/edit-confirmed";
+import { readNoteText } from "../../../kit/note-edit";
 import type { WritePorts } from "../../../kit/block-writer";
+import { noteName } from "../../../kit/rel-path";
 import { findPlaceholders, placeholderIdFromBytes } from "../../../kit/placeholder";
 import { PSEUDONYMIZER_PLUGIN_ID, type PseudonymizerApi } from "../../../kit/pseudonymizer-source";
 import type { PersistResult, TableChange } from "./table-store";
@@ -15,10 +17,10 @@ import type { PersistResult, TableChange } from "./table-store";
 /** Die Befehle „Auswahl pseudonymisieren“ und „Diese Notiz pseudonymisieren“ (Bauplan Aufgabe 15; Spec 8.9, 11.1, 11.2). Importiert `obsidian` nur für `Notice`; Fenster und Editor kommen als Stellvertreter herein,
  *  damit der Ablauf ohne Obsidian prüfbar ist (`tests/note-actions.test.ts`).
  *
- *  Auswahl: erst die Tabelle (`persist`), DANN die Notiz (`editAtomic`). Scheitert `persist`, bleibt die Notiz unverändert. Steht die Auswahl nicht mehr an ihrer Stelle (die Notiz hat sich während der Fragen geändert),
+ *  Auswahl: erst die Tabelle (`persist`), DANN die Notiz (`editConfirmed`: Erfolg erst, wenn der Platzhalter auf der Platte steht). Scheitert `persist`, bleibt die Notiz unverändert. Steht die Auswahl nicht mehr an ihrer Stelle (die Notiz hat sich während der Fragen geändert),
  *  wird nichts geschrieben und eine Notice sagt es. GRENZE: Der Tabelleneintrag ist dann schon geschrieben und bleibt; er ist harmlos (ein Eintrag ohne Fundstelle in einer Notiz), und ein zweiter Lauf findet ihn wieder.
  *
- *  Notiz: ein `transform` mit Prüffenster über den Text und alle Text-Eigenschaften, EIN neuer Gesamttext, EIN `swapNote` (nur wenn die Notiz inzwischen unverändert ist; kein Teilerfolg). Keine Schnappschüsse
+ *  Notiz: ein `transform` mit Prüffenster über den Text und alle Text-Eigenschaften, EIN neuer Gesamttext, EIN `swapConfirmed` (nur wenn die Notiz inzwischen unverändert ist; kein Teilerfolg). Keine Schnappschüsse
  *  (Spec 11.1: ein Vorher-Schnappschuss läge im Klartext im Plugin-Ordner); die Umkehr ist Obsidians Rückgängig und der Dateiverlauf, und die Bestätigung sagt das. Eine Notiz mit `mail_id` gehört mailstone und
  *  wird nicht angefasst. GRENZE wie oben: scheitert das Schreiben der Notiz nach dem `transform`, bleiben dessen neue Einträge in der Tabelle.
  *  Eigenschaften, deren gelesener Wert nicht belegt der ganze Wert ist (verschachtelt, Fortsetzungszeile, Kommentar, Blockskalar; Beleg: Gleichheit mit `parseYaml` auf dem Block des gelesenen Texts), werden ausgelassen und mit Namen gemeldet (B1).
@@ -115,7 +117,7 @@ export async function pseudonymizeSelection(h: NoteHost): Promise<void> {
     if (sel === null || spot === null || spot.value === "") { h.ui.notify("notice.selection.empty"); return; }
     if (findPlaceholders(spot.value).length > 0) { h.ui.notify("notice.selection.placeholder"); return; }
     const ports = h.ports();
-    // Vorab auf demselben Stand prüfen, auf dem `editAtomic` später entscheidet: kein Fragen für eine Auswahl, die nicht ersetzbar ist.
+    // Vorab auf demselben Stand prüfen, auf dem `editConfirmed` später entscheidet: kein Fragen für eine Auswahl, die nicht ersetzbar ist.
     const pre = checkSpot(await readNoteText(ports, sel.path), spot);
     if (pre !== "ok") { h.ui.notify(spotNotice(pre)); return; }
 
@@ -142,12 +144,13 @@ export async function pseudonymizeSelection(h: NoteHost): Promise<void> {
     h.changed();
 
     // 2. Erst danach die Notiz, nur an der Stelle, an der die Auswahl noch steht.
-    const r = await editAtomic<SpotCheck>(ports, sel.path, (text) => {
+    const r = await editConfirmed<SpotCheck>(ports, sel.path, (text) => {
       const c = checkSpot(text, spot);
       return { outcome: c, next: c === "ok" ? text.slice(0, spot.from) + placeholder + text.slice(spot.to) : null };
     });
     if (r.kind === "error") { h.ui.notify("notice.failed"); return; }
-    if (r.outcome === "ok") h.ui.notify("notice.selection.done", placeholder);
+    if (r.outcome === "ok" && !r.persisted) h.ui.notify("notice.open.unconfirmed", noteName(sel.path));
+    else if (r.outcome === "ok") h.ui.notify("notice.selection.done", placeholder);
     else h.ui.notify(spotNotice(r.outcome));
   } catch {
     // Der Text einer Ausnahme könnte Klartext tragen: er bleibt weg.
@@ -155,7 +158,7 @@ export async function pseudonymizeSelection(h: NoteHost): Promise<void> {
   }
 }
 
-/** Befehl „Diese Notiz pseudonymisieren“ (Spec 8.9): Prüffenster über Text und Text-Eigenschaften, ein neuer Gesamttext, ein `swapNote`. */
+/** Befehl „Diese Notiz pseudonymisieren“ (Spec 8.9): Prüffenster über Text und Text-Eigenschaften, ein neuer Gesamttext, ein `swapConfirmed`. */
 export async function pseudonymizeNote(h: NoteHost): Promise<void> {
   try {
     if (h.memory.table() === null) { sayWhyNoTable(h); return; }
@@ -184,8 +187,9 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     }
     const next = rewriteNote(split, result.parts);
     if (!next.ok) { h.ui.notify("notice.note.properties"); return; }
-    if (next.text === split.work) { h.ui.notify("notice.note.none"); skippedNote(); return; }
-    const swapped = await swapNote(ports, note.path, before, next.text);
+    // Auch ohne Fund: Nach einem gescheiterten Sichern trägt nur der Editor die Platzhalter, auf der Platte steht noch der Klartext.
+    const swapped = await swapConfirmed(ports, note.path, before, next.text === split.work ? before : next.text);
+    if ((swapped.kind === "swapped" || swapped.kind === "same") && !swapped.persisted) { h.ui.notify("notice.open.unconfirmed", note.name); return; }
     switch (swapped.kind) {
       case "swapped": h.ui.notify("notice.note.done", result.applied); skippedNote(); break;
       case "same": h.ui.notify("notice.note.none"); skippedNote(); break;
