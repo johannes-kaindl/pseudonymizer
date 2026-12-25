@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- While "Replace identification numbers without asking" is on, the identification numbers in the note you are editing are replaced shortly after you type, including those that were already there; Undo brings them back. A number typed just before you switch or close the note is replaced as well. If a number cannot be replaced after three tries, the plugin names the note.
+- While "Replace identification numbers without asking" is on, the identification numbers in the note you are editing are replaced shortly after you type, including those that were already there; Undo brings them back. A number typed just before you switch or close the note is replaced as well. A number in the table row you are typing in is replaced once you leave the cell. If a number cannot be replaced after three tries, the plugin names the note.
 - CLI command pseudonymizer:check-ids lists notes with identification numbers in plain text (path and count only).
 - Create or extend a contact in Calendar & Contact Notes from a person in the review window, with preview and confirmation.
 - Optional check of folder and vault runs and of imports with a local model (off by default, desktop only, every finding needs your decision, note text never follows a redirect to another server or port).
@@ -28,8 +28,14 @@ All notable changes to this project are documented here. The format follows [Kee
 - Import no longer treats texts that differ only in a link to another note as already present.
 - If a note is not saved as UTF-8, the message of **Pseudonymize this note** and **Pseudonymize selection** now names the note, the reason and what to do.
 - A note whose last input cannot be saved is named in the preview of a folder run and left out. If that happens after the preview, the run stops before the first note is changed and says so.
+- If another plugin changes a note at the very moment Pseudonymizer writes to it, the message no longer says that the note was not replaced. It says that the note was changed, but not as planned, and asks you to check it. Folder runs and imports list the note with this reason and do not count it as done.
+- If the cursor is in the property to be replaced in the **File properties** view in the sidebar, nothing is written, and the message says what to do. Until now Obsidian saved the old value again when you left the field.
 - Right after the start of Obsidian, other plugins are told to wait until the plugin has read its table. Until now it could count as not set up for a moment.
 - If the settings file `data.json` cannot be read when Obsidian starts, the plugin does not start, and a notice says so and what you can do. Until now it went on with default settings and overwrote the file with the next change of a setting.
+
+### Known limits
+
+- If you keep typing in a table cell while a command or a run replaces a name in that very cell, Obsidian closes the cell, and what you type is lost until you click into the note again. Click out of the table before you pseudonymize.
 
 **Before you go back to 0.7.3 or earlier:** If you replaced the key with 0.8.0, the older version is locked on that device until you enter the current recovery code.
 
