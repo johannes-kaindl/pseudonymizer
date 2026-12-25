@@ -13,8 +13,11 @@ All notable changes to this project are documented here. The format follows [Kee
   - The change could also be lost if you switched to another note right after the command, or if the same note was open in two panes.
 - The plugin now waits until Obsidian has loaded the note, saves the change at once and reports success only when the placeholder is in the file. If the note cannot be saved, **Pseudonymize this note** and **Pseudonymize selection** say so and name the note.
 - **Pseudonymize this note** and **Pseudonymize selection** no longer write to a note that is not saved as UTF-8. Until now they reported success, but every umlaut and other special character in the file was lost. The note now stays unchanged and still holds the plain text. The message is "The note could not be written." or, for a selection, "That did not work." Save the file as UTF-8 in another editor and run the command again. Folder and vault runs have always skipped such notes.
+- Numbers at the start of a line could change in a note that was open in an editor while it was pseudonymized: "5. Oktober" followed by "24. Dezember" became "5. Oktober" followed by "6. Dezember", and the plugin reported success. Obsidian numbers such lines again after every change while **Settings → Editor → Smart lists** is on, which is the default. The numbers now stay as they are.
 
 **What to do:** If you pseudonymized notes while they were open, run **Pseudonymize this note** on them once more, or **Pseudonymize folder** for many notes. A note without plain text stays as it is.
+
+**Notes changed by 0.7.2 or earlier:** If a note has lines that start with a number and a full stop, for example dates, check these numbers. They may have changed if the note was open. The plugin cannot repair them. The old numbers are only in an earlier version of the note, for example in a backup or in the core plugin **File recovery**.
 
 ### Known limits
 

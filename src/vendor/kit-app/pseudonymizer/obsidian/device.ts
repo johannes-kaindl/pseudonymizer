@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/obsidian/device.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { App } from "obsidian";
 import { DEVICE_KEY_PREFIX } from "../core/constants";
 import { visibleVaultPath } from "../../../kit/visible-path";

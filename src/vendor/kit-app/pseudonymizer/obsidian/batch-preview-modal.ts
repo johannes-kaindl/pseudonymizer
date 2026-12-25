@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/obsidian/batch-preview-modal.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Vorschau eines Laufs (Spec pseudonymisierung-im-stapel §4 Schritt 4): Plan-Karte mit Gruppen (Kit `plan-card`), der Pflichttext zu Klartext-Resten, je Notiz auf Wunsch der Unterschied (nur Anzeige).
 // Pfade sind hier Daten für das Fenster; sie gehen in keine Meldung. Das Fenster schreibt nichts.
 import { ButtonComponent, Modal, Notice } from "obsidian";

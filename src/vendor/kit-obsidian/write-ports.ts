@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/obsidian/write-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/obsidian/write-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: 3d-codeblocks `src/obsidian/write-ports.ts` (gehoben 2026-11-02, nur der Import auf
 // `../pure/block-writer` ist angepasst).
 // Die Obsidian-Seite der Schreib-Ports aus `block-writer.ts`. Bewusst winzig:
@@ -57,6 +57,17 @@ export function noteNotUtf8Text(path: string): string {
     : `“${name}” is not saved as UTF-8; nothing was written, because its special characters would be lost. Save the file as UTF-8 in another editor.`;
 }
 
+/** Die Meldung, wenn der Editor nach dem Schreiben nicht den geplanten Text trägt (`changed`: auch nicht mehr den alten); in der Sprache des Plugins, mit dem Namen der Notiz. */
+export function noteAlteredText(path: string, changed: boolean): string {
+  const name = noteName(path);
+  if (getLang() === "de") return changed
+    ? `„${name}“ ist geändert, aber anders als geplant, vielleicht hat ein anderes Plugin mitgeschrieben. Sieh in der Notiz nach, oder mach die Änderung rückgängig.`
+    : `„${name}“ ist nicht geändert: Der Editor hat die Änderung abgelehnt, vielleicht wegen eines anderen Plugins.`;
+  return changed
+    ? `“${name}” was changed, but not as intended; another plugin may have added something. Check the note, or undo the change.`
+    : `“${name}” was not changed: the editor refused the change, possibly because of another plugin.`;
+}
+
 const viewsOf = (app: App, path: string, editor: EditorHandle): MarkdownView[] => app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view)
   .filter((view): view is MarkdownView => view instanceof MarkdownView && view.file?.path === path && view.editor === editor);
 
@@ -75,9 +86,11 @@ export function obsidianWritePorts(app: App): WritePorts {
     busyText: noteBusyText,
     isUtf8: async (path) => strictText(await app.vault.adapter.readBinary(path)) !== null,
     notUtf8Text: noteNotUtf8Text,
+    alteredText: noteAlteredText,
     async save(path, editor): Promise<void> {
       for (const view of viewsOf(app, path, editor)) await saveSeen(app, view);
     },
+    inView: (path, editor) => viewsOf(app, path, editor).length > 0,
     // Wie `saveFrontmatter` in Obsidian: `setViewData` geht am Filter des Editors vorbei und zieht die Anzeige der Eigenschaften nach; für ungesichert hält es die Notiz erst mit `requestSave`.
     setText(path, editor, text): void {
       for (const view of viewsOf(app, path, editor)) { view.setViewData(text, false); view.requestSave(); }

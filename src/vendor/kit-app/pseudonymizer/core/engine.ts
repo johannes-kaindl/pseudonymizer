@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/core/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/apps/pseudonymizer/core/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { ApiError as PseudonymizerApiError, RestoreResult, TransformRequest, TransformResult } from "../../../kit/pseudonymizer-source";
 import type { PluginState } from "./status";
 import type { Mark } from "./transform";

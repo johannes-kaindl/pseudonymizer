@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/pure/note-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/pure/note-edit.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Herkunft: vault-rag `src/note_edit.ts` (Welle 34, Minion rag2; Wunsch ans Kit über das Bibliothek-Gate), aufgenommen in Welle 35. Gegenüber der Vorlage geändert, jeweils mit Grund:
 // (1) Ergebnis mit `changed`, `via`, `persisted` und dem gefangenen Fehler (Z5), (2) ein Wurf von `decide` lehnt das Promise ab, auf beiden Wegen (Z6; die Vorlage meldete ihn auf dem
 // Vault-Weg als `not-found`), (3) Optionen statt einer Zahl, mit einsetzbarem Zeitgeber, (4) `swapNote` vergleicht ohne BOM und mit `\r\n` als `\n` und schreibt in den Zeilenenden der Notiz
@@ -42,6 +42,11 @@
 // - **Vom Editor verworfen (Z12, 0.171.0).** Stehen die Eigenschaften als Block über dem Text (jede Einstellung außer „Quelltext“), verwirft Obsidian eine Änderung an ihnen ohne Meldung, wenn die
 //   Schreibmarke danach nicht hinter ihrem alten Ende läge. Das trifft jedes Kürzen der Eigenschaften, solange die Marke am Anfang des Textes steht, also auch in einer eben geöffneten Notiz (gelesen und
 //   gemessen in 1.16.2, Welle 50). Trägt der Editor nach dem Schreiben noch den alten Text, setzt `ports.setText` den neuen über die Ansicht, wie Obsidians eigenes Eigenschaften-Feld.
+// - **Nur, was `decide` wollte (Z14, 0.171.0).** Bei „Intelligente Listen“ (ab Werk an) zählt Obsidian nach jeder Änderung die nummerierten Zeilen in und direkt hinter ihr neu: Aus „3. Oktober / 5. Oktober /
+//   24. Dezember“ wurde „3. / 4. / 5.“, mit gemeldetem Erfolg (gemessen in 1.16.2, Welle 50). Der Editorweg schreibt deshalb mit dem Anlass `set`, wie Obsidian selbst, wenn es einen Text von der Platte in die Ansicht
+//   setzt: Dann schreiben Obsidians eigene Filter (Listen, Eigenschaften, Tabellen) nicht mit; die fremder Plugins laufen weiter. Obsidian hält so eine Änderung für gesichert, deshalb folgt immer `ports.setText`,
+//   das die Ansicht zum Sichern vormerkt. In einem Editor ohne Markdown-Blatt (Canvas-Karte) gibt es das nicht, dort sicherte niemand; da steht der Anlass `input.renumber`, der nur das Neuzählen abschaltet.
+//   Trägt der Editor danach nicht genau den geplanten Text, ist das Ergebnis `write-failed` mit `NoteAlteredError`: Ein anderes Plugin hat mitgeschrieben (`changed`, die Notiz ist verändert) oder abgelehnt.
 // - **Schreibmarke im geänderten Eigenschaften-Feld (Z13, 0.171.0).** Obsidian zeichnet ein Feld mit der Schreibmarke nicht neu und sichert beim Verlassen, was darin steht: Der alte Wert kam nach gemeldetem Erfolg
 //   zurück, auch ohne Getipptes und genauso bei `vault.process` (gemessen in 1.16.2, Welle 50). `ports.leaveField` verlässt es vorher, der Schreiber beginnt von vorn, und `decide` sieht auch, was dort getippt war
 //   und noch nicht bestätigt; `decide` kann also mehrmals laufen. Über den Editor nur, wenn sich genau dieses Feld ändert; ohne Editor (Lesemodus) jedes, weil `decide` dort erst im Schreiben rechnet.
@@ -120,6 +125,17 @@ export class NoteNotUtf8Error extends Error {
   }
 }
 
+/** Nach dem Schreiben trägt der Editor nicht den geplanten Text (Z14). `changed`: Er trägt auch nicht mehr den alten, jemand hat mitgeschrieben; wer den Befehl dann wiederholt, schreibt Angehängtes doppelt. Sonst
+ *  hat der Editor die Änderung abgelehnt, und die Notiz ist, wie sie war. */
+export class NoteAlteredError extends Error {
+  constructor(readonly path: string, readonly changed: boolean, message = changed
+    ? `${path} was changed, but not as intended. Check the note, or undo the change.`
+    : `${path} was not changed: the editor refused the change.`) {
+    super(message);
+    this.name = "NoteAlteredError";
+  }
+}
+
 export type SwapResult =
   | { kind: "swapped"; via: "editor" | "vault"; persisted: boolean }
   | { kind: "same" }
@@ -137,9 +153,14 @@ function posAt(text: string, offset: number): { line: number; ch: number } {
 const isHigh = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
 const isLow = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
 
+/** Der Anlass (`userEvent`), mit dem der Editorweg schreibt (Z14), an dieser einen Stelle. Beide Namen stehen nicht in Obsidians Doku, sie sind in `app.js` 1.16.2 gelesen: `set` trägt dort eine Änderung aus
+ *  `setViewData` (Text von der Platte), `input.renumber` Obsidians eigenes Neuzählen der Listen; auf beide zählt der Filter der Listen nicht neu. Kennt eine Fassung sie nicht mehr, zählt sie wieder, und der
+ *  Vergleich nach dem Schreiben macht daraus einen Fehler statt eines falschen Erfolgs. */
+const ORIGIN = { view: "set", elsewhere: "input.renumber" } as const;
+
 /** Ersetzt im Editor nur die Spanne, in der `cur` und `next` sich unterscheiden: Cursor, Auswahl und Undo-Verlauf der übrigen Notiz bleiben. Die Grenzen
  *  liegen nie mitten in einem Surrogatpaar (ein `replaceRange` dorthin zerrisse das Zeichen). */
-function replaceDiff(editor: EditorHandle, cur: string, next: string): void {
+function replaceDiff(editor: EditorHandle, cur: string, next: string, origin: string): void {
   let a = 0;
   const max = Math.min(cur.length, next.length);
   while (a < max && cur.charCodeAt(a) === next.charCodeAt(a)) a++;
@@ -149,8 +170,11 @@ function replaceDiff(editor: EditorHandle, cur: string, next: string): void {
   while (b < max - a && cur.charCodeAt(cur.length - 1 - b) === next.charCodeAt(next.length - 1 - b)) b++;
   // Der gemeinsame Schluss beginnt mit dem niedrigen Teil eines Paars, dessen hoher Teil in der Spanne liegt.
   if (b > 0 && isLow(cur.charCodeAt(cur.length - b))) b--;
-  editor.replaceRange(next.slice(a, next.length - b), posAt(cur, a), posAt(cur, cur.length - b));
+  editor.replaceRange(next.slice(a, next.length - b), posAt(cur, a), posAt(cur, cur.length - b), origin);
 }
+
+/** Trägt der Editor `next`? Er führt jedes Zeilenende als `\n`, auch ein einzelnes `\r`. */
+const carries = (editor: EditorHandle, next: string): boolean => plainNoteText(editor.getValue()) === plainNoteText(next).replace(/\r/g, "\n");
 
 /** Vergleichsform eines Notiztexts: ohne führenden BOM, `\r\n` als `\n`. So führt ihn der Quell-Editor, und so speichert Obsidian eine dort offene Notiz. */
 export function plainNoteText(text: string): string { return (text.startsWith(BOM) ? text.slice(1) : text).replace(/\r\n/g, "\n"); }
@@ -280,8 +304,13 @@ async function editIn<T>(ports: WritePorts, path: string, decide: (text: string)
     if (!utf8 && source.text.includes(REPLACED)) return (await foreignBytes(ports, path)) ?? editIn(ports, path, decide, opts, true);
     if (leaving(ports, path, source.text, d.next)) return editIn(ports, path, decide, opts, utf8);
     try {
-      replaceDiff(source.editor, source.text, d.next);
-      if (ports.setText !== undefined && source.editor.getValue() === source.text) ports.setText(path, source.editor, d.next);
+      const inView = ports.setText !== undefined && ports.inView?.(path, source.editor) === true;
+      replaceDiff(source.editor, source.text, d.next, inView ? ORIGIN.view : ORIGIN.elsewhere);
+      if (inView || !carries(source.editor, d.next)) ports.setText?.(path, source.editor, d.next);
+      if (!carries(source.editor, d.next)) {
+        const changed = !carries(source.editor, source.text);
+        return { kind: "error", reason: "write-failed", error: new NoteAlteredError(path, changed, ports.alteredText?.(path, changed)) };
+      }
     } catch (error) { return { kind: "error", reason: "write-failed", error }; }
     const wait = opts.persistWaitMs ?? DEFAULT_PERSIST_WAIT_MS;
     const saved = saving(ports, path, source.editor);

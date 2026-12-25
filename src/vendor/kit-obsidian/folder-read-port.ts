@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.5, src/obsidian/folder-read-port.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.6, src/obsidian/folder-read-port.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Einen Ordner außerhalb des Vaults lesen, ohne ihn verlassen zu können (Welle 47, D21). Nur Desktop. Vorlage: docs-mirror `obsidian/source-fs.ts` `createSourcePort` und `real-paths.ts`.
 // Schranken (jede wirft):
 //  - Die Wurzel ist absolut; sie darf selbst ein Symlink sein (der Nutzer hat sie gewählt) und wird mit `realpath` aufgelöst.
