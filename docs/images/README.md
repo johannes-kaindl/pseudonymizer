@@ -4,7 +4,7 @@ This folder holds the images that `README.md` and `README.de.md` embed. This fil
 
 ## Status
 
-State 2026-11-19: all four images are recorded (`hero.png`, `review.png`, `persons.png`, `devices.png`), looked at one by one. The theme is the light default (`moonstone`), set by the fixture. The status bar is cropped out of the images that would show it. Not shown on purpose: the phone (Live Preview with cursor and keyboard on the phone is not measured yet) and the setup dialog with the recovery code (a real code would show; the dialog is described in the README).
+State 2026-12-25: all four images are recorded (`hero.png`, `review.png`, `persons.png`, `devices.png`) with the code of 0.7.3 on Obsidian 1.16.2, looked at one by one. The theme is the light default (`moonstone`), set by the fixture. The status bar is cropped out of the images that would show it. Not shown on purpose: the phone (the reading view, *Pseudonymize this note* and the review window are measured on an iPhone with 0.7.3, Live Preview with cursor and keyboard is not) and the setup dialog with the recovery code (a real code would show; the dialog is described in the README).
 
 ## Recipe
 
@@ -16,8 +16,8 @@ State 2026-11-19: all four images are recorded (`hero.png`, `review.png`, `perso
 |---|---|---|---|
 | `hero.png` | hero | `README.md`, `README.de.md` (head) | The note *Call notes* twice side by side: on the left source mode with the placeholders (`Person_…`), on the right the reading view with the plain text (`Max Mustermann`, a phone number, a mail address, `Anna Probe`), each with the dotted underline. No inline title, no status bar. |
 | `review.png` | feature | `README.md`, `README.de.md` (Usage, Pseudonymize) | The review window of an interactive `transform`: the summary line, one card for the name with two places and one for the phone number, the three ways (Replace, Keep here, Always keep), *Belongs to*, Cancel and the primary button. |
-| `persons.png` | feature | `README.md`, `README.de.md` (Usage, Persons and devices) | The tab *Persons* with the search field and one opened entry (Anna Probe): each value with its field, its plain text and its placeholder, *Detach value*, *Merge with another entry* and *Forget*. |
-| `devices.png` | feature | `README.md`, `README.de.md` (Usage, Persons and devices) | The tab *Devices and keys*: the name of this device, two device files both *Read*, the key section with the saved recovery code and the buttons *Show recovery code*, *Replace key*, *Forget a person*. |
+| `persons.png` | feature | `README.md`, `README.de.md` (Usage, Persons and devices) | The four tabs *Persons*, *Exceptions*, *Devices and keys* and *Actions*, *Persons* selected, with the search field and one opened entry (Anna Probe): each value with its field, its plain text and its placeholder, *Detach value*, *Merge with another entry* and *Forget*. |
+| `devices.png` | feature | `README.md`, `README.de.md` (Usage, Persons and devices) | The same four tabs, *Devices and keys* selected: the name of this device, two device files both *Read*, the key section with the saved recovery code and the buttons *Show recovery code*, *Replace key*, *Forget a person*. |
 
 ## Conventions
 
