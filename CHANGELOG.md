@@ -17,7 +17,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 **What to do:** If you pseudonymized notes while they were open, run **Pseudonymize this note** on them once more, or **Pseudonymize folder** for many notes. A note without plain text stays as it is.
 
-**Notes changed by 0.7.2 or earlier:** If a note has lines that start with a number and a full stop, for example dates, check these numbers. They may have changed if the note was open. The plugin cannot repair them. The old numbers are only in an earlier version of the note, for example in a backup or in the core plugin **File recovery**.
+**Notes changed by 0.7.2 or earlier:** If a note has lines that start with a number and a full stop, for example dates, check these numbers. They may have changed if the note was open. The plugin does not repair them on its own:
+
+- After a folder or vault run: run **Restore run** and choose the run. The window lists the note as "changed since"; tick it. The note is then exactly as it was before the run, with its plain text and without anything you changed in it since. Pseudonymize it again afterwards. This works as long as the run is still in the list.
+- After **Pseudonymize this note** or **Pseudonymize selection**: the old numbers are only in an earlier version of the note, for example in a backup or in the core plugin **File recovery**.
 
 ### Known limits
 
