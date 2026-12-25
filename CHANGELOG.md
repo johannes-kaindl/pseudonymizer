@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected.
 - Known names between underscores (`_Erika Muster_`) and names whose accented letters are stored as a base letter plus a mark are now replaced.
 - A known name that starts or ends with another character than a letter or a digit, for example in quotation marks or with an addition in brackets, is now replaced in the text. If it has at least two words, it is also found without these characters. A single word such as `(Team)` is replaced only as it stands.
+- **Copy with plain text** now puts names only into visible text. Where that is not certain, the placeholder stays, and the message says how many stayed.
 - In a file name with several mail addresses, one of them could stay as plain text. Each address is replaced now.
 - Import no longer treats texts that differ only in a link to another note as already present.
 - If a note is not saved as UTF-8, the message of **Pseudonymize this note** and **Pseudonymize selection** now names the note, the reason and what to do.
@@ -35,7 +36,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Known limits
 
-- If you keep typing in a table cell while a command or a run replaces a name in that very cell, Obsidian closes the cell, and what you type is lost until you click into the note again. Click out of the table before you pseudonymize.
+- If you keep typing without a pause while a name is being replaced, the plugin can report that nothing was replaced. The name is still there then; run the command again.
+- If the same note is open in two windows and you type in tables in both, a table bar can get lost in rare cases when a name is replaced.
+- In an open canvas card, replacing text at the end of the line directly above a table can add an empty line before the table and report that the note could not be written, although the text was replaced.
 
 **Before you go back to 0.7.3 or earlier:** If you replaced the key with 0.8.0, the older version is locked on that device until you enter the current recovery code.
 
