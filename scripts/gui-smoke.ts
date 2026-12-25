@@ -2026,10 +2026,12 @@ async function main(): Promise<void> {
     `, 8000, 200) : null;
     await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:pseudonymize-note`)}); return true;`);
     // Nach NA3 kennt die Tabelle Berta und ihre Adresse: gibt es nichts Neues zu fragen, schreibt der Befehl ohne Prüffenster; kommt eines, wird es bestätigt.
-    const na7fenster = na7offen ? await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal") ? true : null;`, 4000, 250) : null;
+    // Beides zugleich beobachten: Ohne Prüffenster kommt die Meldung sofort und ist weg, bevor die Frist für das Fenster abläuft (Lauf vom 2026-12-25).
+    const na7erst = na7offen ? await pollUntil<string>(cdp, `if (document.querySelector(".modal.pseu-review-modal")) return "fenster"; ${NOTICE_MIT("left unchanged")}`, 6000, 150) : null;
+    const na7fenster = na7erst === "fenster";
     const na7apply = na7fenster ? await clickReal(cdp, LETZTER_KNOPF) : false;
     const na7text = na7offen ? await pollUntil<string>(cdp, PLATTE_GEAENDERT(NA7, "Hallo Berta Beispiel, schreib"), 10_000, 250) : null;
-    const na7notice = na7text !== null ? await pollUntil<string>(cdp, NOTICE_MIT("left unchanged"), 5000, 200) : null;
+    const na7notice = na7erst !== null && !na7fenster ? na7erst : na7text !== null ? await pollUntil<string>(cdp, NOTICE_MIT("left unchanged"), 5000, 200) : null;
     const na7zeilen = ["title: Berta Beispiel", "  und Erika Musterfrau", "people:", "  - name: Berta Beispiel", "    role: Kassenwart", "  - Erika", "author: Berta Beispiel # Chefin"];
     const na7behalten = na7text !== null && na7zeilen.every((z) => (na7text as string).split("\n").includes(z));
     record("NA7 Eigenschaften, die der Kit-Leser nicht ganz liest (Fortsetzungszeile, Liste von Abbildungen, Kommentar im Wert): Obsidians Frontmatter-Auswertung des gelesenen Texts (computeMetadataAsync) liefert für die flachen Werte genau den gelesenen Wert und für die anderen etwas anderes, der Befehl lässt diese byte-gleich und meldet ihre Namen, Frontmatter-Zeilen gehen nicht verloren, der Rest wird pseudonymisiert",
@@ -2742,7 +2744,7 @@ async function main(): Promise<void> {
         const geschlossen = platte(rel);
         await cdp.evaluate(LEGE_NOTIZ_AN(nieOffen, `Konto: ${N1} Ende\n`));
         // Der Lauf über den Ordner, Fenster wie in BV; er fragt nichts, die Vorschau nennt die Notiz.
-        const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
+        const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? ${GEZEIGT}(m) : null;`; // Pfade stehen in einem Shadow Root, `textContent` lässt sie aus.
         const ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((e) => e.textContent.trim() === ${q(LAUF_ORDNER)}) || null)`;
         await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:replace-ids-folder`)}); return true;`);
         const wahl = await pollUntil<boolean>(cdp, `return ${ZEILE} ? true : null;`, TIPP_FRIST, 150);
@@ -2754,7 +2756,7 @@ async function main(): Promise<void> {
         const schreiben = gefunden ? await klickeKnopf(cdp, "Write 1 note") : false;
         const nachher = schreiben ? await warteAuf(() => platte(nieOffen), (t) => maskiert(t) === "Konto: <PH> Ende\n") : platte(nieOffen);
         return { ok: maskiert(geschlossen) === "Konto: <PH> Ende\n" && gefunden && maskiert(nachher) === "Konto: <PH> Ende\n",
-          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Vorschau nennt nur die andere Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
+          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Eingrenzen da=${filter !== null}, Vorschau=${vorschau === null ? "keine" : kurz(vorschau.slice(0, 300))}, nennt nur die andere Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
       });
 
       await tippPunkt(PUNKTE_NEU.t10, [N1], async () => {
