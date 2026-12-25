@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.3] — 2026-12-25
+
 ### Fixed
 
 - Plain text could stay in a note although the plugin reported it as replaced. This affects every version since 0.1.0, in a note that was open while it was pseudonymized:
