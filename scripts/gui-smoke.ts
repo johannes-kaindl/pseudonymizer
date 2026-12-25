@@ -2744,7 +2744,7 @@ async function main(): Promise<void> {
         const geschlossen = platte(rel);
         await cdp.evaluate(LEGE_NOTIZ_AN(nieOffen, `Konto: ${N1} Ende\n`));
         // Der Lauf über den Ordner, Fenster wie in BV; er fragt nichts, die Vorschau nennt die Notiz.
-        const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? ${GEZEIGT}(m) : null;`; // Pfade stehen in einem Shadow Root, `textContent` lässt sie aus.
+        const TITEL = (t: string): string => `const m = Array.from(document.querySelectorAll(".modal")).pop(); const h = m ? m.querySelector(".modal-title") : null; return h && h.textContent.trim() === ${q(t)} ? m.textContent : null;`;
         const ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((e) => e.textContent.trim() === ${q(LAUF_ORDNER)}) || null)`;
         await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:replace-ids-folder`)}); return true;`);
         const wahl = await pollUntil<boolean>(cdp, `return ${ZEILE} ? true : null;`, TIPP_FRIST, 150);
@@ -2752,11 +2752,13 @@ async function main(): Promise<void> {
         const filter = gewaehlt ? await pollUntil<string>(cdp, TITEL("Narrow the run"), TIPP_FRIST, 150) : null;
         const geprueft = filter ? await klickeKnopf(cdp, "Check") : false;
         const vorschau = geprueft ? await pollUntil<string>(cdp, TITEL("Preview of the run"), TIPP_FRIST, 150) : null;
-        const gefunden = vorschau !== null && vorschau.includes(nieOffen) && !vorschau.includes(rel) && vorschau.includes("1 note will be changed");
+        // Je Gruppe die Pfade: Die schon ersetzte Notiz steht unter „Unchanged“, geändert wird nur die andere.
+        const gruppen = vorschau === null ? null : await cdp.evaluate<Record<string, string[]>>(`return Object.fromEntries(Array.from(document.querySelectorAll(".modal details.okit-plan-group")).map((d) => [d.querySelector("summary").getAttribute("data-okit-plan-group"), Array.from(d.querySelectorAll(".okit-plan-label")).map((e) => ${GEZEIGT}(e))]));`);
+        const gefunden = gruppen !== null && (gruppen["change"] ?? []).join() === nieOffen && (gruppen["unchanged"] ?? []).includes(rel) && vorschau!.includes("1 note will be changed");
         const schreiben = gefunden ? await klickeKnopf(cdp, "Write 1 note") : false;
         const nachher = schreiben ? await warteAuf(() => platte(nieOffen), (t) => maskiert(t) === "Konto: <PH> Ende\n") : platte(nieOffen);
         return { ok: maskiert(geschlossen) === "Konto: <PH> Ende\n" && gefunden && maskiert(nachher) === "Konto: <PH> Ende\n",
-          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Eingrenzen da=${filter !== null}, Vorschau=${vorschau === null ? "keine" : kurz(vorschau.slice(0, 300))}, nennt nur die andere Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
+          detail: `geschlossen ${abstand} ms nach der letzten Änderung, Datei danach=${kurz(geschlossen)}; Ordner gewählt=${gewaehlt}, Eingrenzen da=${filter !== null}, Gruppen der Vorschau=${q(gruppen)}, geändert wird nur die andere Notiz=${gefunden}, geschrieben=${schreiben}, Datei nach dem Lauf=${kurz(nachher)}` };
       });
 
       await tippPunkt(PUNKTE_NEU.t10, [N1], async () => {
