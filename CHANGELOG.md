@@ -10,26 +10,26 @@ All notable changes to this project are documented here. The format follows [Kee
 - CLI command pseudonymizer:check-ids lists notes with identification numbers in plain text (path and count only).
 - Create or extend a contact in Calendar & Contact Notes from a person in the review window, with preview and confirmation.
 - Optional check of folder and vault runs and of imports with a local model (off by default, desktop only, every finding needs your decision, note text never follows a redirect to another server or port).
-- Folder and vault runs suggest misspelled variants of names you already know. Each one needs your decision.
+- Folder and vault runs suggest misspellings of names that are already in the table, marked *similar to …*. Each one needs your decision.
 - Marks that only partly apply are listed in the import preview and can be removed.
 - After a folder run or an import, a window lists the notes and files that are not done, with the reason. They keep their name, do not count as imported and come up again next time.
 
 ### Changed
 
-- The key is now stored per vault in the keychain of your device. Two vaults on one device no longer share an entry. The plugin takes over the existing entry on its own; you do not have to enter the recovery code.
+- The key is now stored under an ID of its own for each vault. On a phone, two vaults with the plugin shared one entry before. The plugin takes over the existing entry on its own; you do not have to enter the recovery code.
 - If a value touches a letter or a digit, for example an IBAN with the BIC right behind it, a space is added next to the placeholder, so that the plugin finds it again. The preview and the result name these places. The space stays when the plain text is restored. Where a space would break something, for example in the property `tags`, the value stays and the place is named. In file names it is a hyphen.
 
 ### Fixed
 
 - IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected.
-- Known names between underscores (`_Erika Muster_`) and names with letters stored in decomposed form, as macOS writes them in file names, are now replaced.
+- Known names between underscores (`_Erika Muster_`) and names whose accented letters are stored as a base letter plus a mark are now replaced.
 - A known name that starts or ends with another character than a letter or a digit, for example in quotation marks or with an addition in brackets, is now replaced in the text. If it has at least two words, it is also found without these characters. A single word such as `(Team)` is replaced only as it stands.
 - In a file name with several mail addresses, one of them could stay as plain text. Each address is replaced now.
 - Import no longer treats texts that differ only in a link to another note as already present.
 - If a note is not saved as UTF-8, the message of **Pseudonymize this note** and **Pseudonymize selection** now names the note, the reason and what to do.
 - A note whose last input cannot be saved is named in the preview of a folder run and left out. If that happens after the preview, the run stops before the first note is changed and says so.
 - Right after the start of Obsidian, other plugins are told to wait until the plugin has read its table. Until now it could count as not set up for a moment.
-- If the settings file `data.json` cannot be read at the start, the plugin no longer replaces it with default values.
+- If the settings file `data.json` cannot be read when Obsidian starts, the plugin does not start, and a notice says so and what you can do. Until now it went on with default settings and overwrote the file with the next change of a setting.
 
 **Before you go back to 0.7.3 or earlier:** If you replaced the key with 0.8.0, the older version is locked on that device until you enter the current recovery code.
 
