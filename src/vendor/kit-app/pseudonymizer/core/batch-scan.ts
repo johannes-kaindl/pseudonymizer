@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/core/batch-scan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/core/batch-scan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Sammeln und Entscheiden für einen Lauf über viele Notizen (Spec pseudonymisierung-im-stapel §4 Schritte 2 und 3). Rein: kein `obsidian`-Import, nichts wird geschrieben.
 // Die offenen Funde aller Notizen werden je WERT vereinigt (`candidateKey`): eine Karte, eine Antwort. Die Antworten gehen als EINE neue Tabelle in EIN `persist`.
 import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";

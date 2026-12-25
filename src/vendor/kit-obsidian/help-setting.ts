@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/obsidian/help-setting.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/obsidian/help-setting.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Setting } from "obsidian";
 import type { SettingDefinitionRender } from "obsidian";
 

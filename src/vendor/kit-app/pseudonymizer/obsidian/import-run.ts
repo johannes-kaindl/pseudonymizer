@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.161.2, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.161.5, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Import von außerhalb des Vaults ohne Fenster (Spec pseudonymisierung-im-stapel §4 bis §6). Dieselbe Pipeline wie der Ordner-Lauf (`batch-run.ts`), nur Quelle und Schreiben sind andere: sammeln
 // (`collectImport`), entscheiden (`applyDecisions`), Vorschau (`previewImport`), schreiben (`writeImport`, versiegelter Lauf, zurückholbar über `batch-undo.ts`). Kein `obsidian`-Laufzeit-Import.
 //
@@ -21,7 +21,8 @@ import { withMovedNames } from "../../../kit/link-retarget";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
 import { checkPart, locateHeldPlaces } from "../../../kit/held-places";
 import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";
-import { plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
+import { plainNoteText, readNoteText, swappedText } from "../../../kit/note-edit";
+import { swapConfirmed } from "../../../kit/edit-confirmed";
 import { previewPseudonymizeBatch, pseudonymizeBatch, type PseudonymizeBatchStopReason, type PseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 import { startRunSnapshot, type RunHandle } from "../../../kit-obsidian/run-snapshot";
 import { strictText } from "../../../kit-obsidian/file-snapshot";
@@ -667,9 +668,10 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
       if (target.existing) {
         // Gesichert ist der Stand der Platte: weicht er vom gezeigten ab (ungespeicherte Eingabe im Editor), schriebe das Zurückholen einen anderen Stand, als hier stand.
         if (hashOf(run.secured().get(target.path) ?? "") !== hashOf(target.before)) { out.skipped += target.sources.length; continue; }
-        const swap = await swapNote(h.ports.notes, target.path, target.before, target.after);
+        const swap = await swapConfirmed(h.ports.notes, target.path, target.before, target.after);
         if (swap.kind === "stale") { out.skipped += target.sources.length; continue; }
-        if (swap.kind === "error") throw new Error("the note could not be written");
+        // Nicht auf der Platte heißt nicht geschrieben: Dort steht noch der alte Text.
+        if (swap.kind === "error" || !swap.persisted) throw new Error("the note could not be written");
         const expected = swappedText(run.secured().get(target.path) ?? target.before, target.after);
         const disk = await h.ports.notes.vault.read(target.path).catch(() => expected);
         left.set(target.path, plainNoteText(disk) === plainNoteText(expected) ? disk : expected);

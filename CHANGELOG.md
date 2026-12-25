@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Plain text could stay in a note although the plugin reported it as replaced. This affects every version since 0.1.0, in a note that was open while it was pseudonymized:
+  - A value in the properties was replaced by a shorter placeholder while the cursor was at the start of the text. Obsidian dropped the change without a message.
+  - The cursor was in the field of the property that was replaced, also when you ran the command from the command palette. When you left the field, Obsidian saved its old content again.
+  - Obsidian could not save the note, for example because the disk was full.
+  - The change could also be lost if you switched to another note right after the command, or if the same note was open in two panes.
+- The plugin now waits until Obsidian has loaded the note, saves the change at once and reports success only when the placeholder is in the file. If the note cannot be saved, **Pseudonymize this note** and **Pseudonymize selection** say so and name the note.
+- **Pseudonymize this note** and **Pseudonymize selection** no longer write to a note that is not saved as UTF-8. Until now they reported success, but every umlaut and other special character in the file was lost. The note now stays unchanged and still holds the plain text. The message is "The note could not be written." or, for a selection, "That did not work." Save the file as UTF-8 in another editor and run the command again. Folder and vault runs have always skipped such notes.
+
+**What to do:** If you pseudonymized notes while they were open, run **Pseudonymize this note** on them once more, or **Pseudonymize folder** for many notes. A note without plain text stays as it is.
+
+### Known limits
+
+- A folder or vault run and an import count a note that could not be saved as an error, but do not name it. If a run reports errors, make sure that Obsidian can save, close your open notes and run it again. While such a note stays open, a second run does not count it as an error any more, although the file still holds the plain text.
+- If the cursor is in the replaced property in the **File properties** view in the sidebar, Obsidian still saves the old value when you leave the field. Run the command with the cursor in the note.
+- If a letter or a digit touches a replaced number or address without a space, for example an IBAN with the BIC right behind it, the plugin does not recognize the placeholder there: it neither shows nor restores the value. The value is not lost. Put a space next to the placeholder, and it works again.
+- A known name that starts or ends with a character other than a letter, a digit or a full stop, for example a name in quotation marks or with an addition in brackets, is not found in a text.
+
 ## [0.7.2] — 2026-12-23
 
 ### Changed
