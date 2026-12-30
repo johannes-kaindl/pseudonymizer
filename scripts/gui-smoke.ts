@@ -5,7 +5,7 @@
  * die Sperre nach gelöschtem Schlüssel und die Code-Eingabe, dazu (Teil b) „Trotzdem einrichten“, Schlüssel ersetzen, Person vergessen (die Gerätedatei auf der Platte
  * wird mit dem Schlüssel im Treiber geöffnet und auf Klartext geprüft) und Gerät entfernen; seit Aufgabe 16 die Lesesicht (Einblenden, Umschalter, Sperren, Vergessen, Kopieren, Kopier-Befehle, Popout, Zug mit der Maus, PDF-Export). Live Preview folgt mit Aufgabe 17.
  *
- * Punkt NL (Anfragen nur an diesen Rechner): allein mit `--nur-nl` (Soll-Liste ist dann nur NL; mit `messlauf.sh`: `SMOKE_ARGS="--nur-nl"`). Noch nicht gefahren.
+ * Punkt NL (Anfragen nur an diesen Rechner): allein mit `--nur-nl` (Soll-Liste ist dann nur NL; mit `messlauf.sh`: `SMOKE_ARGS="--nur-nl"`).
  * NL muss mit dem vendorten obsidian-kit 0.172.0 (Commit c3bb247) rot sein, ab 0.173.0 (Plugin 0.8.0) grün.
  *
  * ## Zweitinstanz (eigenes Profil, eigener Port — NICHT die reguläre Instanz anfassen; `--port` ist Pflicht)
