@@ -4,7 +4,7 @@ This folder holds the images that `README.md` and `README.de.md` embed. This fil
 
 ## Status
 
-State 2026-12-25: the clip `hero-clip.webp` comes from clipwerk, and all four images are recorded (`hero.png`, `review.png`, `persons.png`, `devices.png`) with the code of 0.7.3 on Obsidian 1.16.2, looked at one by one. The theme is the light default (`moonstone`), set by the fixture. The status bar is cropped out of the images that would show it. Not shown on purpose: the phone (the reading view, *Pseudonymize this note* and the review window are measured on an iPhone with 0.7.3, Live Preview with cursor and keyboard is not) and the setup dialog with the recovery code (a real code would show; the dialog is described in the README).
+State 2026-12-30: all four images (`hero.png`, `review.png`, `persons.png`, `devices.png`) are recorded with the build that becomes 0.8.0 (commit `5aedb6b`, Obsidian 1.16.2), looked at one by one; `hero.png` and `review.png` came out byte-identical to the 0.7.3 recording, `persons.png` and `devices.png` show the new tab style and the view at sidebar width. The clip `hero-clip.webp` comes from clipwerk and still shows 0.7.3; the review window it shows is unchanged. The theme is the light default (`moonstone`), set by the fixture. The status bar is cropped out of the images that would show it. Not shown on purpose: the phone (the reading view, *Pseudonymize this note* and the review window are measured on an iPhone with 0.7.3, Live Preview with cursor and keyboard is not) and the setup dialog with the recovery code (a real code would show; the dialog is described in the README).
 
 ## Recipe
 
