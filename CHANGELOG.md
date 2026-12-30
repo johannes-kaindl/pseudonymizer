@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - While "Replace identification numbers without asking" is on, the identification numbers in the note you are editing are replaced shortly after you type, including those that were already there; Undo brings them back. A number typed just before you switch or close the note is replaced as well. A number in the table row you are typing in is replaced once you leave the cell. If a number cannot be replaced after three tries, the plugin names the note.
 - CLI command pseudonymizer:check-ids lists notes with identification numbers in plain text (path and count only).
 - Create or extend a contact in Calendar & Contact Notes from a person in the review window, with preview and confirmation.
-- Optional check of folder and vault runs and of imports with a local model (off by default, desktop only, every finding needs your decision, note text never follows a redirect to another server or port). If LLM Endpoint Manager offers model profiles, the profile of the model applies to this check.
+- Optional check of folder and vault runs and of imports with a local model (off by default, desktop only, every finding needs your decision, note text never follows a redirect to another server or port). If LLM Endpoint Manager offers model profiles, the profile of the model applies to this check. The plugin's own requests for the server type and the loaded models go only to an endpoint on this computer, also with the check off.
 - Folder and vault runs suggest misspellings of names that are already in the table, marked *similar to …*. Each one needs your decision.
 - Marks that only partly apply are listed in the import preview and can be removed.
 - After a folder run or an import, a window lists the notes and files that are not done, with the reason. They keep their name, do not count as imported and come up again next time.
@@ -22,7 +22,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- The plugin's own requests for the server type and the loaded models go only to an endpoint on this computer, also with the model check off, and follow no redirect to another address.
 - **Pseudonymize this note** says when properties were only partly checked, and names the places where a known name, a number of your table or an open finding stays. A number written another way, such as `KD/4711` for `KD-4711`, can still go unnoticed.
 - Your own patterns are also found between underscores used as emphasis.
 - **Keep here** and **Always keep** also hold in file names and in the check for remaining places when the value is written with hyphens. In a file name with hyphens instead of spaces, a double name you keep is not recognised.
