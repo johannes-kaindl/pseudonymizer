@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The plugin's own requests for the server type and the loaded models go only to an endpoint on this computer, also with the model check off, and follow no redirect to another address.
+- **Pseudonymize this note** says when properties were only partly checked, and names the places where a known name, a number of your table or an open finding stays. A number written another way, such as `KD/4711` for `KD-4711`, can still go unnoticed.
+- Your own patterns are also found between underscores used as emphasis.
+- **Keep here** and **Always keep** also hold in file names and in the check for remaining places when the value is written with hyphens. In a file name with hyphens instead of spaces, a double name you keep is not recognised.
 - IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected. An IBAN written with hyphens gets the same placeholder as the same IBAN with spaces.
 - Detection finds more: phone numbers in groups of two (`030 12 34 56`) or with a six-digit area code (`033056/75226`), and a phone number right behind an IBAN. A file number such as `202612/12345` is now taken for a phone number too. In text with written line breaks, such as JSON inside a note, a `\n` now separates two values.
 - A name behind a tab, as in a forwarded mail, is replaced as a whole; until now the first name could stay. In a greeting to two people, the title of the second one is no longer taken for a name.
