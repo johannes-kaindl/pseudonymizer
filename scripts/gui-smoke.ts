@@ -66,6 +66,10 @@ const PUNKTE_NEU = {
   nd: "ND Bekannter Umlaut-Name in zerlegter Schreibweise (NFD): im Notiztext ersetzt und im Dateinamen-Teil (API, `kind: filename`) ersetzt",
   uv: "UV `Name:_____Name` und `_Name_` im Frontmatter: ersetzt wird nur der Name, die Unterstriche bleiben, und der Rückweg stellt beide Notizen byte-gleich her",
   nv: "NV Ordner-Lauf, verschriebener bekannter Name (Tomas Schmitt zu Thomas Schmidt): die Karte zeigt „ähnlich wie“, kein Kästchen, Vorgabe „Nicht übernehmen“; ohne Wahl bleiben Datei und Tabelle, „Ersetzen“ ersetzt die Schreibung, Zurückholen stellt sie byte-gleich her; Bild selbst anzusehen",
+  hz: "HZ Bekannter Name mit direkt angehängter Hochzahl (Fußnote): ersetzt wird nur der Name, die Hochzahl bleibt, der Rückweg stellt die Notiz zeichengleich her",
+  sw: "SW Bekannter Name mit typografischem Apostroph und geschütztem Bindestrich: im Notiztext ersetzt und zeichengleich zurück, im Dateinamen-Teil (API, `kind: filename`) ersetzt",
+  zt: "ZT Diese Notiz pseudonymisieren, während eine Tabellenzelle der Live Preview offen ist: die Datei trägt den Platzhalter, die Meldung nennt die Ersetzung, kein „Nicht bestätigt“",
+  ir: "IR Prüffenster am Telefon (nachgestellt, oberer Rand 62 px): Titel und Kreuz beginnen unter dem Rand; Bild selbst anzusehen",
 } as const;
 
 const PUNKTE = [
@@ -147,6 +151,10 @@ const PUNKTE = [
   PUNKTE_NEU.us,
   PUNKTE_NEU.nd,
   PUNKTE_NEU.uv,
+  PUNKTE_NEU.hz,
+  PUNKTE_NEU.sw,
+  PUNKTE_NEU.zt,
+  PUNKTE_NEU.ir,
 ] as const;
 
 const bilanz = createBilanz({ punkte: PUNKTE });
@@ -2999,15 +3007,16 @@ async function main(): Promise<void> {
         // Unterstrich-Auszeichnung und zerlegte Schreibweise bei einem bekannten Umlaut-Namen.
         const UMLAUT = "Jürgen Müller";
         const ID_PH = "Person_[0-9a-z]{10}";
-        const umlautBekannt = async (): Promise<boolean> => {
-          const kennt = await cdp.evaluate<{ parts?: { value: string }[] } | null>(`return await ${P}.api.transform(${PRUEF_ANFRAGE(`Gestern kam ${UMLAUT} vorbei.`, "smoke-umlaut-probe", false)});`);
-          if (kennt?.parts?.[0] && !kennt.parts[0].value.includes(UMLAUT)) return true;
-          await cdp.evaluate(`void ${P}.api.transform(${PRUEF_ANFRAGE(`Hallo ${UMLAUT},\nbis bald.`, "smoke-umlaut", true)}); return true;`);
+        const nameBekannt = async (name: string, schluessel: string): Promise<boolean> => {
+          const kennt = await cdp.evaluate<{ parts?: { value: string }[] } | null>(`return await ${P}.api.transform(${PRUEF_ANFRAGE(`Gestern kam ${name} vorbei.`, `${schluessel}-probe`, false)});`);
+          if (kennt?.parts?.[0] && !kennt.parts[0].value.includes(name)) return true;
+          await cdp.evaluate(`void ${P}.api.transform(${PRUEF_ANFRAGE(`Hallo ${name},\nbis bald.`, schluessel, true)}); return true;`);
           const karte = await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal .okit-review-card") ? true : null;`, 10_000, 250);
           const ok = karte ? await clickReal(cdp, LETZTER_KNOPF) : false;
           await warte(2000);
           return ok;
         };
+        const umlautBekannt = (): Promise<boolean> => nameBekannt(UMLAUT, "smoke-umlaut");
         const restoreText = async (text: string): Promise<string> => (await cdp.evaluate<{ text?: string } | null>(`return ${P}.api.restore(${q(text)}, { caller: "gui-smoke" });`))?.text ?? "";
         const notizLauf = async (rel: string, inhalt: string): Promise<{ nachher: string; notice: string | null; fenster: boolean }> => {
           await clearNotices(cdp);
@@ -3055,6 +3064,79 @@ async function main(): Promise<void> {
           const fmOk = new RegExp(`^---\\ntitle: _${ID_PH}_\\n---\\nGestern sprach ${ID_PH} lange\\.\\n$`).test(b.nachher);
           const zurueck = [linieOk ? await restoreText(a.nachher) : "", fmOk ? await restoreText(b.nachher) : ""];
           return { ok: bekannt && linieOk && fmOk && zurueck[0] === linie && zurueck[1] === fm, detail: `bekannt=${bekannt}, Linie: Datei=${q(a.nachher)}, Notice=${q(a.notice)}; Frontmatter: Datei=${q(b.nachher)}, Notice=${q(b.notice)}; restore=${q(zurueck)}` };
+        });
+
+        await punkt(PUNKTE_NEU.hz, async () => {
+          const bekannt = await umlautBekannt();
+          const vorher = `Gestern sprach ${UMLAUT}¹ lange und ²${UMLAUT} auch.\n`;
+          const r = await notizLauf("Smoke-Hochzahl.md", vorher);
+          const form = new RegExp(`^Gestern sprach ${ID_PH}¹ lange und ²${ID_PH} auch\\.\\n$`).test(r.nachher);
+          const zurueck = form ? await restoreText(r.nachher) : "";
+          return { ok: bekannt && form && zurueck === vorher, detail: `bekannt=${bekannt}, Datei=${q(r.nachher)}, restore=${q(zurueck)}, Notice=${q(r.notice)}` };
+        });
+
+        await punkt(PUNKTE_NEU.sw, async () => {
+          // In der Tabelle steht die Schreibweise der Tastatur, im Text die typografische (U+2019, U+2011).
+          const bekannt = await nameBekannt("Anna-Lena O'Beispiel", "smoke-schreibweise");
+          const typo = "Anna\u2011Lena O\u2019Beispiel";
+          const vorher = `Gestern sprach ${typo} lange.\n`;
+          const r = await notizLauf("Smoke-Schreibweise.md", vorher);
+          const form = new RegExp(`^Gestern sprach ${ID_PH}(_\\d+)? lange\\.\\n$`).test(r.nachher);
+          const zurueck = form ? await restoreText(r.nachher) : "";
+          const name = await cdp.evaluate<{ parts?: { value: string }[] } | null>(`return await ${P}.api.transform(${q({ caller: "gui-smoke", documentKey: "smoke-schreibweise-name", interactive: false, parts: [{ id: "f", kind: "filename", value: `Protokoll ${typo}.md` }] })});`);
+          const neu = name?.parts?.[0]?.value ?? "";
+          const nameOk = new RegExp(`^Protokoll.${ID_PH}(_\\d+)?\\.md$`).test(neu);
+          return { ok: bekannt && form && zurueck === vorher && nameOk, detail: `bekannt=${bekannt}, Datei=${q(r.nachher)}, restore=${q(zurueck)}, Dateinamen-Teil=${q(neu || name)}, Notice=${q(r.notice)}` };
+        });
+
+        await punkt(PUNKTE_NEU.zt, async () => {
+          const bekannt = await umlautBekannt();
+          const rel = "Smoke-Zelle.md";
+          // Die Namensspalte ist breiter als ihr Inhalt: Obsidian richtet die Tabelle beim Sichern neu aus.
+          const vorher = `| Name                           | Stand  |\n| ------------------------------ | ------ |\n| ${UMLAUT}                  | offen  |\n| Max                            | fertig |\n\nEnde\n`;
+          await clearNotices(cdp);
+          await cdp.evaluate(LEGE_NOTIZ_AN(rel, vorher));
+          await warte(500);
+          const offen = await oeffneNotiz(cdp, rel, "source", 0, false);
+          const ZELLE = `(document.querySelectorAll('[data-pseu-smoke="${rel}"] .cm-table-widget tbody tr td')[1] || null)`;
+          const da = offen ? await pollUntil<boolean>(cdp, `return ${ZELLE} ? true : null;`, 8000, 250) : null;
+          const geklickt = da ? await clickReal(cdp, ZELLE) : false;
+          await warte(500);
+          const zelleOffen = await cdp.evaluate<boolean>(`return Boolean(document.querySelector('[data-pseu-smoke="${rel}"] .cm-table-widget .cm-editor'));`);
+          if (!geklickt || !zelleOffen) throw new Vorbedingung("keine Tabellenzelle zum Tippen offen");
+          await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:pseudonymize-note`)}); return true;`);
+          const fenster = Boolean(await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal") ? true : null;`, 3000, 250));
+          if (fenster) await clickReal(cdp, LETZTER_KNOPF);
+          const erfolg = await pollUntil<string>(cdp, NOTICE_MIT("Stelle(n) ersetzt"), 8000, 200);
+          await warte(2500);
+          const unbestaetigt = await cdp.evaluate<string | null>(NOTICE_MIT("Nicht bestätigt"));
+          const nachher = platte(rel);
+          const zeile = new RegExp(`^\\|\\s*${ID_PH}\\s*\\|\\s*offen\\s*\\|$`, "m").test(nachher);
+          return { ok: bekannt && zeile && !nachher.includes(UMLAUT) && erfolg !== null && unbestaetigt === null, detail: `bekannt=${bekannt}, Datei=${q(nachher)}, Erfolg=${q(erfolg)}, unbestätigt=${q(unbestaetigt)}` };
+        });
+
+        await punkt(PUNKTE_NEU.ir, async () => {
+          await clearNotices(cdp);
+          await cdp.evaluate(`void ${P}.api.transform(${PRUEF_ANFRAGE("Hallo Greta Randfeld,\nbis bald.", "smoke-rand", true)}); return true;`);
+          const karte = await pollUntil<boolean>(cdp, `return document.querySelector(".modal.pseu-review-modal .okit-review-card") ? true : null;`, 10_000, 250);
+          if (!karte) throw new Vorbedingung("das Prüffenster hat sich nicht geöffnet");
+          // Wie B5 nachgestellt (Klassen und 402 px); dazu der obere Rand eines iPhones mit Dynamic Island. Kein echtes Telefon.
+          try {
+            await cdp.evaluate(`document.body.classList.add("is-phone", "is-mobile"); document.body.style.setProperty("--safe-area-inset-top", "62px"); document.querySelector(".modal.pseu-review-modal").classList.add("pseu-review-full"); return true;`);
+            await setWindowSize(cdp, 402, 874);
+            await warte(800);
+            const lage = await cdp.evaluate<{ kreuz: number | null; titel: number | null }>(`
+              const m = document.querySelector(".modal.pseu-review-modal");
+              const oben = (sel) => { const e = m && Array.from(m.querySelectorAll(sel)).find((x) => x.getBoundingClientRect().height > 0); return e ? Math.round(e.getBoundingClientRect().top) : null; };
+              return { kreuz: oben(".modal-close-button, .modal-header-button"), titel: oben(".modal-title") };
+            `);
+            const bild = join(bilder, "pruefen-rand-402.png");
+            writeFileSync(bild, await capture(cdp, undefined, 1));
+            return { ok: lage.kreuz !== null && lage.kreuz >= 62 && lage.titel !== null && lage.titel >= 62, detail: `Kreuz oben=${q(lage.kreuz)}, Titel oben=${q(lage.titel)}, Rand=62, Bild=${bild}` };
+          } finally {
+            await cdp.evaluate(`document.body.classList.remove("is-phone", "is-mobile"); document.body.style.removeProperty("--safe-area-inset-top"); const m = document.querySelector(".modal.pseu-review-modal"); if (m) m.classList.remove("pseu-review-full"); return true;`);
+            await setWindowSize(cdp, 1200, 800);
+          }
         });
       } finally {
         await neuLaden(vorherSprache);

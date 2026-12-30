@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - While "Replace identification numbers without asking" is on, the identification numbers in the note you are editing are replaced shortly after you type, including those that were already there; Undo brings them back. A number typed just before you switch or close the note is replaced as well. A number in the table row you are typing in is replaced once you leave the cell. If a number cannot be replaced after three tries, the plugin names the note.
 - CLI command pseudonymizer:check-ids lists notes with identification numbers in plain text (path and count only).
 - Create or extend a contact in Calendar & Contact Notes from a person in the review window, with preview and confirmation.
-- Optional check of folder and vault runs and of imports with a local model (off by default, desktop only, every finding needs your decision, note text never follows a redirect to another server or port).
+- Optional check of folder and vault runs and of imports with a local model (off by default, desktop only, every finding needs your decision, note text never follows a redirect to another server or port). If LLM Endpoint Manager offers model profiles, the profile of the model applies to this check.
 - Folder and vault runs suggest misspellings of names that are already in the table, marked *similar to …*. Each one needs your decision.
 - Marks that only partly apply are listed in the import preview and can be removed.
 - After a folder run or an import, a window lists the notes and files that are not done, with the reason. They keep their name, do not count as imported and come up again next time.
@@ -17,14 +17,22 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - The key is now stored under an ID of its own for each vault. In Obsidian 1.15.1 for phones, two vaults with the plugin shared one entry. On an iPhone with Obsidian 1.16.2 each vault has its own; on Android this has not been measured. The plugin takes over the existing entry on its own; you do not have to enter the recovery code.
-- If a value touches a letter or a digit, for example an IBAN with the BIC right behind it, a space is added next to the placeholder, so that the plugin finds it again. The preview and the result name these places. The space stays when the plain text is restored. Where a space would break something, for example in the property `tags`, the value stays and the place is named. In file names it is a hyphen.
+- If a value touches a letter or a digit, for example an IBAN with the BIC right behind it, a space is added next to the placeholder, so that the plugin finds it again. The preview and the result name these places. Other plugins that use Pseudonymizer get the space only if they ask for it. The space stays when the plain text is restored. Where a space would break something, for example in the property `tags`, the value stays and the place is named. In file names it is a hyphen.
 - Text from an imported file always stays text in the note, your import template stays as it is. At rare places an invisible character is added; whoever copies such a passage copies it too. Files you imported with an earlier version are still recognized.
 
 ### Fixed
 
-- IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected.
+- IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected. An IBAN written with hyphens gets the same placeholder as the same IBAN with spaces.
+- Detection finds more: phone numbers in groups of two (`030 12 34 56`) or with a six-digit area code (`033056/75226`), and a phone number right behind an IBAN. A file number such as `202612/12345` is now taken for a phone number too.
+- A name behind a tab, as in a forwarded mail, is replaced as a whole; until now the first name could stay. In a greeting to two people, the title of the second one is no longer taken for a name.
 - Known names between underscores (`_Erika Muster_`) and names whose accented letters are stored as a base letter plus a mark are now replaced.
 - A known name that starts or ends with another character than a letter or a digit, for example in quotation marks or with an addition in brackets, is now replaced in the text. If it has at least two words, it is also found without these characters. A single word such as `(Team)` is replaced only as it stands.
+- A known name with a superscript number directly before or behind it, such as a footnote mark, is now replaced.
+- A known name is now also replaced if the text or the file name has a typographic apostrophe or a non-breaking hyphen where the table has the plain one, or the other way round. Restoring gives back the characters as they were.
+- **Pseudonymize this note** and **Pseudonymize selection** no longer report that a change in a table is not confirmed only because Obsidian lined up the columns while saving.
+- If the same note is open twice, for example in a second window, the view you are typing in is now saved first when the plugin writes. Until now an open table cell could close and what you typed afterwards was lost, or typed text appeared twice.
+- If the disk no longer answers while a note is saved, the plugin now reports after at most half a minute that it was not saved. Until now it could wait without end.
+- On the phone, the title and the close button of the review window no longer lie under the clock and the Dynamic Island.
 - **Copy with plain text** now puts names only into visible text. Where that is not certain, the placeholder stays, and the message says how many stayed.
 - In a file name with several mail addresses, one of them could stay as plain text. Each address is replaced now.
 - Import no longer treats texts that differ only in a link to another note as already present.
@@ -33,7 +41,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - If another plugin changes a note at the very moment Pseudonymizer writes to it, the message no longer says that the note was not replaced. It says that the note was changed, but not as planned, and asks you to check it. Folder runs and imports list the note with this reason and do not count it as done.
 - If the cursor is in the property to be replaced in the **File properties** view in the sidebar, nothing is written, and the message says what to do. Until now Obsidian saved the old value again when you left the field.
 - Right after the start of Obsidian, other plugins are told to wait until the plugin has read its table. Until now it could count as not set up for a moment.
-- If the settings file `data.json` cannot be read when Obsidian starts, the plugin does not start, and a notice says so and what you can do. Until now it went on with default settings and overwrote the file with the next change of a setting.
+- If the settings file `data.json` cannot be read when Obsidian starts, the plugin does not start, and a notice says so, what you can do and what starting over with default settings would cost. Until now it went on with default settings and overwrote the file with the next change of a setting.
 - If the key of a device is newer than the files in the vault, the view **Persons and devices** now names an older recovery code as the way out.
 
 ### Known limits
