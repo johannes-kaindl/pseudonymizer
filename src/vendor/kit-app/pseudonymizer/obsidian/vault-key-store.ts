@@ -1,5 +1,5 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/vault-key-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// Der Schlüssel dieses Geräts unter einer Kennung je Vault (Kit `secretIdWithin`): am Telefon liegt Obsidians Schlüsselbund für alle Vaults zusammen, eine feste Kennung teilten sich zwei Vaults.
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/vault-key-store.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// Der Schlüssel dieses Geräts unter einer Kennung je Vault (Kit `secretIdWithin`): Am Telefon lag Obsidians Schlüsselbund in 1.15.1 für alle Vaults zusammen, eine feste Kennung teilten sich zwei Vaults. Auf iOS mit 1.16.2 ist er je Vault getrennt; das Salz deckt beides ab (Belege in `secret-link`).
 // Zusagen: Ein Eintrag unter der früheren festen Kennung bleibt lesbar und wird erst abgelöst, wenn ein Schlüssel unter der neuen liegt und zurückgelesen ist. Gelöscht wird dabei nur ein
 // überholter Schlüssel der eigenen Kette (älterer Stand oder durch „Schlüssel ersetzen“ abgelöst), nie der eines anderen Vaults: sonst öffnete der alte Schlüssel weiter, was „Vergessen“ entfernt hat.
 // Der alte Eintrag fällt erst, wenn das neue Salz in data.json steht; scheitert das, wird das Salz im Speicher zurückgenommen und `settle` holt beides nach.

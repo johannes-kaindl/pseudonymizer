@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/import-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/import-ports.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Obsidian- und Desktop-Seite des Imports: der Quellordner außerhalb des Vaults (Kit `folder-read-port`, nur lesend, Node erst beim Aufruf) und das Anlegen der Notizen.
 import type { App } from "obsidian";
 import { createNote } from "../../../kit-obsidian/create-note";
@@ -17,7 +17,7 @@ export function obsidianImportPorts(app: App): ImportPorts {
     realPath: desktopRealPath,
     safeName: (name) => safeFileName(app, name, { caller: PSEUDONYMIZER_PLUGIN_ID }).name,
     async create(path, text) {
-      const made = await createNote(app, { folder: vaultDirname(path), name: noteName(path), content: text, caller: PSEUDONYMIZER_PLUGIN_ID, ifExists: "reject" });
+      const made = await createNote(app, { folder: vaultDirname(path), name: noteName(path), content: text, caller: PSEUDONYMIZER_PLUGIN_ID, ifExists: "reject", origin: "own" });
       if (!made.ok) throw new Error("the note could not be created");
       // Ein anderer Name als der gesicherte läge außerhalb des Lauf-Schnappschusses: dann gar nicht anlegen.
       if (made.path !== path) {

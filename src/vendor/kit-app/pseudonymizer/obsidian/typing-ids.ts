@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/typing-ids.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/typing-ids.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // „Kennnummern ohne Rückfrage ersetzen“ beim Tippen: nach einer kurzen Pause ersetzt das Plugin fertig getippte Kennnummern in der Notiz, die gerade bearbeitet wird, über den Editor (EINE `transaction`:
 // die Schreibmarke läuft mit, ein Rückgängig stellt alle Nummern wieder her). Nichts wird geschrieben, wenn die Einstellung aus ist, die Tabelle gesperrt oder nicht eingerichtet ist, ein Lauf läuft, die Notiz
 // mailstone gehört oder in einem ausgeschlossenen Ordner liegt. Klartext steht nur im Arbeitsspeicher; keine Meldung, keine Konsole.

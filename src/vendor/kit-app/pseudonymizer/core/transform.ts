@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -36,6 +36,9 @@
 //
 // Zeichen am Rand eines Namens (`„Zwirner Kestrel“`, `Kestrel!`): Der Wert wird gefunden, wie er dasteht. Ist er ohne den Rand sicher ein Name (`trimmedName`), gilt er auch so, und ein neuer Eintrag entsteht ohne
 // den Rand. Steht in der Tabelle schon ein Wert mit Rand, kommt er auf dem Rückweg mit seinem Rand zurück, auch wo der Name ohne ihn stand (wie bei Groß- und Kleinschreibung zählt die Schreibweise der Tabelle).
+//
+// Schreibweisen (`plainSpelling`): Ein typografischer Apostroph und ein geschützter Bindestrich werden in der SUCHE wie die einfachen Zeichen gelesen, der Schlüssel der Tabelle bleibt, wie er ist. Die genaue Schreibweise
+// geht vor. Nur ohne sie gilt der Eintrag der anderen (`spelling`), und `applyPlan` legt den Wortlaut als weiteren Wert in denselben Eintrag, damit der Rückweg zeichengleich ist. Nicht für Mail-Adressen.
 //
 // Benannte Lücken (Spec 8.4): Ein Dritter mitten im Satz ohne Anrede („die Kollegin Schmidt“) wird nicht gefunden. Wer in `keep` steht, wird nur geschützt, wenn er als eigene Fundstelle auftaucht
 // oder als Wort im Text steht; Einträge der Ausnahmeliste und „hier lassen“ sperren nur die Fundstelle, die sie selbst treffen. Eine Fundstelle in einem Wikilink-Ziel (`[[Max Mustermann]]`) bleibt stehen
@@ -103,7 +106,10 @@ export type CandidateKind = "person" | "organisation" | "mail" | "phone" | "addr
 export type Candidate = { value: string; kind: CandidateKind; partId: string; start: number; end: number; confidence: number; suggestedOwner: string | null; entity?: number; auto?: true };
 
 /** Eine geplante Ersetzung. `placeholder` ist der Text für einen bekannten Wert, `null` für einen offenen (dann hängt `candidate` daran). */
-export interface PlannedEdit { partId: string; start: number; end: number; value: string; field: PlaceholderField | null; kind: CandidateKind; placeholder: string | null; candidate: Candidate | null }
+export interface PlannedEdit { partId: string; start: number; end: number; value: string; field: PlaceholderField | null; kind: CandidateKind; placeholder: string | null; candidate: Candidate | null; spelling?: Spelling }
+
+/** Ein bekannter Wert in anderer Schreibweise: `base` steht in der Tabelle und hat `placeholder`; der Wortlaut der Stelle kommt in `applyPlan` in denselben Eintrag. `placeholder` und `candidate` der Stelle sind `null`. */
+export interface Spelling { base: string; placeholder: string }
 
 /** Ein Wert aus `entities`: `kept` (bleibt im Klartext), bekannt (`placeholder`) oder offen (`placeholder` `null`, Kandidat in `candidates`). `lead`, `tail`: Zeichen am Rand, die nicht zum Wert gehören und stehen bleiben. */
 export interface EntitySlot { value: string; field: PlaceholderField | null; kind: CandidateKind; kept: boolean; placeholder: string | null; lead?: string; tail?: string }
@@ -140,8 +146,10 @@ const SEPARATOR_PRIORITY = -1;
 const MAX_WORDS = 10;
 const MAX_FORM_LENGTH = 200;
 
-const WORD_CHAR = /[\p{L}\p{N}_]/u;
-const ALNUM = /[\p{L}\p{N}]/u;
+// Ohne `\p{No}` (Hochzahlen, Brüche): die Nummer einer Fußnote steht direkt hinter ihrem Wort und ist eine Grenze wie ein Satzzeichen. Dieselbe Regel, nach der `findPlaceholders` den Rand liest
+// (code-kit `pure/placeholder`, `wordRunsBefore` und `wordRunsAfter`): Was ersetzt wird, findet der Rückweg wieder.
+const WORD_CHAR = /[\p{L}\p{Nd}\p{Nl}_]/u;
+const ALNUM = /[\p{L}\p{Nd}\p{Nl}]/u;
 
 function codePointBefore(text: string, index: number): string | undefined {
   if (index <= 0) return undefined;
@@ -408,7 +416,7 @@ type ScanField = null | "address" | "mail";
 const SCAN_FIELDS: readonly ScanField[] = [null, "address", "mail"];
 
 /** `leads`, `tails`: Zeichen, mit denen eine Form anfängt oder aufhört, obwohl dort kein Wort beginnt oder endet (`„Zwirner Kestrel“`, `Kestrel!`). */
-interface FormSet { map: Map<string, Tag>; first: Set<string>; maxWords: number; maxLength: number; leads: Set<string>; tails: Set<string> }
+interface FormSet { map: Map<string, Tag>; /** Bekannte Formen unter ihrer einfachen Schreibweise (`plainSpelling`). */ alike: Set<string>; first: Set<string>; maxWords: number; maxLength: number; leads: Set<string>; tails: Set<string> }
 
 const startsWord = (text: string): boolean => isWord(codePointAt(text, 0));
 const endsWord = (text: string): boolean => isAlnum(baseBefore(text, text.length).ch) || text.endsWith(".");
@@ -441,6 +449,8 @@ function trimmedName(field: ScanField, text: string): { lead: string; core: stri
 }
 
 const formKey = (field: ScanField, key: string): string => `${field ?? ""}|${key}`;
+/** Die Schreibweise, unter der die Suche typografische Apostrophe und geschützte Bindestriche mit den einfachen gleichsetzt; Zeichen für Zeichen, gleich lang. */
+const plainSpelling = (text: string): string => text.replace(/[\u2019\u02bc]/g, "'").replace(/[\u2010\u2011]/g, "-");
 /** Wie viele Zeichen vom Anfang des ersten Wortes die Vorauswahl vergleicht. */
 const PREFIX = 3;
 /** Höchstens so viele Enden je Anfang werden geprüft (die Suche bleibt linear, auch bei Text aus lauter Wortgrenzen). */
@@ -453,9 +463,10 @@ function addForm(set: FormSet, field: ScanField, text: string, tag: Tag): void {
   const had = set.map.get(k);
   if (had !== undefined && TAG_RANK[had] >= TAG_RANK[tag]) return;
   set.map.set(k, tag);
+  if (tag === "known" && field !== "mail") set.alike.add(formKey(field, plainSpelling(key)));
   const words = key.split(" ");
   // Ein Randzeichen allein (`- Zwirner Kestrel`) wählt nichts aus: dort zählt der Anfang des Namens mit.
-  set.first.add((startsWord(key) ? (words[0] ?? "") : key).slice(0, PREFIX));
+  set.first.add(plainSpelling(startsWord(key) ? (words[0] ?? "") : key).slice(0, PREFIX));
   set.maxWords = Math.min(MAX_WORDS, Math.max(set.maxWords, words.length));
   set.maxLength = Math.max(set.maxLength, key.length);
   if (!startsWord(key)) set.leads.add(codePointAt(key, 0) ?? "");
@@ -487,7 +498,7 @@ const PREFIX_WINDOW = 16;
 
 /** Ob ein Wortanfang an `i` eine bekannte Form eröffnen könnte: die ersten Zeichen (eins bis drei) des GEFALTETEN Ausschnitts stehen unter den Anfängen der Formen (NFD und `ß` zählen wie in der Tabelle). */
 function mayStart(view: string, i: number, set: FormSet): boolean {
-  const head = normalizeTableValue(null, view.slice(i, i + PREFIX_WINDOW));
+  const head = plainSpelling(normalizeTableValue(null, view.slice(i, i + PREFIX_WINDOW)));
   for (let k = 1; k <= PREFIX && k <= head.length; k++) {
     if (set.first.has(head.slice(0, k))) return true;
   }
@@ -520,7 +531,8 @@ function scanForms(view: string, set: FormSet, filename = false, emphasis?: Emph
         const sub = view.slice(i, j);
         for (const field of SCAN_FIELDS) {
           if (field === "mail" && !filename && sub.includes(" ")) continue;
-          const tag = set.map.get(formKey(field, normalizeTableValue(field, sub)));
+          const key = normalizeTableValue(field, sub);
+          const tag = set.map.get(formKey(field, key)) ?? (field !== "mail" && set.alike.has(formKey(field, plainSpelling(key))) ? "known" : undefined);
           if (tag !== undefined && boundaryOk(view, i, j, field, emphasis)) out.push({ start: i, end: j, field, tag, text: sub });
         }
       }
@@ -583,7 +595,7 @@ function signatureOwner(view: string, f: Finding, names: readonly Finding[]): st
   return best !== null && !hasBlankLine(view.slice(best.end, f.start)) ? best.text : null;
 }
 
-interface Hit { start: number; end: number; text: string; field: PlaceholderField | null; kind: CandidateKind; rank: number; kept: boolean; placeholder: string | null; confidence: number; owner: string | null; auto: boolean }
+interface Hit { start: number; end: number; text: string; field: PlaceholderField | null; kind: CandidateKind; rank: number; kept: boolean; placeholder: string | null; confidence: number; owner: string | null; auto: boolean; spelling?: Spelling }
 
 const kindOfField = (f: PlaceholderField | null): CandidateKind => (f === null ? "person" : f);
 
@@ -783,11 +795,20 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
     if (v.field !== null && v.field !== "address" && v.field !== "mail") continue;
     if (lookup(v.field, v.text) === null) continue;
     adds.push({ field: v.field, text: v.text, tag: "known" });
-    const core = v.field === "address" ? undefined : trimmedName(v.field, v.text)?.core;
+    // Eine Hochzahl am Rand eines Werts der Tabelle gehört zu ihm: ohne sie käme beim Einblenden mehr zurück, als dastand.
+    const parts = v.field === "address" ? null : trimmedName(v.field, v.text);
+    const core = parts === null || /\p{No}/u.test(parts.lead + parts.tail) ? undefined : parts.core;
     if (core === undefined || lookup(v.field, core) !== null || trimmedOriginal.has(formOf(v.field, core))) continue;
     trimmedOriginal.set(formOf(v.field, core), v.text);
     adds.push({ field: v.field, text: core, tag: "known" });
   }
+  // Je einfacher Schreibweise der erste bekannte Wert der Tabelle: für Stellen, deren genaue Schreibweise sie nicht kennt.
+  const alike = new Map<string, string>();
+  const alikeKey = (field: PlaceholderField | null, text: string): string => `${field ?? ""}|${plainSpelling(normalizeTableValue(field, text))}`;
+  const addAlike = (field: ScanField, text: string, base: string): void => {
+    if (field !== "mail" && !alike.has(alikeKey(field, text))) alike.set(alikeKey(field, text), base);
+  };
+  for (const a of adds) addAlike(a.field, a.text, original(a.field, a.text));
   for (const k of req.keep ?? []) for (const f of SCAN_FIELDS) adds.push({ field: f, text: k, tag: "keep" });
   // Im Dateinamen trennen `_` und `-` wie ein Leerzeichen (`viewOf`): ein `keep`-Wert mit Bindestrich (`max-muster@example.org`) wäre dort nie zu finden, und sein hinterer Teil würde Kandidat (K2b).
   // Darum steht er zusätzlich in seiner Dateinamenform als Sperre, aber nur in der Formenliste der Dateinamen-Teile: in Text und Zeilen sperrte `Max Muster` sonst einen bekannten Wert, der nicht in `keep` steht (N4).
@@ -806,10 +827,11 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
   const filenameKey = (field: PlaceholderField | null, text: string): string => `${field ?? ""}|${normalizeTableValue(field, text)}`;
   const addFilenameForm = (a: { field: ScanField; text: string; tag: Tag }): void => {
     if (!hasFilename || a.tag === "keep") return;
-    const asName = a.text.replace(/[_-]/g, " ");
+    const asName = plainSpelling(a.text).replace(/[_-]/g, " ");
     if (asName === a.text) return;
     filenameAdds.push({ field: a.field, text: asName, tag: a.tag });
     filenameOriginal.set(filenameKey(a.field, asName), a.text);
+    if (a.tag === "known") addAlike(a.field, asName, original(a.field, a.text));
   };
 
   // Die Werte aus dem Mail-Kopf: Teil der Suche (auch wo kein Erkenner anschlägt) und, wenn unbekannt, offene Kandidaten.
@@ -839,11 +861,13 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
   });
   const partnerOf = (field: PlaceholderField | null, text: string): string | null => partner.get(`${field ?? ""}|${normalizeTableValue(field, text)}`) ?? null;
   const buildForms = (list: readonly { field: ScanField; text: string; tag: Tag }[]): FormSet => {
-    const set: FormSet = { map: new Map(), first: new Set(), maxWords: 1, maxLength: 0, leads: new Set(), tails: new Set() };
+    const set: FormSet = { map: new Map(), alike: new Set(), first: new Set(), maxWords: 1, maxLength: 0, leads: new Set(), tails: new Set() };
     for (const a of list) addForm(set, a.field, a.text, a.tag);
     return set;
   };
   for (const a of adds) addFilenameForm(a);
+  // Ein unbekannter Wert aus dem Mail-Kopf wird als er selbst gefragt, nicht als Schreibweise eines anderen.
+  const asked = new Set(adds.filter((a) => a.tag === "entity").map((a) => alikeKey(a.field, a.text) + "|" + normalizeTableValue(a.field, a.text)));
   const forms = buildForms(adds);
   const filenameForms = filenameAdds.length > 0 ? buildForms([...adds, ...filenameAdds]) : forms;
 
@@ -884,7 +908,10 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       const placeholder = lookup(field, text);
       // Ohne `acceptSpaced` klebt der Platzhalter an seinem Nachbarn. Läse er sich mit dem Rest als ein anderer, setzte der Rückweg einen fremden Wert ein: Dann bleibt die Stelle im Ganzen, wie sie ist.
       const merges = part.kind !== "filename" && req.acceptSpaced !== true && readsOn(view, end, field);
-      const kept = merges || tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen));
+      const base = placeholder === null && !asked.has(alikeKey(field, text) + "|" + normalizeTableValue(field, text)) ? alike.get(alikeKey(field, text)) : undefined;
+      const baseHolder = base === undefined ? null : lookup(field, base);
+      const spelling = base === undefined || baseHolder === null ? undefined : { base, placeholder: baseHolder };
+      const kept = merges || tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen)) || (spelling !== undefined && keep(field, spelling.base));
       // Läuft neben dem Fund hinter Unterstrichen ein Wort weiter (`Konto_DE89…`), fände der Rückweg den Platzhalter nicht, und ein Leerzeichen änderte die Bedeutung. In den eigenen Notizen (`acceptStuck` und
       // `acceptSpaced`) erfährt es die Person: Dort wird nicht ersetzt, und der Teil gilt als nicht ganz geprüft. Bei jedem anderen fragte danach niemand, und der Eintrag käme nie an: Dort wird ersetzt wie neben
       // einem Buchstaben (`apart`).
@@ -893,7 +920,7 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
         if (!kept && (!idsFirst || auto)) blocked.push({ start, end, place: solid({ start, end }, true, true) });
         return;
       }
-      hits.push({ start, end, text, field, kind, rank: kept ? RANK_KEPT : placeholder !== null ? RANK_KNOWN : rank, kept, placeholder: kept ? null : placeholder, confidence, owner, auto });
+      hits.push({ start, end, text, field, kind, rank: kept ? RANK_KEPT : placeholder !== null || spelling !== undefined ? RANK_KNOWN : rank, kept, placeholder: kept ? null : placeholder, confidence, owner, auto, ...(spelling && !kept ? { spelling } : {}) });
     };
     const formHits = part.kind === "filename" ? scanForms(view, filenameForms, true) : scanForms(view, forms, false, emphasis);
     for (const h of formHits) {
@@ -937,14 +964,15 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
     }
     // Überlappung: der längere gewinnt, bei Gleichstand der Rang; `applyEdits` ist die Quelle der Regel.
     // `idsFirst` (Lauf „Nur Kennnummern“): eine Kennnummer gewinnt auch gegen einen längeren offenen Fund, sonst bliebe sie unter ihm stehen (`Tel +49 <Steuer-ID>`). Bekanntes und Bewahrtes behält den Vorrang.
-    const pool = idsFirst ? hits.filter((h) => h.auto || h.kept || h.placeholder !== null || !hits.some((a) => a.auto && a.start < h.end && h.start < a.end)) : hits;
+    const isSettled = (h: Hit): boolean => h.auto || h.kept || h.placeholder !== null || h.spelling !== undefined;
+    const pool = idsFirst ? hits.filter((h) => isSettled(h) || !hits.some((a) => a.auto && a.start < h.end && h.start < a.end)) : hits;
     const resolved = applyEdits(view, pool.map((h, i): Edit => ({ start: h.start, end: h.end, insert: String(i), priority: h.rank }))).applied;
     // `idsFirst`: ein offener Fund, von dem außerhalb dessen, was ersetzt oder bewahrt wird, etwas stehen bleibt (von der Kennnummer verdrängt oder direkt daneben). Die Restprüfung sieht ihn neben dem neuen
     // Platzhalter nicht immer (`Hallo Erika <Steuer-ID>`), deshalb wird er hier gemeldet, auf dem Text vor der Ersetzung.
     if (idsFirst) {
-      const settled = resolved.map((r) => pool[Number(r.insert)]).filter((h): h is Hit => h !== undefined && (h.auto || h.kept || h.placeholder !== null));
+      const settled = resolved.map((r) => pool[Number(r.insert)]).filter((h): h is Hit => h !== undefined && isSettled(h));
       const bare = (i: number): boolean => isAlnum(view.charAt(i)) && !settled.some((h) => h.start <= i && i < h.end);
-      if (hits.some((h) => !h.auto && !h.kept && h.placeholder === null && Array.from({ length: h.end - h.start }, (_, i) => h.start + i).some(bare))) displaced.push(part.id);
+      if (hits.some((h) => !isSettled(h) && Array.from({ length: h.end - h.start }, (_, i) => h.start + i).some(bare))) displaced.push(part.id);
     }
     // Gemeldet wird nur, was auch kein anderer Fund abdeckt (ersetzt, offen oder bewahrt).
     const settledSpans = resolved.map((r) => pool[Number(r.insert)]).filter((h): h is Hit => h !== undefined);
@@ -957,7 +985,9 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
     for (const r of resolved) {
       const h = pool[Number(r.insert)];
       if (h === undefined || h.kept) continue;
-      if (h.placeholder !== null) {
+      if (h.spelling !== undefined) {
+        edits.push({ partId: part.id, start: h.start, end: h.end, value: h.text, field: h.field, kind: h.kind, placeholder: null, candidate: null, spelling: h.spelling });
+      } else if (h.placeholder !== null) {
         replacements.set(h.text, h.placeholder);
         edits.push({ partId: part.id, start: h.start, end: h.end, value: h.text, field: h.field, kind: h.kind, placeholder: h.placeholder, candidate: null });
       } else {
@@ -1116,6 +1146,7 @@ export function knownStillHold(plan: PlanResult, table: PlaceholderTable, lang: 
     return now !== undefined && formatPlaceholder(now, lang) === placeholder;
   };
   for (const e of plan.edits) if (e.placeholder !== null && !holds(e.field, e.value, e.placeholder)) return false;
+  for (const e of plan.edits) if (e.spelling !== undefined && !holds(e.field, e.spelling.base, e.spelling.placeholder)) return false;
   for (const ent of plan.entities) for (const slot of [ent.name, ent.email]) if (slot !== undefined && !slot.kept && slot.placeholder !== null && !holds(slot.field, slot.value, slot.placeholder)) return false;
   return true;
 }
@@ -1295,14 +1326,32 @@ export function applyPlan(req: TransformRequest, plan: PlanResult, base: Placeho
     const taken = new Map<string, TextRange[]>();
     for (const e of plan.edits) taken.set(e.partId, [...(taken.get(e.partId) ?? []), { start: e.start, end: e.end }]);
     const extra = planTransform(req, table, decisionsOf(table), NO_RULES, lang).edits
-      .filter((e) => e.placeholder !== null && !(taken.get(e.partId) ?? []).some((t) => e.start < t.end && t.start < e.end));
+      .filter((e) => (e.placeholder !== null || e.spelling !== undefined) && !(taken.get(e.partId) ?? []).some((t) => e.start < t.end && t.start < e.end));
     planned = [...plan.edits, ...extra];
+  }
+
+  // Andere Schreibweisen bekannter Werte: der Wortlaut wird ein weiterer Wert desselben Eintrags, der Rückweg liest genau ihn.
+  const spelled = new Map<PlannedEdit, string>();
+  for (const e of planned) {
+    if (e.spelling === undefined) continue;
+    let found: PlaceholderParts | undefined = tableFindValue(table, e.field, e.value);
+    if (found === undefined) {
+      const holder = tableFindValue(table, e.field, e.spelling.base);
+      const added = holder === undefined ? null : tableAddValue(table, { id: holder.id, field: e.field, text: e.value });
+      if (added === null || !added.ok) return { ok: false };
+      table = added.table;
+      changed = true;
+      found = added.placeholder;
+    }
+    const text = formatFound(found, lang);
+    if (text === null) return { ok: false };
+    spelled.set(e, text);
   }
 
   // Die Texte: bekannte Stellen mit ihrem Platzhalter, offene mit dem Ergebnis ihrer Antwort (keine Antwort „ersetzen“: die Stelle bleibt).
   const byPart = new Map<string, Edit[]>();
   for (const e of planned) {
-    const text = e.placeholder ?? (e.candidate === null ? null : (resolved.get(candidateKey(e.candidate)) ?? null));
+    const text = e.placeholder ?? spelled.get(e) ?? (e.candidate === null ? null : (resolved.get(candidateKey(e.candidate)) ?? null));
     if (text === null) continue;
     const list = byPart.get(e.partId) ?? [];
     list.push({ start: e.start, end: e.end, insert: text, priority: 0 });

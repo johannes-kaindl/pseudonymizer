@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/engine.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import type { Engine, TransformScope } from "../core/engine";
 import type { MemoryTable } from "../core/memory-table";
 import type { PluginState } from "../core/status";
@@ -65,8 +65,9 @@ export interface EngineOptions {
 function knownOf(plan: PlanResult): KnownValue[] {
   const out = new Map<string, { value: string; placeholder: string; places: PlaceRef[] }>();
   for (const e of plan.edits) {
-    if (e.placeholder === null) continue;
-    const had = out.get(e.value) ?? { value: e.value, placeholder: e.placeholder, places: [] };
+    const placeholder = e.placeholder ?? e.spelling?.placeholder ?? null;
+    if (placeholder === null) continue;
+    const had = out.get(e.value) ?? { value: e.value, placeholder, places: [] };
     had.places.push({ partId: e.partId, start: e.start, end: e.end });
     out.set(e.value, had);
   }
@@ -122,9 +123,11 @@ export class PseudonymizerEngine implements Engine {
     const newId = (): string => placeholderIdFromBytes(random(7)) ?? "";
     const done = (a: Applied): TransformResult | PseudonymizerApiError => (a.ok ? { parts: a.parts, entities: a.entities, applied: a.applied, ...(a.spaced ? { spaced: a.spaced } : {}), ...(a.stuck ? { stuck: a.stuck } : {}), ...(a.remaining ? { remaining: a.remaining } : {}) } : { ...STORAGE_FAILED });
 
-    if (scope?.readOnly === true && plan.candidates.length > 0) return deferred(uniqueCandidates(plan.candidates).length);
+    // Eine neue Schreibweise eines bekannten Werts kommt in die Tabelle, ehe ihr Platzhalter hinausgeht.
+    const spellings = new Set(plan.edits.flatMap((e) => (e.spelling === undefined ? [] : [e.value]))).size;
+    if (scope?.readOnly === true && plan.candidates.length + spellings > 0) return deferred(uniqueCandidates(plan.candidates).length + spellings);
 
-    if (plan.candidates.length === 0) {
+    if (plan.candidates.length + spellings === 0) {
       // The pattern search may take a while: an entry the plan relies on can be forgotten meanwhile. Then nothing is replaced with it (K3).
       const current = this.memory.table();
       // Locked meanwhile: the table read before the search must not be used any more.

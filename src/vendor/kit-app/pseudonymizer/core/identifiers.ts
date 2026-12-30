@@ -1,8 +1,8 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/identifiers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
-// Kennnummern in einem Notiztext finden: IBAN, Steuer-ID, Rentenversicherungsnummer mit gültiger Prüfziffer, nur in Bereichen, in denen `transform` ersetzen würde (`restoreZones`: nicht in Code, Kommentar,
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/identifiers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// Kennnummern in einem Notiztext finden: IBAN, Steuer-ID, Rentenversicherungsnummer mit gültiger Prüfziffer, nur in Bereichen, in denen `transform` ersetzen würde (`replaceableNoteSpans`: nicht in Code, Kommentar,
 // Link-Ziel, URL, Wikilink, Frontmatter-Schlüssel). Für das Ersetzen beim Tippen und den lesenden CLI-Befehl. Rein, ohne `obsidian`-Import; liest keine Tabelle.
 import { detectIban, detectPensionId, detectTaxId } from "../../../kit/pii-detect";
-import { restoreZones } from "./restore-zones";
+import { replaceableNoteSpans } from "../../../kit/note-spans";
 
 export interface IdentifierSpot { start: number; end: number; value: string }
 
@@ -18,7 +18,7 @@ function inOpenCode(text: string, start: number): boolean {
 /** Aufsteigend und ohne Überlappung. */
 export function identifierSpots(text: string): IdentifierSpot[] {
   const found: IdentifierSpot[] = [];
-  for (const zone of restoreZones(text).spans) {
+  for (const zone of replaceableNoteSpans(text, { allow: ["mailto-target"] })) {
     const segment = text.slice(zone.start, zone.end);
     for (const detect of Object.values(ID_DETECTORS)) {
       for (const f of detect(segment)) found.push({ start: zone.start + f.start, end: zone.start + f.end, value: f.text });

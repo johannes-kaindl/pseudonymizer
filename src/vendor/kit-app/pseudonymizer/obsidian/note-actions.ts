@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { PlaceholderTable } from "../../../kit/placeholder-table";
 import { listPersons, type PersonOption } from "../core/forget-plan";

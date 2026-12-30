@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/copy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/copy.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { MarkdownView, Notice } from "obsidian";
 import type { App, Plugin } from "obsidian";
 import { restoreInZones } from "../core/restore-zones";
@@ -59,10 +59,13 @@ export interface CopyHost {
   api: Pick<PseudonymizerApi, "restore">;
 }
 
+/** Der Text der Notiz und darin die Auswahl. */
+export interface CopySource { text: string; part?: { start: number; end: number } }
+
 /** Die Stellen, an denen die Befehle die Oberfläche berühren; Tests tauschen sie. */
 export interface CopyUi {
-  /** Der Text, den der Befehl kopiert: die Auswahl im Editor, sonst die ganze Notiz; `null` ohne offene Notiz. */
-  source(app: Pick<App, "workspace">): string | null;
+  /** Was der Befehl kopiert: `part` der Notiz, sonst sie ganz; `null` ohne offene Notiz. */
+  source(app: Pick<App, "workspace">): CopySource | null;
   write(text: string, copiedMessage: string): Promise<boolean>;
 }
 
@@ -71,9 +74,13 @@ const DEFAULT_UI: CopyUi = {
     const view = app.workspace.getActiveViewOfType(MarkdownView);
     if (view === null) return null;
     // In der Lesesicht hält der Editor eine alte Auswahl (und ist ohne Quelltext-Ansicht womöglich leer); dort gilt die ganze Notiz aus den geladenen Daten.
-    if (view.getMode() !== "source") return view.data;
-    const selection = view.editor.getSelection();
-    return selection !== "" ? selection : view.editor.getValue();
+    if (view.getMode() !== "source") return { text: view.data };
+    const { editor } = view;
+    const text = editor.getValue();
+    const selection = editor.getSelection();
+    if (selection === "") return { text };
+    const start = editor.posToOffset(editor.getCursor("from")), end = start + selection.length;
+    return text.slice(start, end) === selection ? { text, part: { start, end } } : { text: selection };
   },
   write: (text, copiedMessage) => copyToClipboard(text, { copiedMessage, failedMessage: t("notice.failed") }),
 };
@@ -84,12 +91,15 @@ const SHOWN_UNKNOWN = 3;
  *  (nie einen Klartext) und nichts wird kopiert. Vergessene gehen als Platzhalter hinaus, mit Hinweis. Ein Fehler im Befehl heißt „hat nicht geklappt“: der Text einer Ausnahme könnte Klartext tragen. */
 export async function copyCommand(host: CopyHost, kind: CopyKind, ui: CopyUi = DEFAULT_UI): Promise<void> {
   try {
-    const text = ui.source(host.app);
-    if (text === null) { new Notice(t("notice.copy.noNote")); return; }
+    const source = ui.source(host.app);
+    if (source === null) { new Notice(t("notice.copy.noNote")); return; }
+    const { part } = source;
+    const text = part === undefined ? source.text : source.text.slice(part.start, part.end);
     if (text === "") { new Notice(t("notice.copy.empty")); return; }
     if (kind === "placeholders") { await ui.write(text, t("notice.copy.placeholders")); return; }
     // Klartext nur dort, wo `transform` ersetzen würde (W1): in Adressen, Link-Zielen und Code bleibt der Platzhalter.
-    const res = restoreInZones(text, (segment) => host.api.restore(segment, { caller: PSEUDONYMIZER_PLUGIN_ID }));
+    // Ob die Auswahl in Code oder einem Link-Ziel liegt, sagt nur die ganze Notiz.
+    const res = restoreInZones(source.text, (segment) => host.api.restore(segment, { caller: PSEUDONYMIZER_PLUGIN_ID }), part);
     if ("error" in res) { new Notice(res.error === "locked" ? t("notice.locked") : t("notice.notSetUp")); return; }
     if (res.unknown.length > 0) {
       const names = [...new Set(res.unknown)];

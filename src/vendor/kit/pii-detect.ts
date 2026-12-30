@@ -1,4 +1,4 @@
-// vendored from code-kit@0.148.0, src/ts/pure/pii-detect.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.152.0, src/ts/pure/pii-detect.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Origin: new in code-kit (Welle 36, kp2d, order 9 of the pseudonymizer design, spec sections 7.3 row 7 and 8.4). Nothing like it existed: measured 2026-11-19,
 // `naehte_suche.py anrede gruss signatur postadresse` found 0 hits in the libraries and the plugins. The shapes for e-mail, IBAN and phone are those of
 // `redact.ts` (`PII_PATTERNS`, shared by an additive export, not copied); the IBAN is read through `checkIban` (check digits, so an order number in IBAN
@@ -76,13 +76,16 @@ export const CONFIDENCE_RANK: Readonly<Record<FindingConfidence, number>> = { hi
 
 // ---- character classes -----------------------------------------------------------------------
 
-const SP = "[ \\u00a0]";
+// Between the words of a name: space, no-break space and U+2060 (`neutralizeModelMarkdown` sets it behind a wide gap). In front of a name (behind a label, a title, a
+// greeting) a tab counts too ("Von: \tName", a forwarded mail); between two words it does not, there it separates the columns of a pasted table.
+const SP = "[ \\u00a0\\u2060]";
+const GAP = "[ \\t\\u00a0\\u2060]";
 const LETTER = "A-Za-zÀ-ÖØ-öø-ÿĀ-ſ";
 const UP = "A-ZÀ-ÖØ-ÞĀ-ſ";
 const LO = "a-zß-öø-ÿ'’";
 const TAIL = `${LETTER}'’-`;
 
-const isSpace = (ch: string | undefined): boolean => ch === " " || ch === "\u00a0";
+const isSpace = (ch: string | undefined): boolean => ch === " " || ch === "\t" || ch === "\u00a0" || ch === "\u2060";
 
 /** Capitalised words that are not names. A closed list: a word that is missing is read as a name and shows up as a candidate the user can turn down. */
 export const NOT_A_NAME: ReadonlySet<string> = new Set([
@@ -108,6 +111,7 @@ const SPACES_Y = new RegExp(`${SP}+`, "y");
 const PART_LEAD_Y = new RegExp(`${PARTICLE_LEAD}${SP}+`, "y");
 const PART_INNER_Y = new RegExp(`${PARTICLE_INNER}${SP}+`, "y");
 const COMMA_Y = new RegExp(`,${SP}+`, "y");
+const GAPS_Y = new RegExp(`${GAP}+`, "y");
 
 /** Length of a match of the sticky `re` at `i`, or -1. */
 function matchAt(re: RegExp, s: string, i: number): number {
@@ -177,6 +181,21 @@ function scanName(s: string, pos: number, maxTokens: number, comma = false): Spa
   return { start, end };
 }
 
+// ---- written line breaks -------------------------------------------------------------------
+
+/** A run of backslashes, and the letter behind it. */
+const WRITTEN_BREAK_RE = /(\\+)([nrt])?/g;
+
+/** `text` with every written break (`n`, `r` or `t` behind an odd number of backslashes, JSON inside a text) read as the character it stands for: `\n` as the end of a line, `\t` as
+ *  tabs, `\r` as blanks. The same length, so every offset holds in `text` too. A Windows path (`C:\neu`) only loses the start of a word there, and nothing is found in the rest. */
+function openBreaks(text: string): string {
+  if (!text.includes("\\")) return text;
+  return text.replace(WRITTEN_BREAK_RE, (hit: string, run: string, letter: string | undefined) => {
+    if (letter === undefined || run.length % 2 === 0) return hit;
+    return run.slice(1) + (letter === "n" ? " \n" : letter === "t" ? "\t\t" : "  ");
+  });
+}
+
 // ---- lines ---------------------------------------------------------------------------------
 
 interface Line {
@@ -198,13 +217,13 @@ function splitLines(text: string): Line[] {
     let off = pos;
     for (;;) {
       const ch = text.charAt(off);
-      if (off < rawEnd && (ch === " " || ch === "\t" || ch === "\u00a0" || ch === ">")) off++;
+      if (off < rawEnd && (isSpace(ch) || ch === ">")) off++;
       else break;
     }
     let end = rawEnd;
     for (;;) {
       const ch = text.charAt(end - 1);
-      if (end > off && (ch === " " || ch === "\t" || ch === "\u00a0")) end--;
+      if (end > off && isSpace(ch)) end--;
       else break;
     }
     out.push({ content: text.slice(off, end), base: off });
@@ -280,8 +299,20 @@ function checkedHits(re: RegExp, s: string, endOf: (start: number, end: number) 
   return out;
 }
 
+/** The shape of `redact.ts` reads `\b`, `\f`, `\n`, `\r` and `\t` in front of an address as a written character and starts behind the letter. Here the letter belongs to the address where no
+ *  such character is meant: always for `b` and `f` (no address stands behind a written backspace or form feed), for `n`, `r` and `t` behind an even number of backslashes. */
+function letterOfAddress(s: string, start: number): boolean {
+  const letter = s.charAt(start - 1);
+  if (s.charAt(start - 2) !== "\\") return false;
+  if (letter === "b" || letter === "f") return true;
+  if (letter !== "n" && letter !== "r" && letter !== "t") return false;
+  let at = start - 2;
+  while (s.charAt(at) === "\\") at--;
+  return (start - 2 - at) % 2 === 0;
+}
+
 function emailHits(s: string): Span[] {
-  return leadHits(EMAIL_RE, s);
+  return leadHits(EMAIL_RE, s).map((h) => (letterOfAddress(s, h.start) ? { start: h.start - 1, end: h.end } : h));
 }
 
 /** An IBAN written in groups can run into the next word ("DE89 3704 0044 0532 0130 00 und"): the pattern's hit is cut to the length the country gives, and read only
@@ -313,7 +344,8 @@ interface PhoneHit extends Span {
 /** The phone hits the normalisation accepts and that do not sit inside a longer word or number ("ID1234567", "1234567abc"). A hit that starts in the digits at the end of a placeholder
  *  (`Person_k3x9m2ab42 0151 2345678`) is read again behind the placeholder; behind any other word it is not (`DE12 3456 7890 1234` is no phone number). An opening parenthesis without
  *  its closing one belongs to the sentence (`(0151 2345678)`); directly behind a word only a number with a `0` or `+` in front counts (`Tel(0151 2345678)`, not `rgb(255 255 255)`). The same holds beside
- *  an underscore with a word behind it: `Tel_0151 23456789`, not the date in `scan_20261225_143000.pdf`. */
+ *  an underscore with a word behind it: `Tel_0151 23456789`, not the date in `scan_20261225_143000.pdf`. A hit that starts in the digits of a valid IBAN gives way to a number
+ *  that begins behind it (`DE89 … 0130 00 0171 2345678`, one space apart). */
 function phoneHits(s: string): { span: Span; sure: boolean }[] {
   const out: { span: Span; sure: boolean }[] = [];
   const copy = new RegExp(PHONE_RE.source, PHONE_RE.flags);
@@ -330,6 +362,8 @@ function phoneHits(s: string): { span: Span; sure: boolean }[] {
   };
   let placeholders: readonly Span[] | undefined;
   let next = 0; // the hits come from left to right, so the first placeholder that ends behind one is never before this index
+  let ibans: readonly Span[] | undefined;
+  let bank = 0; // as `next`, for the IBANs
   let h = read(0);
   while (h !== null) {
     if (!h.ok) {
@@ -338,6 +372,17 @@ function phoneHits(s: string): { span: Span; sure: boolean }[] {
       const around = places[next];
       const behind = around !== undefined && around.start < h.start ? read(around.end) : null;
       if (behind?.ok === true) h = behind;
+    }
+    ibans ??= ibanHits(s);
+    while ((ibans[bank]?.end ?? Infinity) <= h.start) bank++;
+    const taken = ibans[bank];
+    if (taken !== undefined && taken.start <= h.start && !alnum(s.charAt(taken.end))) {
+      // a number that begins behind the IBAN is read on its own; where there is none, or digits are glued to the IBAN, the hit stays as it was read
+      const behind = read(taken.end);
+      if (behind !== null && behind.start < h.end && (behind.ok || !h.ok)) {
+        h = behind;
+        continue;
+      }
     }
     if (h.ok) out.push({ span: { start: h.start, end: h.end }, sure: h.hit.startsWith("+") || h.hit.startsWith("0") || /[ /()-]/.test(h.hit) });
     h = read(h.end);
@@ -350,20 +395,20 @@ function phoneHits(s: string): { span: Span; sure: boolean }[] {
 /** `email`: the EMAIL shape of `redact.ts`. Certainty high. */
 export const detectEmail: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return emailHits(text).map((h) => make(text, h.start, h.end, "email", "email", "high"));
+  return emailHits(openBreaks(text)).map((h) => make(text, h.start, h.end, "email", "email", "high"));
 };
 
 /** `iban`: the IBAN shape of `redact.ts`, cut to the length of the country and kept only when the check digits are right. Certainty high. */
 export const detectIban: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return ibanHits(text).map((h) => make(text, h.start, h.end, "iban", "iban", "high"));
+  return ibanHits(openBreaks(text)).map((h) => make(text, h.start, h.end, "iban", "iban", "high"));
 };
 
 /** `phone`: the PHONE shape of `redact.ts`, kept when `normalizePhone` accepts it and it is not inside a longer word or number. Medium certainty with a `+`, a leading `0` or
  *  a separator; low for a bare run of digits. */
 export const detectPhone: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return phoneHits(text).map((h) => make(text, h.span.start, h.span.end, "phone", "phone", h.sure ? "medium" : "low"));
+  return phoneHits(openBreaks(text)).map((h) => make(text, h.span.start, h.span.end, "phone", "phone", h.sure ? "medium" : "low"));
 };
 
 // ---- identification numbers: tax ID, pension insurance number ----------------------------------
@@ -392,30 +437,31 @@ const GROUPED_RE = /^[0-9]{2}[^0-9A-Za-z]+(?:[0-9]{3}[^0-9]+[0-9]{3}[^0-9]+|[0-9
  *  with underscores for the thousands (`47_853_392_031`) has the groups of a Steuer-ID and is read as one when the check digit fits. */
 export const detectTaxId: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return numberHits(TAX_ID_RE, text, (d) => checkTaxId(d).valid).map((h) => make(text, h.start, h.end, "number", "tax-id", "high"));
+  return numberHits(TAX_ID_RE, openBreaks(text), (d) => checkTaxId(d).valid).map((h) => make(text, h.start, h.end, "number", "tax-id", "high"));
 };
 
 /** `pension-id`: twelve characters in the shape of a Rentenversicherungsnummer with a plausible date of birth and the right check digit (`checkPensionId`). `number`, certainty high. */
 export const detectPensionId: Detector = (text) => {
   if (typeof text !== "string") return [];
-  return numberHits(PENSION_ID_RE, text, (d) => checkPensionId(d).valid).map((h) => make(text, h.start, h.end, "number", "pension-id", "high"));
+  return numberHits(PENSION_ID_RE, openBreaks(text), (d) => checkPensionId(d).valid).map((h) => make(text, h.start, h.end, "number", "pension-id", "high"));
 };
 
 // ---- salutation ---------------------------------------------------------------------------------
 
 /** A name is at most three words; 160 characters hold the longest there are. */
 const NAME_WINDOW = 160;
-const SALUTATION_RE = new RegExp(`(^|[^${LETTER}])((?:${TITLE_SRC}${SP}+){1,4})`, "g");
+const SALUTATION_RE = new RegExp(`(^|[^${LETTER}])((?:${TITLE_SRC}${GAP}+){1,4})`, "g");
 
 /** `salutation`: a title and the name behind it ("Herr Müller", "Frau Dr. Schmidt", "Mr Smith"), up to three words. Medium certainty. */
 export const detectSalutation: Detector = (text) => {
   if (typeof text !== "string") return [];
   const out: Finding[] = [];
   const re = new RegExp(SALUTATION_RE.source, SALUTATION_RE.flags);
-  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+  const read = openBreaks(text);
+  for (let m = re.exec(read); m !== null; m = re.exec(read)) {
     const nameFrom = m.index + (m[1] ?? "").length + (m[2] ?? "").length;
     // the name is read in a window: the whole-text scan stays with the one expression above, and the sticky reads cost what the name costs
-    const span = scanName(text.slice(nameFrom, nameFrom + NAME_WINDOW), 0, 3);
+    const span = scanName(read.slice(nameFrom, nameFrom + NAME_WINDOW), 0, 3);
     if (span) out.push(make(text, nameFrom + span.start, nameFrom + span.end, "person", "salutation", "medium"));
   }
   return out;
@@ -424,19 +470,19 @@ export const detectSalutation: Detector = (text) => {
 // ---- greeting -----------------------------------------------------------------------------------
 
 const GREETING_Y = new RegExp(
-  `(?:Sehr geehrte[rs]?|Guten (?:Morgen|Tag|Abend)|Hallo|Hi|Hey|Hej|Servus|Moin|Lieber|Liebe|Liebes|Dear|Hello|Good (?:morning|afternoon|evening))${SP}+`,
+  `(?:Sehr geehrte[rs]?|Guten (?:Morgen|Tag|Abend)|Hallo|Hi|Hey|Hej|Servus|Moin|Lieber|Liebe|Liebes|Dear|Hello|Good (?:morning|afternoon|evening))${GAP}+`,
   "y",
 );
-const TITLES_Y = new RegExp(`(?:${TITLE_SRC}${SP}+){0,4}`, "y");
-const JOIN_Y = new RegExp(`${SP}+(?:und|and|&)${SP}+`, "y");
-const TERMINATOR_Y = new RegExp(`${SP}*(?:[,!:;.?]|$)`, "y");
+const TITLES_Y = new RegExp(`(?:${TITLE_SRC}${GAP}+){0,4}`, "y");
+const JOIN_Y = new RegExp(`${GAP}+(?:und|and|&)${GAP}+`, "y");
+const TERMINATOR_Y = new RegExp(`${GAP}*(?:[,!:;.?]|$)`, "y");
 
 /** `greeting`: a line that starts with a greeting word and has a name behind it. "Hallo Max," → "Max"; "Sehr geehrte Frau Mustermann," → "Mustermann"; "Hi Anna und Bob" → both.
  *  Certainty high when the name ends at a comma, a stop, a colon, an exclamation mark or the end of the line; medium (the first name only) when a word follows. */
 export const detectGreeting: Detector = (text) => {
   if (typeof text !== "string") return [];
   const out: Finding[] = [];
-  for (const line of splitLines(text)) {
+  for (const line of splitLines(openBreaks(text))) {
     const c = line.content;
     const g = matchAt(GREETING_Y, c, 0);
     if (g <= 0) continue;
@@ -448,13 +494,14 @@ export const detectGreeting: Detector = (text) => {
     for (let k = 0; k < 3; k++) {
       const j = matchAt(JOIN_Y, c, p);
       if (j <= 0) break;
-      const next = scanName(c, p + j, 3);
+      const titled = matchAt(TITLES_Y, c, p + j); // "und Frau Dr. Schmidt": a title is no name, here as in front of the first one
+      const next = scanName(c, p + j + Math.max(titled, 0), 3);
       if (!next) break;
       spans.push(next);
       p = next.end;
     }
     // An address ends the names like a stop does ("Hallo Anna und Bernd und Max.Muster@example.org").
-    const next = p + Math.max(matchAt(JOIN_Y, c, p), matchAt(SPACES_Y, c, p), 0);
+    const next = p + Math.max(matchAt(JOIN_Y, c, p), matchAt(GAPS_Y, c, p), 0);
     const closed = matchAt(TERMINATOR_Y, c, p) >= 0 || (next > p && addressFrom(c, next, 0) === next);
     const use = closed ? spans : [first];
     for (const s of use) out.push(make(text, line.base + s.start, line.base + s.end, "person", "greeting", closed ? "high" : "medium"));
@@ -471,8 +518,8 @@ const CLOSING_STRONG_Y = new RegExp(
   "y",
 );
 const CLOSING_WEAK_Y = /(?:Best|Thanks|Thank you|Many thanks|Cheers|Danke|Vielen Dank|Besten Dank|Dankeschön)/y;
-const AFTER_CLOSING_Y = new RegExp(`${SP}*[,.!]?${SP}*`, "y");
-const COMMA_AFTER_Y = new RegExp(`${SP}*[,.!]${SP}*`, "y");
+const AFTER_CLOSING_Y = new RegExp(`${GAP}*[,.!]?${GAP}*`, "y");
+const COMMA_AFTER_Y = new RegExp(`${GAP}*[,.!]${GAP}*`, "y");
 
 interface Block {
   marker: "closing" | "dashes";
@@ -547,7 +594,7 @@ function nameLine(line: Line): Span | null {
 export const detectClosing: Detector = (text) => {
   if (typeof text !== "string") return [];
   const out: Finding[] = [];
-  const lines = splitLines(text);
+  const lines = splitLines(openBreaks(text));
   for (const b of findBlocks(lines)) {
     if (b.marker !== "closing") continue;
     const own = lines[b.at];
@@ -580,7 +627,7 @@ function signatureFindings(text: string, lines: readonly Line[]): Finding[] {
 export const detectSignature: Detector = (text) => {
   if (typeof text !== "string") return [];
   const out: Finding[] = [];
-  for (const b of findBlocks(splitLines(text))) {
+  for (const b of findBlocks(splitLines(openBreaks(text)))) {
     for (const f of signatureFindings(text, b.lines)) out.push(f);
     const first = b.lines[0];
     if (b.marker === "dashes" && first) {
@@ -593,8 +640,8 @@ export const detectSignature: Detector = (text) => {
 
 // ---- headers in the text -----------------------------------------------------------------------
 
-const FROM_Y = new RegExp(`(?:Von|From)${SP}*:${SP}*`, "y");
-const AM_Y = new RegExp(`(?:Am|On)${SP}`, "y");
+const FROM_Y = new RegExp(`(?:Von|From)${GAP}*:${GAP}*`, "y");
+const AM_Y = new RegExp(`(?:Am|On)${GAP}`, "y");
 const ANGLE_RE = /<([^<>\s]+@[^<>\s]+)>/g;
 const NAME_TOKEN_FULL = new RegExp(`^${NT_SRC}$`);
 const PART_FULL = new RegExp(`^${PARTICLE_INNER}$`);
@@ -609,7 +656,7 @@ function nameBefore(c: string, idx: number): Span | null {
   while (words.length < 6) {
     let wEnd = pos;
     while (wEnd > 0 && isSpace(c.charAt(wEnd - 1))) wEnd--;
-    if (wEnd === pos && words.length > 0) break;
+    if (words.length > 0 && (wEnd === pos || c.slice(wEnd, pos).includes("\t"))) break;
     let wStart = wEnd;
     while (wStart > 0 && !isSpace(c.charAt(wStart - 1))) wStart--;
     if (wStart === wEnd) break;
@@ -688,7 +735,7 @@ function headerNames(c: string): Span[] {
 export const detectHeader: Detector = (text) => {
   if (typeof text !== "string") return [];
   const out: Finding[] = [];
-  for (const line of splitLines(text)) {
+  for (const line of splitLines(openBreaks(text))) {
     for (const s of headerNames(line.content)) out.push(make(text, line.base + s.start, line.base + s.end, "person", "header", "high"));
   }
   return out;
@@ -746,7 +793,7 @@ function addressHits(c: string): Span[] {
 export const detectPostalAddress: Detector = (text) => {
   if (typeof text !== "string") return [];
   const out: Finding[] = [];
-  for (const line of splitLines(text)) {
+  for (const line of splitLines(openBreaks(text))) {
     for (const h of addressHits(line.content)) out.push(make(text, line.base + h.start, line.base + h.end, "address", "postal-address", "low"));
   }
   return out;

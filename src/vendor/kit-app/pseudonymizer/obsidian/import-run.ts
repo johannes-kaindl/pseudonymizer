@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Import von außerhalb des Vaults ohne Fenster (Spec pseudonymisierung-im-stapel §4 bis §6). Dieselbe Pipeline wie der Ordner-Lauf (`batch-run.ts`), nur Quelle und Schreiben sind andere: sammeln
 // (`collectImport`), entscheiden (`applyDecisions`), Vorschau (`previewImport`), schreiben (`writeImport`, versiegelter Lauf, zurückholbar über `batch-undo.ts`). Kein `obsidian`-Laufzeit-Import.
 //
@@ -15,6 +15,7 @@ import { frontmatterCovered, noteTransformRequest, NOTE_NAME_PART_ID, rewriteNot
 import { patchFrontmatter, sameKeyIn } from "../../../kit/frontmatter-patch";
 import { locateFrontmatter } from "../../../kit/frontmatter";
 import { appendUnderHeading } from "../../../kit/section-append";
+import { quietNote } from "../../../kit/quiet-note";
 import { globMatch } from "../../../kit/glob-match";
 import { ledgerKey, ledgerVerdict, releaseImported, type ImportedEntry } from "../../../kit/import-ledger";
 import { withMovedNames } from "../../../kit/link-retarget";
@@ -294,7 +295,8 @@ function comparer(own: readonly string[]): (text: string) => string {
   const fold = (name: string): string => baseName(name).replace(/\.md$/i, "").normalize("NFC").trim().toLowerCase();
   const names = new Set(own.map(fold));
   const isOwn = (target: string): boolean => names.has(fold(target));
-  return (text) => plainNoteText(text).replace(/(\[\[(?:[^[\]\n|#^]*\/)?)([^[\]\n|#^/]*)/g, (whole: string, open: string, target: string) => (isOwn(target) ? open : whole)).trim();
+  // Eine Notiz von vor dem unsichtbaren Zeichen ist dieselbe wie eine mit ihm.
+  return (text) => plainNoteText(text).replaceAll("\u2060", "").replace(/(\[\[(?:[^[\]\n|#^]*\/)?)([^[\]\n|#^/]*)/g, (whole: string, open: string, target: string) => (isOwn(target) ? open : whole)).trim();
 }
 
 /** Kürzere Texte (ohne eigene Link-Ziele) gelten nicht als „steht schon da“: „Ja, so.“ träfe in fast jeder Notiz. */
@@ -383,7 +385,8 @@ async function compose(h: ImportHost, scan: ImportScan, results: ReadonlyMap<str
     if (verdict === "failed") { out.errors.push(file.source); continue; }
     if (verdict === "found") { out.remaining.push({ path: file.source, places: placesWith(await locateHeldPlaces(written, heldCheck(h, file.docKey)), stuck) }); continue; }
     if (h.released !== undefined && (await leftUncovered(h, file.req, h.released.values, h.released.replaced))) out.stays.push(file.source);
-    ready.push({ file, content: next.text, name });
+    // Text aus der Datei bleibt in der Notiz Text; die Vorlage und die Ziel-Notiz bleiben, wie sie sind.
+    ready.push({ file, content: quietNote(next.text, "", (yaml) => h.ports.parseYaml(yaml)), name });
   }
 
   const taken = new Set<string>();

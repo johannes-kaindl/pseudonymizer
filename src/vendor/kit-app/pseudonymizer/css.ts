@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/css.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Pseudonymizer — das CSS des Plugins (Welle 42, aus pseudonymizer@0.2.1 `styles.css` gehoben): die eigenen Regeln zwischen den Kit-Konstanten der Bausteine, die Ansicht, Fenster und Einstellungs-Tab zeichnen.
 // Das Kit injiziert kein CSS: das Plugin kopiert `PSEUDONYMIZER_CSS` mit Kopf in seine `styles.css`; der Verdrahtungstest des Plugins vergleicht beide. Die Reihenfolge entspricht der bisherigen `styles.css` (Kaskade).
 // Nur Theme-Variablen, Präfix `pseu-` (UI-STANDARD §3).
@@ -167,8 +167,9 @@ const OWN_4 = `/* Prüffenster für neue Fundstellen (Spec 8.5): Kopfzeile, Kart
 .pseu-review-mark { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
 .pseu-review-mark-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
 .pseu-review-mark-kind, .pseu-review-mark-add { min-height: calc(var(--size-4-10) + var(--size-4-1)); }
-/* Am Telefon füllt das Fenster den Bildschirm; die Liste nimmt den Platz zwischen Kopf und Knöpfen. */
-.is-phone .modal.pseu-review-modal.pseu-review-full { width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
+/* Am Telefon füllt das Fenster den Bildschirm; die Liste nimmt den Platz zwischen Kopf und Knöpfen. Titel und Kreuz beginnen unter Uhr und Dynamic Island (am iPhone 2026-12-25 gemessen: Rand 62 px, das Kreuz lag bei 12 bis 56 px). */
+.is-phone .modal.pseu-review-modal.pseu-review-full { width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; padding-top: var(--safe-area-inset-top, 0px); }
+.is-phone .modal.pseu-review-modal.pseu-review-full .modal-header-button, .is-phone .modal.pseu-review-modal.pseu-review-full .modal-close-button { top: calc(var(--safe-area-inset-top, 0px) + var(--size-4-3)); inset-inline-end: max(var(--page-side-padding, var(--size-4-4)), var(--safe-area-inset-right, 0px), var(--safe-area-inset-left, 0px)); }
 .is-phone .pseu-review-modal.pseu-review-full .pseu-review { height: 100%; }
 .is-phone .pseu-review-modal.pseu-review-full .pseu-review-scroll { flex: 1 1 auto; max-height: none; }`;
 

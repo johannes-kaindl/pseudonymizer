@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/core/model-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/model-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Modell-Schicht (Spec pseudonymisierung-im-stapel §9 Scheibe 3): ein lokales Modell liest den BEREITS tokenisierten Text und nennt unbekannte Namen und Kennungen Dritter als JSON.
 // Rein: kein `obsidian`-Import. Nichts wird hier geschrieben; jeder Fund geht als offener Wert in die Gesamtprüfung, höchstens drei Runden.
 import type { TransformPart } from "../../../kit/pseudonymizer-source";

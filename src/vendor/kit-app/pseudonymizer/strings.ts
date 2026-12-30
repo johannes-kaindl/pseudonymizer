@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.171.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/strings.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Pseudonymizer — alle Nutzertexte (UI-STANDARD §10; Kit-Konvention `…_STRINGS_EN/DE`, aus pseudonymizer@0.2.1 `src/i18n/strings.ts` gehoben, Welle 42). EN ist kanonisch, DE vollständig; Schlüsselmengen prüft tests/apps/pseudonymizer/strings.test.ts.
  *  Angemeldet werden sie von `mountPseudonymizer` mit `initPluginLanguage`.
  *  Schlüssel nach Bereich: `settings.*`, `command.*`, `view.*`, `notice.*`, `modal.*`. */
@@ -21,7 +21,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "settings.statusBar.name": "Status bar",
     "settings.statusBar.desc": "Show the switch for the plain text in the status bar. Phones have no status bar; use the command there.",
     "settings.ids.name": "Replace identification numbers without asking",
-    "settings.ids.desc": "A German tax ID, a pension insurance number or an IBAN with a valid check digit is replaced without the review window, in text and in properties. While on, a number you finish typing in a note is replaced after a short pause; Undo brings it back. If you close or switch the note within that pause, the number stays; a run over the note or folder finds it later. Off: the review window asks, as before. Phone numbers still ask. A different eleven-digit number whose check digit happens to fit a tax ID (about 1 in 300) is replaced too.",
+    "settings.ids.desc": "A German tax ID, a pension insurance number or an IBAN with a valid check digit is replaced without the review window, in text and in properties. While on, a number you finish typing in a note is replaced after a short pause, also if you have switched to another note or closed it by then; Undo brings it back. Off: the review window asks, as before. Phone numbers still ask. A different eleven-digit number whose check digit happens to fit a tax ID (about 1 in 300) is replaced too.",
     "settings.patterns.name": "Pattern file",
     "settings.patterns.desc": "Path of a JSON file in your vault with your own patterns for structured data. It holds patterns only, never names or real values. Notes with a line longer than 4000 characters count as not fully checked and are not written.",
     "settings.patterns.invalidPath": "Not saved: the path must lie inside the vault, outside hidden folders, and end with .json.",
@@ -250,7 +250,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "view.locked.no-key": "Device files are here, but this device has no key yet. Enter the recovery code.",
     "view.locked.table-missing": "This device has a key, but the folder \"{0}\" holds no device file. It may have been renamed or not synced yet; with Obsidian Sync, \"Sync all other types\" has to be on on every device. Check the folder in the plugin settings, or enter the recovery code.",
     "view.locked.foreign-chain": "The device files in the folder \"{0}\" belong to another key. Check the folder in the plugin settings, or enter the recovery code of this table.",
-    "view.locked.key-opens-nothing": "The key of this device belongs to this table but opens none of the files. Wait until the files have synced, check the folder in the plugin settings, or enter a newer recovery code.",
+    "view.locked.key-opens-nothing": "The key of this device belongs to this table but opens none of the files. Most likely the files here are older than the key. Wait until the newer ones have synced, check the folder in the plugin settings, or enter an older recovery code.",
     "view.locked.unreadable": "None of the device files in the folder \"{0}\" can be read. They may be damaged or from a newer version of the plugin. Check the folder in the plugin settings.",
     "view.locked.key-corrupt": "The key on this device cannot be read. Enter the recovery code to store it again.",
     "view.locked.storage-failed": "The folder \"{0}\" could not be read. Check the folder in the plugin settings.",
@@ -337,7 +337,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "notice.copy.plain": "Copied with plain text ({0} replaced).",
     "notice.copy.plainForgotten": "Copied with plain text ({0} replaced). {1} forgotten stay as placeholders.",
     "notice.copy.placeholders": "Copied with placeholders.",
-    "notice.copy.kept": "{0} placeholder(s) in addresses or code stayed as placeholders.",
+    "notice.copy.kept": "{0} placeholder(s) stayed in the copy, for example in addresses, code or technical text. In the note itself you read them as usual.",
     "notice.copy.unknown": "Nothing was copied: this device cannot read {0} placeholder(s) ({1}). Wait until the files have synced, or copy with placeholders.",
     "modal.review.title": "Pseudonymize: \"{0}\"",
     "modal.review.title.plain": "Pseudonymize",
@@ -589,7 +589,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "import.progress.collect": "Reading files",
     "import.progress.preview": "Preparing the preview",
     "import.progress.write": "Importing",
-    "import.preview.source": "The source files are only read and stay where they are. The profile remembers what was imported and leaves it out next time.",
+    "import.preview.source": "The source files stay where they are. The profile remembers what was imported and leaves it out next time.",
     "import.preview.group.changed": "Imported before, content changed: {0}",
     "import.preview.group.changedHint": "These files are left out. To import one again, choose “Import again” in the step before this preview.",
     "import.preview.skip.changed": "imported on {0}",
@@ -742,7 +742,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "settings.statusBar.name": "Statusleiste",
     "settings.statusBar.desc": "Zeigt den Schalter für den Klartext in der Statusleiste. Telefone haben keine Statusleiste; dort gilt der Befehl.",
     "settings.ids.name": "Kennnummern ohne Rückfrage ersetzen",
-    "settings.ids.desc": "Eine Steuer-ID, eine Rentenversicherungsnummer oder eine IBAN mit gültiger Prüfziffer wird ohne Prüffenster ersetzt, im Text und in Eigenschaften. Eingeschaltet wird auch eine fertig getippte Nummer in einer Notiz nach kurzer Pause ersetzt; Rückgängig bringt sie zurück. Wird die Notiz innerhalb dieser Pause geschlossen oder gewechselt, bleibt die Nummer stehen; ein Lauf über Notiz oder Ordner findet sie später. Aus: Das Prüffenster fragt wie bisher. Telefonnummern fragen weiter. Eine andere elfstellige Nummer, deren Prüfziffer zufällig zu einer Steuer-ID passt (etwa jede 300.), wird mit ersetzt.",
+    "settings.ids.desc": "Eine Steuer-ID, eine Rentenversicherungsnummer oder eine IBAN mit gültiger Prüfziffer wird ohne Prüffenster ersetzt, im Text und in Eigenschaften. Eingeschaltet wird auch eine fertig getippte Nummer in einer Notiz nach kurzer Pause ersetzt, auch wenn du bis dahin zu einer anderen Notiz gewechselt oder sie geschlossen hast; Rückgängig bringt sie zurück. Aus: Das Prüffenster fragt wie bisher. Telefonnummern fragen weiter. Eine andere elfstellige Nummer, deren Prüfziffer zufällig zu einer Steuer-ID passt (etwa jede 300.), wird mit ersetzt.",
     "settings.patterns.name": "Muster-Datei",
     "settings.patterns.desc": "Pfad einer JSON-Datei in deinem Vault mit eigenen Mustern für strukturierte Daten. Sie enthält nur Muster, nie Namen oder echte Werte. Notizen mit einer Zeile über 4000 Zeichen gelten als nicht vollständig geprüft und werden nicht geschrieben.",
     "settings.patterns.invalidPath": "Nicht gespeichert: Der Pfad muss im Vault liegen, außerhalb versteckter Ordner, und auf .json enden.",
@@ -971,7 +971,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "view.locked.no-key": "Gerätedateien sind da, aber dieses Gerät hat noch keinen Schlüssel. Gib den Wiederherstellungs-Code ein.",
     "view.locked.table-missing": "Dieses Gerät hat einen Schlüssel, aber im Ordner \"{0}\" liegt keine Gerätedatei. Er kann umbenannt oder noch nicht synchronisiert sein; mit Obsidian Sync muss auf jedem Gerät „Sync all other types“ eingeschaltet sein. Prüfe den Ordner in den Einstellungen des Plugins oder gib den Wiederherstellungs-Code ein.",
     "view.locked.foreign-chain": "Die Gerätedateien im Ordner \"{0}\" gehören zu einem anderen Schlüssel. Prüfe den Ordner in den Einstellungen des Plugins oder gib den Wiederherstellungs-Code dieser Tabelle ein.",
-    "view.locked.key-opens-nothing": "Der Schlüssel dieses Geräts gehört zu dieser Tabelle, öffnet aber keine der Dateien. Warte, bis die Dateien synchronisiert sind, prüfe den Ordner in den Einstellungen des Plugins oder gib einen neueren Wiederherstellungs-Code ein.",
+    "view.locked.key-opens-nothing": "Der Schlüssel dieses Geräts gehört zu dieser Tabelle, öffnet aber keine der Dateien. Meist sind die Dateien hier älter als der Schlüssel. Warte, bis die neueren synchronisiert sind, prüfe den Ordner in den Einstellungen des Plugins oder gib einen älteren Wiederherstellungs-Code ein.",
     "view.locked.unreadable": "Keine der Gerätedateien im Ordner \"{0}\" lässt sich lesen. Sie können beschädigt sein oder aus einer neueren Fassung des Plugins stammen. Prüfe den Ordner in den Einstellungen des Plugins.",
     "view.locked.key-corrupt": "Der Schlüssel auf diesem Gerät lässt sich nicht lesen. Gib den Wiederherstellungs-Code ein, um ihn neu abzulegen.",
     "view.locked.storage-failed": "Der Ordner \"{0}\" ließ sich nicht lesen. Prüfe den Ordner in den Einstellungen des Plugins.",
@@ -1058,7 +1058,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "notice.copy.plain": "Mit Klartext kopiert ({0} ersetzt).",
     "notice.copy.plainForgotten": "Mit Klartext kopiert ({0} ersetzt). {1} vergessene bleiben Platzhalter.",
     "notice.copy.placeholders": "Mit Platzhaltern kopiert.",
-    "notice.copy.kept": "{0} Platzhalter in Adressen oder Code blieben stehen.",
+    "notice.copy.kept": "Stehen geblieben in der Kopie: {0} Platzhalter, etwa in Adressen, Code oder technischem Text. In der Notiz selbst liest du sie wie gewohnt.",
     "notice.copy.unknown": "Es wurde nichts kopiert: Dieses Gerät kann {0} Platzhalter nicht lesen ({1}). Warte, bis die Dateien synchronisiert sind, oder kopiere mit Platzhaltern.",
     "modal.review.title": "Pseudonymisieren: „{0}“",
     "modal.review.title.plain": "Pseudonymisieren",
@@ -1310,7 +1310,7 @@ export const PSEUDONYMIZER_STRINGS = {
     "import.progress.collect": "Dateien werden gelesen",
     "import.progress.preview": "Vorschau wird gerechnet",
     "import.progress.write": "Import läuft",
-    "import.preview.source": "Die Quelldateien werden nur gelesen und bleiben, wo sie sind. Das Profil merkt sich, was importiert ist, und lässt es beim nächsten Mal aus.",
+    "import.preview.source": "Die Quelldateien bleiben, wo sie sind. Das Profil merkt sich, was importiert ist, und lässt es beim nächsten Mal aus.",
     "import.preview.group.changed": "Früher importiert, Inhalt geändert: {0}",
     "import.preview.group.changedHint": "Diese Dateien bleiben ausgelassen. Soll eine noch einmal hinein, im Schritt vor dieser Vorschau „Noch einmal importieren“ wählen.",
     "import.preview.skip.changed": "importiert am {0}",
@@ -1449,3 +1449,9 @@ export const PSEUDONYMIZER_STRINGS = {
 
 export const PSEUDONYMIZER_STRINGS_EN = PSEUDONYMIZER_STRINGS.en;
 export const PSEUDONYMIZER_STRINGS_DE = PSEUDONYMIZER_STRINGS.de;
+
+/** Was ein Neubeginn mit Standardwerten kostet (Kit `external-settings`, `startOver`). */
+export const START_OVER = {
+  en: "Your key and your tables stay. Set their folder again if it was not “_pseudonymizer”, and add your rules, pattern file and excluded folders again. Until then, other plugins pseudonymize without them, too.",
+  de: "Dein Schlüssel und deine Tabellen bleiben. Stell ihren Ordner wieder ein, falls es nicht „_pseudonymizer“ war, dazu Regeln, Muster-Datei und ausgenommene Ordner. Bis dahin pseudonymisieren auch andere Plugins ohne sie.",
+};
