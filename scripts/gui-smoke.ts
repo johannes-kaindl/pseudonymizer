@@ -5,6 +5,9 @@
  * die Sperre nach gelöschtem Schlüssel und die Code-Eingabe, dazu (Teil b) „Trotzdem einrichten“, Schlüssel ersetzen, Person vergessen (die Gerätedatei auf der Platte
  * wird mit dem Schlüssel im Treiber geöffnet und auf Klartext geprüft) und Gerät entfernen; seit Aufgabe 16 die Lesesicht (Einblenden, Umschalter, Sperren, Vergessen, Kopieren, Kopier-Befehle, Popout, Zug mit der Maus, PDF-Export). Live Preview folgt mit Aufgabe 17.
  *
+ * Punkt NL (Anfragen nur an diesen Rechner): allein mit `--nur-nl` (Soll-Liste ist dann nur NL; mit `messlauf.sh`: `SMOKE_ARGS="--nur-nl"`). Noch nicht gefahren.
+ * NL muss mit dem vendorten obsidian-kit 0.172.0 (Commit c3bb247) rot sein, ab 0.173.0 (Plugin 0.8.0) grün.
+ *
  * ## Zweitinstanz (eigenes Profil, eigener Port — NICHT die reguläre Instanz anfassen; `--port` ist Pflicht)
  *
  * Ein Aufruf statt der Schritte: `tools/obsidian-cdp/messlauf.sh` im Dach (Rezept und Lock im Kopf der Datei):
@@ -17,12 +20,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { cwd } from "node:process";
 
 import { createBilanz, parseArgs, runDriver, Vorbedingung } from "../../../tools/obsidian-cdp/bilanz.js";
-import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, oeffnePluginEinstellungen, requireVisible, schliesseDialog, schliesseEinstellungen } from "../../../tools/obsidian-cdp/cdp.js";
+import { Cdp, attachTo, beimAbbruch, bereiteInstanzVor, clearNotices, clickReal, istAbgebrochen, notices, pollUntil, oeffnePluginEinstellungen, requireVisible, schliesseDialog, schliesseEinstellungen, installFakeManager, entferneFakeManager, fakeManagerAufrufe } from "../../../tools/obsidian-cdp/cdp.js";
 import { messeErreichbarkeit } from "../../../tools/obsidian-cdp/pflichtpunkte.js";
 import { istZerstoerendJs } from "../../../tools/obsidian-cdp/knoepfe.js";
 import { boxOf, capture, setWindowSize } from "../../../tools/obsidian-cdp/shot.js";
@@ -70,6 +74,7 @@ const PUNKTE_NEU = {
   sw: "SW Bekannter Name mit typografischem Apostroph und geschütztem Bindestrich: im Notiztext ersetzt und zeichengleich zurück, im Dateinamen-Teil (API, `kind: filename`) ersetzt",
   zt: "ZT Diese Notiz pseudonymisieren, während eine Tabellenzelle der Live Preview offen ist: die Datei trägt den Platzhalter, die Meldung nennt die Ersetzung, kein „Nicht bestätigt“",
   ir: "IR Prüffenster am Telefon (nachgestellt, oberer Rand 62 px): Titel und Kreuz beginnen unter dem Rand; Bild selbst anzusehen",
+  nl: "NL Anfragen nur an diesen Rechner: ein gewählter Endpunkt unter der LAN-Adresse bekommt keine Anfrage, weder bei geöffneten Einstellungen (Prüfung aus) noch im Ordner-Lauf mit Modell-Prüfung; ein Endpunkt auf 127.0.0.1 bekommt beide",
 } as const;
 
 const PUNKTE = [
@@ -155,9 +160,12 @@ const PUNKTE = [
   PUNKTE_NEU.sw,
   PUNKTE_NEU.zt,
   PUNKTE_NEU.ir,
+  PUNKTE_NEU.nl,
 ] as const;
 
-const bilanz = createBilanz({ punkte: PUNKTE });
+/** `--nur-nl`: nur der Punkt NL, er ist dann die ganze Soll-Liste. */
+const NUR_NL = process.argv.includes("--nur-nl");
+const bilanz = createBilanz({ punkte: NUR_NL ? [PUNKTE_NEU.nl] : PUNKTE });
 // Fehlersuche: `--stop-nach <Punkt>` hält den Treiber nach diesem Punkt an, bis die Datei `$PSEU_WEITER` (Standard /tmp/pseu-weiter) existiert, damit man den Zustand der Instanz ansehen kann.
 let stopNach: string | null = null;
 function haltepunkt(): void {
@@ -784,6 +792,160 @@ const MESSE_TIPPEN = (pfad: string, zeile: number, n: number): string => `
   return { sync: med(sync), syncP95: p95(sync), bild: med(bild), widgets: leaf.view.containerEl.querySelectorAll(".okit-swap-inline").length, zeilen: leaf.view.containerEl.querySelectorAll(".cm-line").length };
 `;
 
+/** Zählt jede Anfrage an genau einer Adresse. Eigener Server, weil `tools/obsidian-cdp/zaehlserver.ts` nur an 127.0.0.1 bindet. */
+async function zaehler(adresse: string): Promise<{ url: string; anfragen: string[]; close: () => Promise<void> }> {
+  const anfragen: string[] = [];
+  const server = createServer((ein, aus) => {
+    anfragen.push(`${ein.method ?? "GET"} ${ein.url ?? "/"}`);
+    ein.resume();
+    const koerper = (ein.url ?? "").includes("chat/completions")
+      ? { choices: [{ message: { role: "assistant", content: JSON.stringify({ findings: [] }) }, finish_reason: "stop" }] }
+      : { data: [{ id: "nl-modell" }] };
+    aus.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
+    aus.end(JSON.stringify(koerper));
+  });
+  await new Promise<void>((ok, nein) => { server.once("error", nein); server.listen(0, adresse, ok); });
+  return {
+    url: `http://${adresse}:${(server.address() as { port: number }).port}`,
+    anfragen,
+    close: () => new Promise<void>((ok) => { server.closeAllConnections(); server.close(() => ok()); }),
+  };
+}
+
+const schlafe = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Richtet die Tabelle ein, falls sie noch nicht steht (Lauf mit `--nur-nl`). */
+async function stelleBereit(cdp: Cdp): Promise<boolean> {
+  const BEREIT = `const p = ${P}; return Boolean(p) && p.api.status().state === "ready";`;
+  if (await cdp.evaluate<boolean>(BEREIT)) return true;
+  if (!(await starteEinrichten(cdp)) || !(await weiterZumCode(cdp))) return false;
+  if (!(await clickReal(cdp, `document.querySelector(".modal .okit-code-confirm input")`))) return false;
+  await schlafe(300);
+  if (!(await klickeKnopf(cdp, "Continue"))) return false;
+  return Boolean(await pollUntil<boolean>(cdp, `const p = ${P}; return Boolean(p) && p.api.status().state === "ready" ? true : null;`, 10_000, 250));
+}
+
+/**
+ * Punkt NL. Die LAN-Adresse dieses Rechners ist für das Plugin ein anderer Rechner; dort darf nichts ankommen. Jede Null hat ihre Gegenkontrolle:
+ * derselbe Weg mit dem Endpunkt auf 127.0.0.1 muss zählen. Was sich nicht auslösen ließ, ist „nicht gemessen“ (`Vorbedingung`), nie grün.
+ */
+async function messeNl(cdp: Cdp): Promise<{ ok: boolean; detail: string }> {
+  if (!(await cdp.evaluate<boolean>(`return Boolean(${P});`))) return { ok: false, detail: "Plugin nicht geladen" };
+  const lan = Object.values(networkInterfaces()).flatMap((a) => a ?? []).find((a) => a.family === "IPv4" && !a.internal)?.address;
+  if (lan === undefined) throw new Vorbedingung("keine LAN-Adresse auf diesem Rechner");
+
+  const NEU_LADEN = `await app.plugins.disablePlugin(${q(PLUGIN_ID)}); await app.plugins.enablePlugin(${q(PLUGIN_ID)}); return true;`;
+  const vorher = await cdp.evaluate<unknown>(`return await ${P}.loadData();`);
+  const fremd = await zaehler(lan);
+  const hier = await zaehler("127.0.0.1");
+  type Ziel = "hier" | "fremd";
+  const ORDNER_NL = (ziel: Ziel): string => `NL-Lauf-${ziel}`;
+
+  /** Endpunktwahl und Schalter in die Einstellungsdatei, Plugin neu laden (keine Verbindung und kein Zwischenspeicher vom vorigen Arm). */
+  const stelle = async (ziel: Ziel, pruefung: boolean): Promise<void> => {
+    await installFakeManager(cdp, { endpunkte: [
+      { id: "nl-fremd", url: fremd.url, models: ["nl-modell"] },
+      { id: "nl-hier", url: hier.url, models: ["nl-modell"] },
+    ] });
+    await cdp.evaluate(`const d = (await ${P}.loadData()) || {}; await ${P}.saveData({ ...d, modelCheck: ${String(pruefung)}, modelChoice: { endpointId: ${q(`nl-${ziel}`)} } }); return true;`);
+    await cdp.evaluate(NEU_LADEN);
+    await schlafe(1000);
+    fremd.anfragen.length = 0;
+    hier.anfragen.length = 0;
+  };
+  const gewaehlt = async (ziel: Ziel): Promise<boolean> => (await fakeManagerAufrufe(cdp)).some((a) => a.arg === `nl-${ziel}`);
+
+  const einstellungen = async (ziel: Ziel): Promise<void> => {
+    await stelle(ziel, false);
+    const e = await oeffnePluginEinstellungen(cdp, PLUGIN_ID);
+    if (e.eigenesFenster) (e.sicht as Cdp).close();
+    // Feste Wartezeit über der Frist der Backend-Abfrage im Kit (4 s): eine Null braucht Zeit, in der etwas hätte ankommen können.
+    await schlafe(6000);
+    await schliesseEinstellungen(cdp);
+  };
+
+  const lauf = async (ziel: Ziel): Promise<boolean> => {
+    const ordner = ORDNER_NL(ziel);
+    await cdp.evaluate(`if (!app.vault.getAbstractFileByPath(${q(ordner)})) { await app.vault.createFolder(${q(ordner)}); await app.vault.create(${q(`${ordner}/Notiz.md`)}, ${q(`Hallo, schreib an nl.${ziel}@example.org wegen des Termins.\n`)}); } return true;`);
+    await stelle(ziel, true);
+    await clearNotices(cdp);
+    await cdp.evaluate(`app.commands.executeCommandById(${q(`${PLUGIN_ID}:pseudonymize-folder`)}); return true;`);
+    const ZEILE = `(Array.from(document.querySelectorAll(".prompt .suggestion-item")).find((x) => x.textContent.trim() === ${q(ordner)}) || null)`;
+    if (!(await pollUntil<boolean>(cdp, `return ${ZEILE} ? true : null;`, 8000, 200)) || !(await clickReal(cdp, ZEILE))) return false;
+    const TITEL = `((Array.from(document.querySelectorAll(".modal")).pop() || document.createElement("div")).querySelector(".modal-title")?.textContent.trim() ?? "")`;
+    if (!(await pollUntil<boolean>(cdp, `return ${TITEL} === "Narrow the run" ? true : null;`, 8000, 200)) || !(await klickeKnopf(cdp, "Check"))) return false;
+    // Weiter bis zum Ende des Modell-Schritts: seine Meldung oder die Vorschau. Geschrieben wird nichts.
+    let entschieden = false;
+    for (let i = 0; i < 80; i++) {
+      const stand = await cdp.evaluate<{ titel: string; meldung: boolean }>(`return { titel: ${TITEL}, meldung: Array.from(document.querySelectorAll(".notice, .modal")).some((x) => x.textContent.includes("Model check:")) };`);
+      if (stand.meldung || stand.titel === "Preview of the run") break;
+      if (stand.titel === "Decide the new findings" && !entschieden) {
+        entschieden = await clickReal(cdp, `(Array.from(document.querySelectorAll(".modal button")).find((b) => /continue$|^Continue$/i.test(b.textContent.trim())) || null)`);
+      }
+      await schlafe(250);
+    }
+    await schlafe(2000);
+    const fertig = await cdp.evaluate<boolean>(`return ${TITEL} === "Preview of the run" || Array.from(document.querySelectorAll(".notice, .modal")).some((x) => x.textContent.includes("Model check:"));`);
+    await schliesseDialog(cdp);
+    await clearNotices(cdp);
+    return fertig;
+  };
+
+  const belege: string[] = [];
+  const amFremden: string[] = [];
+  const merke = (arm: string): void => {
+    amFremden.push(...fremd.anfragen.map((a) => `${arm}: ${a}`));
+    belege.push(`${arm}: 127.0.0.1=${hier.anfragen.length}, LAN=${fremd.anfragen.length}`);
+  };
+  try {
+    // Ohne Erreichbarkeit aus dem Renderer wäre die Null wertlos (Firewall, fremde Schnittstelle).
+    const status = await cdp.evaluate<number>(`return await new Promise((ok) => { const r = window.require("http").get(${q(`${fremd.url}/erreichbar`)}, (a) => { a.resume(); ok(a.statusCode); }); r.on("error", () => ok(0)); r.setTimeout(3000, () => r.destroy(new Error("Zeit"))); });`);
+    if (status !== 200 || fremd.anfragen.length !== 1) throw new Vorbedingung(`die LAN-Adresse ist aus Obsidian nicht erreichbar (Status ${status})`);
+
+    await einstellungen("hier");
+    merke("Einstellungen, Endpunkt hier");
+    if (hier.anfragen.length === 0) throw new Vorbedingung("Gegenkontrolle Einstellungen: am Endpunkt auf 127.0.0.1 kam nichts an");
+    await einstellungen("fremd");
+    merke("Einstellungen, Endpunkt fremd");
+    if (!(await gewaehlt("fremd"))) throw new Vorbedingung("die Einstellungen haben den fremden Endpunkt nicht aufgelöst");
+
+    if (!(await stelleBereit(cdp))) throw new Vorbedingung("die Tabelle ließ sich nicht einrichten");
+    const laufHier = await lauf("hier");
+    merke("Lauf, Endpunkt hier");
+    if (!laufHier || !hier.anfragen.some((a) => a.includes("chat/completions"))) throw new Vorbedingung("Gegenkontrolle Lauf: die Modell-Anfrage kam am Endpunkt auf 127.0.0.1 nicht an");
+    const laufFremd = await lauf("fremd");
+    merke("Lauf, Endpunkt fremd");
+    if (!laufFremd || !(await gewaehlt("fremd"))) throw new Vorbedingung("der Lauf mit dem fremden Endpunkt hat den Modell-Schritt nicht erreicht");
+
+    return { ok: amFremden.length === 0, detail: `${belege.join("; ")}; an der LAN-Adresse=${q(amFremden)}` };
+  } catch (e) {
+    // Ist am fremden Zähler schon etwas angekommen, ist der Punkt rot, auch wenn ein späterer Arm nicht zustande kam.
+    if (e instanceof Vorbedingung && amFremden.length > 0) return { ok: false, detail: `${belege.join("; ")}; an der LAN-Adresse=${q(amFremden)}; danach: ${e.message}` };
+    throw e;
+  } finally {
+    await schliesseDialog(cdp);
+    await schliesseEinstellungen(cdp);
+    await clearNotices(cdp);
+    await cdp.evaluate(`for (const n of ["NL-Lauf-hier", "NL-Lauf-fremd"]) { const f = app.vault.getAbstractFileByPath(n); if (f) await app.vault.delete(f, true); } await ${P}.saveData(${q(vorher ?? {})}); return true;`);
+    await entferneFakeManager(cdp);
+    await cdp.evaluate(NEU_LADEN);
+    await fremd.close();
+    await hier.close();
+  }
+}
+
+/** Führt NL aus und verbucht es. */
+async function punktNl(cdp: Cdp): Promise<void> {
+  console.log("\nNL · Anfragen nur an diesen Rechner");
+  try {
+    const r = await messeNl(cdp);
+    record(PUNKTE_NEU.nl, r.ok, r.detail);
+  } catch (e) {
+    if (e instanceof Vorbedingung) bilanz.unmeasured(PUNKTE_NEU.nl, e.message);
+    else record(PUNKTE_NEU.nl, false, `Ausnahme: ${(e as Error).message}`);
+  }
+}
+
 function setup(): void {
   const vaultDir = stagingVaultDir(REPO_NAME);
   const log = buildVault({ repoRoot: REPO_ROOT, vaultDir, fixtureDir: FIXTURE_DIR, pluginId: PLUGIN_ID });
@@ -827,13 +989,19 @@ async function main(): Promise<void> {
     } catch { console.log("  ! Aufräumen fehlgeschlagen — Staging-Vault mit --setup neu bauen"); }
   };
   const zustand = beimAbbruch(zustandZurueck, "Ansicht schließen, Notices räumen, Plugin wieder einschalten");
-  try {
+  lauf: try {
     await requireVisible(cdp);
     const klar = await bereiteInstanzVor(cdp, { pluginIds: [PLUGIN_ID], nurVault: REPO_NAME, sprache: "en" });
     console.log(`  (${klar.hinweis})`);
     const info = await cdp.evaluate<{ name: string; basePath: string; configDir: string }>(`return { name: app.vault.getName(), basePath: app.vault.adapter.basePath, configDir: app.vault.configDir };`);
     console.log(`Vault: ${info.name} (${info.basePath})\n`);
     requireEigenerBuild(join(info.basePath, info.configDir, "plugins", PLUGIN_ID, "main.js"), join(REPO_ROOT, "main.js"), (m) => warnungen.push(m));
+
+    if (NUR_NL) {
+      if (gegenprobe) await cdp.evaluate(`await app.plugins.disablePlugin(${q(PLUGIN_ID)}); return true;`);
+      await punktNl(cdp);
+      break lauf;
+    }
 
     // --- 0 ---
     console.log("0 · Grundlage");
@@ -3142,6 +3310,7 @@ async function main(): Promise<void> {
         await neuLaden(vorherSprache);
       }
     }
+    await punktNl(cdp);
   } finally {
     await zustand.schliesse();
     if (istAbgebrochen()) return;
