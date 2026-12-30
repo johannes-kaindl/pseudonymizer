@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/pure/placeholder-gap.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/pure/placeholder-gap.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Platzhalter dürfen nicht an ihren Nachbarn kleben, sonst liest `findPlaceholders` sie nicht mehr (aus der App `pseudonymizer`). Rein: kein `obsidian`-Import.
 import { wordRunsAfter, wordRunsBefore, type Edit } from "./placeholder";
 import type { TextRange } from "./replaceable-spans";

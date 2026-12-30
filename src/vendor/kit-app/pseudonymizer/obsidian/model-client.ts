@@ -1,12 +1,16 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/model-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/model-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Weg zum lokalen Modell (Spec pseudonymisierung-im-stapel §9): nur Endpunkte des llm-endpoint-manager auf diesem Rechner, Sampling aus `sampling-profiles` (Modus `structured`).
 // Ohne lokalen Endpunkt Abbruch, nie Ausweichen: die Adresse wird an der Stelle geprüft, an der die Verbindung sie aufgelöst hat (`buildMessages`), also direkt vor dem Senden.
 import type { App } from "obsidian";
+import { fetchLoadedModelsAt } from "../../../kit-obsidian/backend-probe";
 import { JIT_FIRST_CHUNK_TIMEOUT_MS, type SseTransport } from "../../../kit-obsidian/chat-client";
 import { findEndpointManager } from "../../../kit-obsidian/endpoint-source";
 import { createLlmConnection, type LlmConnection, type LlmConnectionOptions, type LlmConnectionSettings } from "../../../kit-obsidian/llm-connection";
 import { createSafeRedirectRequest, type RawTransport } from "../../../kit-obsidian/safe-redirect-request";
 import type { EndpointSourceResult } from "../../../kit/endpoint-source";
+import { createBackendProbe } from "../../../kit/backend-probe";
+import type { CapabilityFetch } from "../../../kit/capabilities";
+import { authHeaders } from "../../../kit/endpoint_config";
 import { errorMessage } from "../../../kit/error-message";
 import { isLoopbackHost } from "../../../kit/loopback";
 import { MODEL_SCHEMA, type ModelAsk } from "../core/model-check";
@@ -71,6 +75,28 @@ function noRedirectTransport(raw: RawTransport | undefined, blocked: (why: Block
   };
 }
 
+/** Servertyp und geladene Modelle erfragt die Verbindung selbst, auch bei ausgeschalteter Prüfung. Gefragt wird nur ein Endpunkt auf diesem Rechner, und wie bei der Anfrage folgt nichts einer Weiterleitung auf einen anderen
+ *  Ursprung (die Vorgabe des Kits nähme ohne Schlüssel `requestUrl`). `null` heißt unbekannt. */
+function localProbes(raw: RawTransport | undefined): Pick<LlmConnectionOptions, "backendOf" | "loadedModels"> {
+  const send = createSafeRedirectRequest({ always: true, crossOrigin: "refuse", withoutNode: "refuse", ...(raw ? { transport: raw } : {}) });
+  const ask: CapabilityFetch = async ({ method = "GET", ...req }) => {
+    const res = await send({ ...req, method, throw: false });
+    if (res.status < 200 || res.status >= 300) return null;
+    try { return { json: res.json as unknown }; } catch { return null; }
+  };
+  // Je Schlüssel eine eigene Instanz, wie `createObsidianBackendProbe`: eine laufende Abfrage behält ihren Schlüssel, und das „unbekannt“ eines falschen verdeckt nichts.
+  const byKey = new Map<string, ReturnType<typeof createBackendProbe>>();
+  const probeFor = (apiKey: string): ReturnType<typeof createBackendProbe> => {
+    let probe = byKey.get(apiKey);
+    if (probe === undefined) byKey.set(apiKey, (probe = createBackendProbe((req) => ask({ ...req, headers: { ...authHeaders(apiKey, { url: req.url }), ...req.headers } }))));
+    return probe;
+  };
+  return {
+    backendOf: (cfg) => (isLocalUrl(cfg.url) ? probeFor(cfg.apiKey?.trim() ?? "")(cfg.url, cfg.model ?? "") : Promise.resolve(null)),
+    loadedModels: (cfg) => (isLocalUrl(cfg.url) ? fetchLoadedModelsAt(cfg.url, cfg.apiKey, { fetch: ask }) : Promise.resolve(null)),
+  };
+}
+
 export function createModelConnection(host: ModelHost, getSettings: () => LlmConnectionSettings = () => storedSettings(host), blocked: (why: Blocked) => void = () => undefined): LlmConnection {
   return createLlmConnection({
     app: host.app,
@@ -91,6 +117,7 @@ export function createModelConnection(host: ModelHost, getSettings: () => LlmCon
       await host.save();
     },
     transports: { http: noRedirectTransport(host.raw, blocked), fallback: "none", ...host.transports },
+    ...localProbes(host.raw),
   });
 }
 

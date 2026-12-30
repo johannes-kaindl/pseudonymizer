@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/name-variants.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/core/name-variants.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Schreibvarianten bekannter Namen für die Gesamtprüfung (Spec pseudonymisierung-im-stapel §9, Scheibe 2): „Tomas Schmitt“ zu „Thomas Schmidt“. Nur Vorschläge, nie eine Ersetzung: die Karte steht auf
 // „stehen lassen“, erst „Ersetzen“ macht die Schreibung zu einem weiteren Namen des Eintrags. Rein: kein `obsidian`-Import.
 //
@@ -9,7 +9,8 @@ import { editDistance } from "../../../kit/similarity";
 import { normalizeTableValue, tableEntry, tableFindValue, tableGroups, type PlaceholderTable } from "../../../kit/placeholder-table";
 import type { TransformPart } from "../../../kit/pseudonymizer-source";
 import { contextOf } from "./review-model";
-import { boundaryOk, candidateKey, emphasisOf, viewOf, type Candidate, type Decisions, type PlanResult } from "./transform";
+import { boundaryOk, emphasisOf } from "../../../kit/emphasis";
+import { candidateKey, viewOf, type Candidate, type Decisions, type PlanResult } from "./transform";
 import type { OpenValue } from "./batch-scan";
 
 const MIN_LENGTH = 4;
@@ -179,11 +180,11 @@ export function findNameVariants(parts: readonly TransformPart[], table: Placeho
   return out.sort((a, b) => (order.get(a.partId) ?? 0) - (order.get(b.partId) ?? 0) || a.start - b.start);
 }
 
-/** Ergänzt die Sammlung eines Dokuments um die Varianten. Ein Fund eines Erkenners, der einem bekannten Namen ähnelt, bekommt nur den Hinweis (`only: false`) und behält seine Vorgabe. */
-export function addNameVariants(into: Map<string, OpenValue>, path: string, parts: readonly TransformPart[], plan: PlanResult, table: PlaceholderTable, decisions: Decisions): void {
+/** Gibt den schon gesammelten Funden (Regeln oder Modell), die einem bekannten Namen ähneln, den Hinweis darauf (`only: false`): ihre Vorgabe bleibt. */
+export function markSimilar(into: ReadonlyMap<string, OpenValue>, candidates: readonly Candidate[], table: PlaceholderTable): void {
   const matcher = matcherOf(table);
   if (matcher.longest === 0) return;
-  for (const c of plan.candidates) {
+  for (const c of candidates) {
     if (c.kind !== "person" && c.kind !== "organisation") continue;
     const had = into.get(candidateKey(c));
     if (had === undefined) continue;
@@ -191,6 +192,12 @@ export function addNameVariants(into: Map<string, OpenValue>, path: string, part
     const hit = matcher.exact.has(heard.join(" ")) ? null : matcher.closest(heard);
     had.variant = hit === null ? undefined : { entry: hit.entry, name: hit.name, only: false };
   }
+}
+
+/** Ergänzt die Sammlung eines Dokuments um die Varianten und den Hinweis an den Funden der Erkenner (`markSimilar`). */
+export function addNameVariants(into: Map<string, OpenValue>, path: string, parts: readonly TransformPart[], plan: PlanResult, table: PlaceholderTable, decisions: Decisions): void {
+  if (matcherOf(table).longest === 0) return;
+  markSimilar(into, plan.candidates, table);
   const covered: Span[] = [...plan.edits, ...plan.candidates];
   for (const v of findNameVariants(parts, table, covered, decisions, path)) {
     const key = candidateKey(v);

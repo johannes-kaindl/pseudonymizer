@@ -1,4 +1,4 @@
-/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.172.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
+/* Pseudonymizer — styles. Kopie der Kit-Konstante PSEUDONYMIZER_CSS (obsidian-kit 0.173.0, src/apps/pseudonymizer/css.ts); nicht hier ändern, sondern im Kit, dann `npm run styles`. */
 body:not(.is-phone) .okit-titled-modal .modal-title { padding-inline-end: var(--size-4-8); }
 body.is-phone .okit-titled-modal .modal-title { padding-inline: var(--size-4-16); white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 

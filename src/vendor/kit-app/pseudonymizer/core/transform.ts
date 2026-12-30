@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/core/transform.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Planen und Ausführen von `transform` (Bauplan Aufgabe 13; Spec 8.1, 8.4, 8.7). Rein: kein `obsidian`-Import, keine Zeit, kein Zufall (IDs kommen von außen).
 //
 // Zwei Schritte, getrennt, damit der zweite in der Warteschlange der Gerätedatei auf dem frischen Stand laufen kann:
@@ -49,14 +49,13 @@
 // Von Hand markierte Stellen (`Mark`, Prüffenster „weitere Stellen markieren“): jeder Wortlaut wird an allen freien Stellen des Textes ein Kandidat ohne Besitzervorschlag.
 // Suchen im Text: eine Schleife über Wortanfänge, kein verschachtelter Quantor; die Erkenner und die Bereiche kommen linear aus dem Kit.
 
+import { ALNUM, baseBefore, besideLoneUnderscore, boundaryOk, codePointAt, codePointBefore, emphasisOf, inside, isAlnum, isWord, pairsBeside, starredView, subtract, SYMBOL_MARK, wordAfter, wordBefore, type BoundaryField, type Emphasis } from "../../../kit/emphasis";
 import { ID_DETECTORS } from "./identifiers";
 import {
   applyEdits,
   findPlaceholders,
   formatPlaceholder,
   isPlaceholderId,
-  wordRunsAfter,
-  wordRunsBefore,
   type Edit,
   type PlaceholderCarrier,
   type PlaceholderField,
@@ -146,122 +145,6 @@ const SEPARATOR_PRIORITY = -1;
 const MAX_WORDS = 10;
 const MAX_FORM_LENGTH = 200;
 
-// Ohne `\p{No}` (Hochzahlen, Brüche): die Nummer einer Fußnote steht direkt hinter ihrem Wort und ist eine Grenze wie ein Satzzeichen. Dieselbe Regel, nach der `findPlaceholders` den Rand liest
-// (code-kit `pure/placeholder`, `wordRunsBefore` und `wordRunsAfter`): Was ersetzt wird, findet der Rückweg wieder.
-const WORD_CHAR = /[\p{L}\p{Nd}\p{Nl}_]/u;
-const ALNUM = /[\p{L}\p{Nd}\p{Nl}]/u;
-
-function codePointBefore(text: string, index: number): string | undefined {
-  if (index <= 0) return undefined;
-  const low = text.charCodeAt(index - 1);
-  if (low >= 0xdc00 && low <= 0xdfff && index >= 2) {
-    const high = text.charCodeAt(index - 2);
-    if (high >= 0xd800 && high <= 0xdbff) return text.slice(index - 2, index);
-  }
-  return text.charAt(index - 1);
-}
-function codePointAt(text: string, index: number): string | undefined {
-  if (index >= text.length) return undefined;
-  const cp = text.codePointAt(index);
-  return cp === undefined ? undefined : String.fromCodePoint(cp);
-}
-const isWord = (ch: string | undefined): boolean => ch !== undefined && WORD_CHAR.test(ch);
-const isAlnum = (ch: string | undefined): boolean => ch !== undefined && ALNUM.test(ch);
-const MARK = /\p{M}/u;
-/** Variantenwähler und Tastenkappe (`ℹ️`, `1️⃣`) sind Kombinationszeichen, aber Teil eines Symbols: dahinter beginnt ein Wort. */
-const SYMBOL_MARK = /[\uFE0E\uFE0F\u20E3]/u;
-const isMark = (ch: string | undefined): boolean => ch !== undefined && MARK.test(ch) && !SYMBOL_MARK.test(ch);
-/** So weit liest die Wortgrenze über Kombinationszeichen hinweg; längere Folgen gelten als Grenze (die Suche bleibt linear). */
-const MAX_SKIP = 32;
-
-/** Das Zeichen vor `index`, das ein Kombinationszeichen trägt: zerlegte Schreibweise (NFD) zählt wie das zusammengesetzte Zeichen, ein Variantenwähler hinter `⚠` bleibt Satzzeichen. */
-function baseBefore(text: string, index: number): { ch: string | undefined; at: number } {
-  let at = index;
-  for (let step = 0; step < MAX_SKIP; step++) {
-    const ch = codePointBefore(text, at);
-    if (ch === undefined || !isMark(ch)) return { ch, at: at - (ch?.length ?? 0) };
-    at -= ch.length;
-  }
-  return { ch: undefined, at };
-}
-
-// ---- Unterstrich als Auszeichnung --------------------------------------------------------------------------------------------------------------
-
-interface UnderscoreRun { start: number; end: number; partner: number }
-/** Die Unterstrich-Folgen eines Teils, die ein echtes Markdown-Paar bilden, nach Anfang und Ende. Nur sie lesen sich als Grenze; alle anderen sind Wortzeichen. */
-export interface Emphasis { byStart: ReadonlyMap<number, UnderscoreRun>; byEnd: ReadonlyMap<number, UnderscoreRun> }
-
-const PUNCT = /[\p{P}\p{S}]/u;
-const SPACE = /\s/u;
-/** Wo ein Unterstrich nichts auszeichnet, obwohl dort ersetzt werden darf: Link-Text und HTML-Tag. */
-const NO_EMPHASIS = /!?\[[^[\]\n]*\](?=[([])|<[^<>\n]*>/g;
-/** Zeilen, die einen neuen Block beginnen: ein Paar reicht nicht über sie hinweg. */
-const BLOCK_START = /^[ \t]*(?:$|[-*+>|]|\d+[.)]|#{1,6}\s)/;
-const HEADING = /^[ \t]*#{1,6}\s/;
-
-/** Die Auszeichnungs-Paare eines Teils: nur in Text-Teilen, in ersetzbaren Bereichen, Folgen bis drei Zeichen, nach den Flanken-Regeln für `_`, innerhalb eines Absatzes. Linear. */
-export function emphasisOf(kind: "text" | "line" | "filename", text: string): Emphasis {
-  const byStart = new Map<number, UnderscoreRun>();
-  const byEnd = new Map<number, UnderscoreRun>();
-  if (kind !== "text" || !text.includes("_")) return { byStart, byEnd };
-  const holes = [...text.matchAll(NO_EMPHASIS)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
-  const free = subtract(listReplaceableSpans(text, { wikilinkAlias: "protected" }), holes);
-  const open: { start: number; end: number }[][] = [[], [], []];
-  const clear = (): void => { for (const stack of open) stack.length = 0; };
-  let lineStart = 0;
-  for (const line of text.split("\n")) {
-    if (BLOCK_START.test(line)) clear();
-    let cells = false;
-    for (const m of line.matchAll(/_+|\|/g)) {
-      if (m[0] === "|") {
-        // Tabellenzelle: ein Paar reicht nicht über `|` (nicht maskiert) hinweg.
-        // Der `|` eines Wikilinks oder einer Einbettung liegt im geschützten Bereich und trennt nichts.
-        if (line.charAt(m.index - 1) !== "\\" && inside(free, lineStart + m.index, lineStart + m.index + 1)) { clear(); cells = true; }
-        continue;
-      }
-      const run = { start: lineStart + m.index, end: lineStart + m.index + m[0].length };
-      if (m[0].length > 3 || !inside(free, run.start, run.end)) continue;
-      let slashes = 0;
-      while (text.charAt(run.start - 1 - slashes) === "\\") slashes++;
-      if (slashes % 2 === 1) continue;
-      const prev = codePointBefore(text, run.start);
-      const next = codePointAt(text, run.end);
-      const space = (c: string | undefined): boolean => c === undefined || SPACE.test(c);
-      const punct = (c: string | undefined): boolean => c !== undefined && PUNCT.test(c);
-      const left = !space(next) && (!punct(next) || space(prev) || punct(prev));
-      const right = !space(prev) && (!punct(prev) || space(next) || punct(next));
-      const stack = open[m[0].length - 1] ?? [];
-      const other = right && (!left || punct(next)) ? stack.pop() : undefined;
-      if (other !== undefined) {
-        for (const s of open) while ((s[s.length - 1]?.start ?? -1) > other.start) s.pop();
-        for (const [a, b] of [[other, run], [run, other]] as const) {
-          const entry = { start: a.start, end: a.end, partner: b.start };
-          byStart.set(a.start, entry);
-          byEnd.set(a.end, entry);
-        }
-      } else if (left && (!right || punct(prev))) stack.push(run);
-    }
-    if (cells || HEADING.test(line)) clear();
-    lineStart += line.length + 1;
-  }
-  return { byStart, byEnd };
-}
-
-/** Ob vor `index` ein Wort weiterläuft. Unterstriche zählen nur, wenn davor ein Buchstabe oder eine Ziffer steht (`a_|`), und nicht, wenn sie zu einem Auszeichnungs-Paar gehören (`emphasis`):
- *  dieselbe Regel, nach der `findPlaceholders` den Rand eines Platzhalters liest. Was hier Grenze ist, findet der Rückweg wieder. */
-export function wordBefore(text: string, index: number, emphasis: Emphasis | undefined): boolean {
-  const prev = baseBefore(text, index);
-  if (prev.ch === "_") return emphasis?.byEnd.has(index) !== true && wordRunsBefore(text, prev.at + 1);
-  return isWord(prev.ch);
-}
-
-/** Wie `wordBefore`, hinter `index`. Ein Kombinationszeichen gehört zum Zeichen davor: dort endet kein Wort. */
-export function wordAfter(text: string, index: number, emphasis: Emphasis | undefined): boolean {
-  const ch = codePointAt(text, index);
-  if (isMark(ch)) return isWord(baseBefore(text, index).ch);
-  if (ch === "_") return emphasis?.byStart.has(index) !== true && wordRunsAfter(text, index);
-  return isWord(ch);
-}
 /** Setzte sich ein Platzhalter für `field`, der bei `index` endet, im Text dahinter fort? `_2` bis `_99` läsen sich als seine Nummer, hinter einem Namen auch ein Feldwort (`Erika Muster_Mail`). `_2026` nicht:
  *  Eine Nummer hat höchstens zwei Ziffern. */
 function readsOn(text: string, index: number, field: PlaceholderField | null): boolean {
@@ -314,39 +197,6 @@ export function onlyAutoCandidates(plan: PlanResult): PlanResult {
 
 // ---- Bereiche ----------------------------------------------------------------------------------------------------------------------------------
 
-/** `ranges` ohne die Löcher; beide sortiert und überlappungsfrei. */
-function subtract(ranges: readonly TextRange[], holes: readonly TextRange[]): TextRange[] {
-  const out: TextRange[] = [];
-  let h = 0;
-  for (const r of ranges) {
-    let at = r.start;
-    while (h < holes.length && (holes[h]?.end ?? 0) <= at) h++;
-    let k = h;
-    while (k < holes.length && (holes[k]?.start ?? Infinity) < r.end) {
-      const hole = holes[k];
-      if (hole === undefined) break;
-      if (hole.start > at) out.push({ start: at, end: hole.start });
-      at = Math.max(at, hole.end);
-      k++;
-    }
-    if (at < r.end) out.push({ start: at, end: r.end });
-  }
-  return out;
-}
-
-/** Liegt `[start, end)` ganz in einem Bereich? (Binäre Suche; die Bereiche sind sortiert.) */
-function inside(ranges: readonly TextRange[], start: number, end: number): boolean {
-  let lo = 0;
-  let hi = ranges.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if ((ranges[mid]?.end ?? 0) <= start) lo = mid + 1;
-    else hi = mid;
-  }
-  const r = ranges[lo];
-  return r !== undefined && r.start <= start && end <= r.end;
-}
-
 /** Endungen, die im Dateinamen immer Endung sind, auch hinter einer Domain mit Bindestrich (`stemEnd`). */
 const FILE_EXTENSIONS: ReadonlySet<string> = new Set(["pdf", "md", "txt", "doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "tif", "tiff", "bmp", "eml", "msg", "ics", "vcf", "zip", "gz", "7z", "rar", "mp3", "m4a", "wav", "mp4", "mov", "html", "htm", "xml", "json", "pages", "key", "numbers", "epub"]);
 
@@ -365,6 +215,18 @@ function stemEnd(name: string): number {
     if (domain !== "" && !/[ ._]/.test(domain) && (!domain.includes("-") || !FILE_EXTENSIONS.has(ext.toLowerCase()))) return name.length;
   }
   return dot;
+}
+
+const HYPHENATED = /[\p{L}\p{M}\p{N}-]/u;
+/** Der Wortlaut der Stelle samt den mit Bindestrich angehängten Wörtern; höchstens `MAX_FORM_LENGTH` Zeichen je Seite, damit die Suche linear bleibt. */
+function withHyphenated(text: string, start: number, end: number): string {
+  let from = start;
+  let to = end;
+  if (text.charAt(from - 1) === "-") while (start - from < MAX_FORM_LENGTH && HYPHENATED.test(text.charAt(from - 1))) from--;
+  if (text.charAt(to) === "-") while (to - end < MAX_FORM_LENGTH && HYPHENATED.test(text.charAt(to))) to++;
+  while (from < start && text.charAt(from) === "-") from++;
+  while (to > end && text.charAt(to - 1) === "-") to--;
+  return text.slice(from, to);
 }
 
 /** Was ein Teil für die Suche ist: der Text, in dem gesucht wird (gleich lang wie das Original), und die Bereiche, in denen ersetzt werden darf. */
@@ -412,7 +274,7 @@ function composedView(view: string): (run: Detector) => Finding[] {
 
 type Tag = "keep" | "known" | "entity";
 const TAG_RANK: Readonly<Record<Tag, number>> = { entity: 0, known: 1, keep: 2 };
-type ScanField = null | "address" | "mail";
+type ScanField = BoundaryField;
 const SCAN_FIELDS: readonly ScanField[] = [null, "address", "mail"];
 
 /** `leads`, `tails`: Zeichen, mit denen eine Form anfängt oder aufhört, obwohl dort kein Wort beginnt oder endet (`„Zwirner Kestrel“`, `Kestrel!`). */
@@ -471,24 +333,6 @@ function addForm(set: FormSet, field: ScanField, text: string, tag: Tag): void {
   set.maxLength = Math.max(set.maxLength, key.length);
   if (!startsWord(key)) set.leads.add(codePointAt(key, 0) ?? "");
   if (!endsWord(key)) set.tails.add(codePointBefore(key, key.length) ?? "");
-}
-
-/** Nach dem Wort liest ein Bindestrich oder ein Adresszeichen weiter: dort endet ein ganzes Wort nicht. */
-export function boundaryOk(view: string, start: number, end: number, field: ScanField, emphasis?: Emphasis): boolean {
-  const before = codePointBefore(view, start);
-  if (before !== undefined) {
-    if (wordBefore(view, start, emphasis) || (field === "mail" && before === "_")) return false;
-    if (before === "-" && (field === "mail" || isAlnum(baseBefore(view, start - 1).ch))) return false;
-    if (field === "mail" && (before === "." || before === "%" || before === "+" || before === "@")) return false;
-  }
-  const after = codePointAt(view, end);
-  if (after !== undefined) {
-    if (wordAfter(view, end, emphasis)) return false;
-    const next = codePointAt(view, end + after.length);
-    if (after === "-" && (field === "mail" || isAlnum(next))) return false;
-    if (field === "mail" && (after === "@" || (after === "." && isAlnum(next)))) return false;
-  }
-  return true;
 }
 
 interface ScanHit { start: number; end: number; field: ScanField; tag: Tag; text: string }
@@ -757,9 +601,9 @@ function greedyMails(name: string, ranges: readonly TextRange[], stops: readonly
 /** Was die eigenen Muster gefunden haben, je gelesenem Text (vorab im Worker gelesen, `planWithPatterns`). */
 export interface PatternReads { fileError: boolean; of: (text: string) => PatternFound }
 
-/** Die Texte, die die Muster je Teil lesen. Ein Dateiname wird dreimal gelesen (roh, nur `_` als Leerzeichen, `_` und `-` als Leerzeichen). */
-function patternTexts(part: TransformRequest["parts"][number], view: string): Set<string> {
-  return new Set(part.kind === "filename" ? [part.value, part.value.replace(/_/g, " "), view] : [view]);
+/** Die Texte, die die Muster je Teil lesen. Ein Dateiname wird dreimal gelesen (roh, nur `_` als Leerzeichen, `_` und `-` als Leerzeichen), ein Text mit Unterstrich-Paaren zusätzlich mit `*`. */
+function patternTexts(part: TransformRequest["parts"][number], view: string, starred: string): Set<string> {
+  return new Set(part.kind === "filename" ? [part.value, part.value.replace(/_/g, " "), view] : [view, starred]);
 }
 
 /** `planTransform` mit den Mustern der Muster-Datei: erst alle Texte im Worker lesen (ein gemeinsames Zeitbudget), dann planen. */
@@ -771,7 +615,7 @@ export async function planWithPatterns(req: TransformRequest, table: Placeholder
     if (part.value === "") continue;
     const { view, ranges } = viewOf(part);
     if (ranges.length === 0) continue;
-    for (const text of patternTexts(part, view)) if (!found.has(text)) found.set(text, await run(text));
+    for (const text of patternTexts(part, view, starredView(view, emphasisOf(part.kind, part.value)))) if (!found.has(text)) found.set(text, await run(text));
   }
   return planTransform(req, table, decisions, enabled, lang, { fileError: patterns.fileError !== null, of: (text) => found.get(text) ?? { hits: [], complete: false } }, idsFirst);
 }
@@ -895,6 +739,10 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
     const emphasis = emphasisOf(part.kind, part.value);
     const solid = solidOf(req, part);
     const detect = composedView(view);
+    const starred = starredView(view, emphasis);
+    /** Im Dateinamen steht `Hans-Peter` als `Hans Peter`, die Entscheidung des Nutzers trägt den Bindestrich. Bei einem Namen zählt nur das ganze Wort: `Hans-Peter Muster-Berg` ist ein anderer. */
+    const keptAsWritten = (field: PlaceholderField | null, start: number, end: number): boolean =>
+      keep(field, withHyphenated(part.value, start, end)) || (field !== null && keep(field, part.value.slice(start, end)));
     const push = (start: number, end: number, field: PlaceholderField | null, kind: CandidateKind, rank: number, confidence: number, tag: Tag | null, owner: string | null = null, raw?: string, auto = false): void => {
       // Unterstriche: ein Paar, das der Fund am Rand mitliest (`_max@…`), bleibt außen.
       const lead = emphasis.byStart.get(start);
@@ -911,7 +759,8 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
       const base = placeholder === null && !asked.has(alikeKey(field, text) + "|" + normalizeTableValue(field, text)) ? alike.get(alikeKey(field, text)) : undefined;
       const baseHolder = base === undefined ? null : lookup(field, base);
       const spelling = base === undefined || baseHolder === null ? undefined : { base, placeholder: baseHolder };
-      const kept = merges || tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen)) || (spelling !== undefined && keep(field, spelling.base));
+      const kept = merges || tag === "keep" || keep(field, text) || (text !== seen && keep(field, seen)) || (spelling !== undefined && keep(field, spelling.base))
+        || (part.kind === "filename" && keptAsWritten(field, start, end));
       // Läuft neben dem Fund hinter Unterstrichen ein Wort weiter (`Konto_DE89…`), fände der Rückweg den Platzhalter nicht, und ein Leerzeichen änderte die Bedeutung. In den eigenen Notizen (`acceptStuck` und
       // `acceptSpaced`) erfährt es die Person: Dort wird nicht ersetzt, und der Teil gilt als nicht ganz geprüft. Bei jedem anderen fragte danach niemand, und der Eintrag käme nie an: Dort wird ersetzt wie neben
       // einem Buchstaben (`apart`).
@@ -956,10 +805,10 @@ export function planTransform(req: TransformRequest, table: PlaceholderTable, de
     }
     // Eigene Muster; der Wert ist immer der Wortlaut des Originals.
     if (patterns !== null) {
-      for (const text of patternTexts(part, view)) {
+      for (const text of patternTexts(part, view, starred)) {
         const found2 = patterns.of(text);
         if (!found2.complete) incomplete = true;
-        for (const h of found2.hits) push(h.start, h.end, FIELD_OF_KIND[h.kind], h.kind, CONFIDENCE_RANK.high, CONFIDENCE.high, null, null, part.value.slice(h.start, h.end));
+        for (const h of found2.hits) if (text === view || part.kind === "filename" || !besideLoneUnderscore(starred, h)) push(h.start, h.end, FIELD_OF_KIND[h.kind], h.kind, CONFIDENCE_RANK.high, CONFIDENCE.high, null, null, part.value.slice(h.start, h.end));
       }
     }
     // Überlappung: der längere gewinnt, bei Gleichstand der Rang; `applyEdits` ist die Quelle der Regel.
@@ -1151,18 +1000,6 @@ export function knownStillHold(plan: PlanResult, table: PlaceholderTable, lang: 
   return true;
 }
 
-/** Die Auszeichnungs-Paare neben `edits` werden zu `*`: `findPlaceholders` liest `_` als Wortzeichen, `_Person_…_` fände der Rückweg nicht. `*` zeichnet in Markdown gleich aus. */
-function emphasisEdits(emphasis: Emphasis, edits: readonly Edit[]): Edit[] {
-  const hit = new Map<number, UnderscoreRun>();
-  for (const e of edits) {
-    for (const run of [emphasis.byEnd.get(e.start), emphasis.byStart.get(e.end)]) {
-      const other = run === undefined ? undefined : emphasis.byStart.get(run.partner);
-      if (run !== undefined && other !== undefined) hit.set(run.start, run).set(other.start, other);
-    }
-  }
-  return [...hit.values()].map((r) => ({ start: r.start, end: r.end, insert: "*".repeat(r.end - r.start), priority: SEPARATOR_PRIORITY }));
-}
-
 const FOOTNOTE = /\[\^[^[\]\s]+\]/g;
 
 /** Was ein Leerzeichen neben einer Stelle zerbräche (`null`: nichts). */
@@ -1218,7 +1055,7 @@ function standsIn(text: string, needle: string, mail: boolean): boolean {
 function remainingEntities(req: TransformRequest, plan: PlanResult, parts: readonly { id: string; value: string }[], decisions: Decisions): { id: string; entity: number }[] {
   const kinds = new Map(req.parts.map((p) => [p.id, p.kind]));
   const texts = parts.map(({ id, value }) => {
-    const open = findPlaceholders(value).reduceRight((t, p) => `${t.slice(0, p.start)}\uFFFC${t.slice(p.end)}`, value);
+    const open = maskPlaceholders(value);
     const filename = kinds.get(id) === "filename";
     return { id, filename, text: normalizeTableValue(null, filename ? open.replace(/[_-]/g, " ") : open) };
   });
@@ -1232,6 +1069,35 @@ function remainingEntities(req: TransformRequest, plan: PlanResult, parts: reado
     });
   }
   return out;
+}
+
+/** Zeichen, mit denen dieselbe Nummer verschieden geschrieben wird: in einer Telefonnummer und einer IBAN beliebig, in einer Kennnummer nur dort, wo der Wert der Tabelle schon getrennt ist. */
+const NUMBER_GAP = "[\\s_./()-]*";
+/** In einem kurzen Telefonwert (Durchwahl, unter sechs Ziffern) trennt ein Punkt nicht: `12.3.2027` ist ein Datum, `2.3` eine Kapitelnummer. */
+const SHORT_PHONE_GAP = "[\\s_/()-]*";
+
+/** `text` mit einem Trennzeichen an der Stelle jedes Platzhalters, in einem Durchgang vorwärts. */
+function maskPlaceholders(text: string): string {
+  let out = "";
+  let at = 0;
+  for (const p of findPlaceholders(text)) {
+    out += `${text.slice(at, p.start)}\uFFFC`;
+    at = p.end;
+  }
+  return out + text.slice(at);
+}
+
+/** Ob in `text` noch eine Nummer, Telefonnummer oder IBAN der Tabelle als ganzes Wort steht, auch eine, die kein Erkenner liest (eine von Hand markierte Kundennummer). Was bleiben soll (Ausnahmeliste,
+ *  „hier lassen“), zählt nicht. Nur für die Gegenprüfung: Es wird nichts ersetzt. */
+export function tableValueStands(text: string, table: PlaceholderTable, decisions: Decisions, documentKey: string): boolean {
+  const open = maskPlaceholders(text).normalize("NFC");
+  return table.values.some(({ field, text: value }) => {
+    if (field !== "number" && field !== "phone" && field !== "iban") return false;
+    if (tableFindValue(table, field, value) === null || decisions.isException(value) || decisions.keepHere(documentKey, value)) return false;
+    const chunks = field === "number" ? value.normalize("NFC").split(/[\s_-]+/u) : Array.from(value.replace(/[\s_./()-]/g, ""));
+    const body = chunks.filter((c) => c !== "").map((c) => c.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join(field === "number" ? "[\\s_-]+" : field === "phone" && value.replace(/\D/g, "").length < 6 && !value.includes(".") ? SHORT_PHONE_GAP : NUMBER_GAP);
+    return /[\p{L}\p{N}]/u.test(value) && new RegExp(`(?:^|[^\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, "iu").test(open);
+  });
 }
 
 /** Ohne `acceptStuck` liest der Aufrufer `stuck` nicht und hielte das Ergebnis für ganz ersetzt: Dann bleibt nichts stehen. */
@@ -1375,7 +1241,7 @@ export function applyPlan(req: TransformRequest, plan: PlanResult, base: Placeho
       if (p.value.charAt(e.start - 1) === "_") edits.push({ start: e.start - 1, end: e.start, insert: "-", priority: SEPARATOR_PRIORITY });
       if (p.value.charAt(e.end) === "_") edits.push({ start: e.end, end: e.end + 1, insert: "-", priority: SEPARATOR_PRIORITY });
     }
-    else if (!exact) edits.push(...emphasisEdits(emphasis, edits));
+    else if (!exact) edits.push(...pairsBeside(emphasis, edits).map((r) => ({ start: r.start, end: r.end, insert: "*".repeat(r.end - r.start), priority: SEPARATOR_PRIORITY })));
     const r = applyEdits(p.value, edits);
     applied += r.applied.filter((e) => e.priority !== SEPARATOR_PRIORITY).length;
     return { id: p.id, value: r.text };

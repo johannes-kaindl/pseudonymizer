@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/pure/on-disk.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/pure/on-disk.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Steht der ersetzte Klartext wirklich nicht mehr auf der Platte? Obsidian sichert den Editor selbst, und beim Notizwechsel oder mit einer zweiten Ansicht kann der alte Stand zurückkommen. Wer „ersetzt“
 // meldet, fragt vorher hier (bis 0.170 in der App `pseudonymizer`). Im Zweifel heißt die Antwort nein: Die Person verlässt sich darauf, dass der Klartext weg ist.
 import { diffWords } from "./word-diff";

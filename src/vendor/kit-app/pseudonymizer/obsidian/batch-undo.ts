@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/batch-undo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/batch-undo.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Versiegeln, Listen, Zurückholen und Verwerfen der Läufe (Spec pseudonymisierung-im-stapel §5). Versiegelt wird mit dem Umschlag aus code-kit unter dem Schlüssel des AKTUELLEN Stands:
 // nach „Person vergessen“ oder „Schlüssel ersetzen“ ist ein älterer Lauf nicht mehr zu öffnen (gewollt). Keine Meldung trägt Pfad oder Inhalt.
 import type { App } from "obsidian";

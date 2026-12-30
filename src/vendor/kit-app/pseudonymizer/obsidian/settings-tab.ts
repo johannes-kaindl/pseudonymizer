@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/settings-tab.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Platform, PluginSettingTab, Setting, type App, type SettingDefinitionItem } from "obsidian";
 import { visibleVaultFile } from "../../../kit/visible-path";
 import type { PseudonymizerApp } from "./app";
@@ -112,18 +112,18 @@ export class PseudonymizerSettingTab extends PluginSettingTab {
   }
 
   private importArea(): SettingsArea {
-    const s = this.host.settings;
+    // live gelesen: ein offenes Fenster überlebt das Neueinlesen der Einstellungen und schriebe sonst in das abgelöste Objekt
     const host: ImportSettingsHost = {
       app: this.app,
-      profiles: () => s.importProfiles,
-      tableFolder: () => s.folder,
-      save: async (profiles) => { s.importProfiles = profiles; await this.host.saveSettings(); },
+      profiles: () => this.host.settings.importProfiles,
+      tableFolder: () => this.host.settings.folder,
+      save: async (profiles) => { this.host.settings.importProfiles = profiles; await this.host.saveSettings(); },
       update: () => { refreshSettingsTab(this); },
     };
     return {
       kind: "fach",
       name: t("settings.group.import"),
-      status: () => (s.importProfiles.some((p) => importProfileProblems(p, s.folder).length > 0 || templateMissing(this.app, p)) ? "warning" : null),
+      status: () => (this.host.settings.importProfiles.some((p) => importProfileProblems(p, this.host.settings.folder).length > 0 || templateMissing(this.app, p)) ? "warning" : null),
       items: [{ name: t("settings.import.intro"), desc: t("settings.import.introDesc") }, importProfilesDefinition(host), ...importMemoryRows(host)],
     };
   }

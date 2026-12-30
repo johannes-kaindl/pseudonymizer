@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/model-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/core/model-check.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Modell-Schicht (Spec pseudonymisierung-im-stapel §9 Scheibe 3): ein lokales Modell liest den BEREITS tokenisierten Text und nennt unbekannte Namen und Kennungen Dritter als JSON.
 // Rein: kein `obsidian`-Import. Nichts wird hier geschrieben; jeder Fund geht als offener Wert in die Gesamtprüfung, höchstens drei Runden.
 import type { TransformPart } from "../../../kit/pseudonymizer-source";
@@ -8,7 +8,9 @@ import type { PlaceholderTable } from "../../../kit/placeholder-table";
 import { validateInput, type ObjectSchema } from "../../../kit/validate-input";
 import { addOpenValues, type OpenValue } from "./batch-scan";
 import { buildPatternSet, PATTERN_KINDS, startPatternRun, type PatternHost } from "./patterns";
-import { candidateKey, decisionsOf, emphasisOf, wordAfter, wordBefore, type Answer, type Candidate, type CandidateKind } from "./transform";
+import { emphasisOf, wordAfter, wordBefore } from "../../../kit/emphasis";
+import { markSimilar } from "./name-variants";
+import { candidateKey, decisionsOf, type Answer, type Candidate, type CandidateKind } from "./transform";
 
 export const MODEL_ROUNDS = 3;
 /** Zeichen je Anfrage: längere Texte gehen in Stücken an Zeilengrenzen. */
@@ -174,7 +176,9 @@ async function collectRound(docs: readonly ModelDocument[], round: number, asked
     seen.add(key);
     for (const doc of docs) {
       if (decisions.keepHere(doc.key, value)) continue;
-      addOpenValues(open, doc.key, doc.parts, occurrences(doc, value, f.kind));
+      const places = occurrences(doc, value, f.kind);
+      addOpenValues(open, doc.key, doc.parts, places);
+      markSimilar(open, places, table);
     }
   }
   return { open: [...open.values()] };

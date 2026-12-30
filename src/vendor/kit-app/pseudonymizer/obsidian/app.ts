@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/app.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Verdrahtung der App (Welle 42, aus pseudonymizer@0.2.1 `src/main.ts` gehoben): alles, was früher an der Plugin-Klasse stand, steht an `PseudonymizerApp`; `mountPseudonymizer` (../index) legt die bisherige Naht ans
 // Plugin-Objekt (API v1, Einstellungen, Tabelle, Befehle), damit Nachbar-Plugins, GUI-Smoke und Tests sie unverändert finden.
 // Regel: `reloadSettings` speichert nicht; das vereinigte Import-Register steht bis zum nächsten eigenen Speichern nur im Speicher.
@@ -34,7 +34,7 @@ import { PseudonymizerEngine, scopedPort } from "./engine";
 import { createReviewFn, KIND_KEY } from "./review-modal";
 import { obsidianBatchPorts } from "./batch-ports";
 import { createModelAsk, type ModelHost } from "./model-client";
-import { idsOnlyHostOf, type BatchHost } from "./batch-run";
+import { heldCheck, idsOnlyHostOf, type BatchHost } from "./batch-run";
 import { createRunSeal, type ImportProtocol, type RunStore } from "./batch-undo";
 import { obsidianImportUi, runImportFlow, type ImportUi } from "./import-flow";
 import { obsidianImportPorts } from "./import-ports";
@@ -250,7 +250,7 @@ export class PseudonymizerApp {
   }
 
   unload(): void {
-    this.reading.dispose();
+    this.reading?.dispose();   // der Start kann noch laufen, wenn das Plugin abgeschaltet wird
     this.stopWatching?.();
     this.stopWatching = null;
     this.tableStore = null;
@@ -529,6 +529,7 @@ export class PseudonymizerApp {
       memory: this.memory,
       api: this.api,
       persist: (change) => this.tableStore?.persist(change) ?? Promise.resolve({ error: "not-ready" }),
+      heldCheck: (path) => heldCheck({ port: scopedPort(this.engine, { readOnly: true }, () => t("notice.failed")) }, path),
       changed: () => { this.emitChange(); },
       ...noteHostPorts(this.app),
     };

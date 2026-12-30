@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
@@ -323,7 +323,7 @@ export const placesWith = (located: Remaining["places"], stuck: readonly StuckPl
   (stuck.length === 0 ? located : [...new Set([...located.filter((p) => p !== "outside"), ...stuck])]);
 
 /** Die Prüfung eines fertigen Ergebnisses durch dieselbe Engine (Kit `held-places`). Der Dokument-Schlüssel ist der Pfad: „hier lassen“ zählt nicht als stehen geblieben. */
-export const heldCheck = (h: BatchHost, path: string) => async (part: TransformPart): Promise<HeldCheck> => {
+export const heldCheck = (h: Pick<BatchHost, "port" | "checkPort">, path: string) => async (part: TransformPart): Promise<HeldCheck> => {
   try {
     const o = await (h.checkPort ?? h.port)({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: path, interactive: false, parts: [part] });
     if (o.kind === "wait") return "found";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/pure/address-spans.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/pure/address-spans.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Wo ein Zeichen in einem Markdown-Text zu einer Adresse, einem HTML-Attribut oder einem Stylesheet gehören kann. Alles andere ist sicher sichtbarer Text, in jedem Programm, das den Text anzeigt. Rein.
 //
 // Aufgezählt ist das Harmlose, nicht das Gefährliche: Markdown-Leser und Browser sehen Tags, Code, Leerzeilen und Links verschieden.

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/core/batch-scan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/core/batch-scan.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Sammeln und Entscheiden für einen Lauf über viele Notizen (Spec pseudonymisierung-im-stapel §4 Schritte 2 und 3). Rein: kein `obsidian`-Import, nichts wird geschrieben.
 // Die offenen Funde aller Notizen werden je WERT vereinigt (`candidateKey`): eine Karte, eine Antwort. Die Antworten gehen als EINE neue Tabelle in EIN `persist`.
 import { PSEUDONYMIZER_PLUGIN_ID, type TransformPart, type TransformRequest } from "../../../kit/pseudonymizer-source";
@@ -18,7 +18,7 @@ export interface OpenValue {
   files: string[];
   count: number;
   contexts: { path: string; before: string; hit: string; after: string }[];
-  /** Ähnelt einem bekannten Namen (`name-variants.ts`). `only`: kein Erkenner hat den Wert gefunden; dann ändert sich ohne „Ersetzen“ oder „immer lassen“ nichts. */
+  /** Ähnelt einem bekannten Namen (`name-variants.ts`). `only`: weder ein Erkenner noch die Modell-Prüfung hat den Wert gefunden; dann ändert sich ohne „Ersetzen“ oder „immer lassen“ nichts. */
   variant?: { entry: string | null; name: string; only: boolean };
 }
 
@@ -46,7 +46,8 @@ export function addOpenValues(into: Map<string, OpenValue>, path: string, parts:
 
 const candidateOf = (o: OpenValue): Candidate => ({ value: o.value, kind: o.kind, partId: "", start: 0, end: o.value.length, confidence: o.confidence, suggestedOwner: o.suggestedOwner });
 
-/** Die Karten der Gesamtprüfung mit den Vorgaben des Prüffensters (`ownerOptions`, `answersOf` gelten unverändert). Zahlen und Kontext stehen am `OpenValue` mit demselben `key`. */
+/** Die Karten der Gesamtprüfung mit den Vorgaben des Prüffensters (`ownerOptions`, `answersOf` gelten unverändert). Zahlen und Kontext stehen am `OpenValue` mit demselben `key`.
+ *  Ein Fund der Regeln oder des Modells, der einem bekannten Namen ähnelt, bleibt bei „Neue Person“ und trägt nur den Hinweis: zwei Einträge einer Person lassen sich später zusammenführen, zwei vermischte Personen stehen falsch in jeder geschriebenen Notiz. */
 export function openCards(open: readonly OpenValue[], table: PlaceholderTable): ReviewCard[] {
   const variants = new Map(open.flatMap((o) => (o.variant?.only === true ? [[o.key, o.variant.entry] as const] : [])));
   return buildCards(open.map(candidateOf), table).map((card): ReviewCard => {

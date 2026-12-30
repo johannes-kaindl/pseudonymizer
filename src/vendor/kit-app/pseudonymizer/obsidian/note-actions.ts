@@ -1,18 +1,21 @@
-// vendored from obsidian-kit@0.172.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { PlaceholderTable } from "../../../kit/placeholder-table";
 import { listPersons, type PersonOption } from "../core/forget-plan";
 import type { MemoryTable } from "../core/memory-table";
-import { rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
+import { locateFrontmatter } from "../../../kit/frontmatter";
+import { frontmatterCovered, rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
 import { UNCHECKED_MESSAGE } from "../core/patterns";
-import { applyPlan, planSelection, emphasisOf, wordAfter, wordBefore, type Answer, type Applied, type CandidateKind } from "../core/transform";
+import { emphasisOf, wordAfter, wordBefore } from "../../../kit/emphasis";
+import { applyPlan, decisionsOf, planSelection, tableValueStands, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
 import { defaultSleep, editAtomic, NoteAlteredError, NoteBusyError, NoteFieldError, NoteNotUtf8Error, readNoteText, swapNote, type EditFailure } from "../../../kit/note-edit";
 import type { WritePorts } from "../../../kit/block-writer";
 import { noteName } from "../../../kit/rel-path";
 import { changeOnDisk, isBack, readSaved } from "../../../kit/on-disk";
 import { findPlaceholders, placeholderIdFromBytes } from "../../../kit/placeholder";
-import { PSEUDONYMIZER_PLUGIN_ID, type PseudonymizerApi } from "../../../kit/pseudonymizer-source";
+import { checkPart, locateHeldPlaces, type HeldCheck } from "../../../kit/held-places";
+import { PSEUDONYMIZER_PLUGIN_ID, type PseudonymizerApi, type TransformPart } from "../../../kit/pseudonymizer-source";
 import type { PersistResult, TableChange } from "./table-store";
 
 /** Die Befehle „Auswahl pseudonymisieren“ und „Diese Notiz pseudonymisieren“ (Bauplan Aufgabe 15; Spec 8.9, 11.1, 11.2). Importiert `obsidian` nur für `Notice`; Fenster und Editor kommen als Stellvertreter herein,
@@ -25,6 +28,9 @@ import type { PersistResult, TableChange } from "./table-store";
  *  (Spec 11.1: ein Vorher-Schnappschuss läge im Klartext im Plugin-Ordner); die Umkehr ist Obsidians Rückgängig und der Dateiverlauf, und die Bestätigung sagt das. Eine Notiz mit `mail_id` gehört mailstone und
  *  wird nicht angefasst. GRENZE wie oben: scheitert das Schreiben der Notiz nach dem `transform`, bleiben dessen neue Einträge in der Tabelle.
  *  Eigenschaften, deren gelesener Wert nicht belegt der ganze Wert ist (verschachtelt, Fortsetzungszeile, Kommentar, Blockskalar; Beleg: Gleichheit mit `parseYaml` auf dem Block des gelesenen Texts), werden ausgelassen und mit Namen gemeldet (B1).
+ *  Was `splitNote` gar nicht führt (Schlüssel in Anführungszeichen, tiefere Ebenen, Kommentare), meldet `frontmatterCovered` als Lücke ohne Namen, wie in den Läufen.
+ *  Danach liest dieselbe Prüfung wie in den Läufen das Ergebnis (`heldCheck`), ohne die schon mit Namen gemeldeten Eigenschaften: bleibt ein bekannter Name oder offener Fund stehen (`alt_Max …`, Kommentar, Link), nennt eine
+ *  Notice die Art der Stelle. Sie hält nichts auf.
  *  „Ersetzt“ heißt: Die Notiz auf der Platte trägt den Klartext nicht mehr (`changeOnDisk`). Lädt oder sichert Obsidian die Notiz noch, scheitert das Schreiben oder bleibt es unklar, gilt „nicht ersetzt“, und die
  *  Meldung nennt die Notiz (die Person kann längst in einer anderen sein).
  *  Kein Klartext in einer Notice oder `console`: Meldungen nennen höchstens Platzhalter, Zahlen und den Namen der Notiz. */
@@ -49,6 +55,8 @@ export interface NoteHost {
   api: Pick<PseudonymizerApi, "transform">;
   /** Schreibt die Vereinigung aus dem frischen Stand und `change` in die eigene Gerätedatei (Warteschlange des Bausteins der Gerätedateien). */
   persist(change: TableChange): Promise<PersistResult>;
+  /** Die Prüfung der Läufe auf stehen gebliebene Namen, für die Notiz an diesem Pfad; sie schreibt nichts. */
+  heldCheck(path: string): (part: TransformPart) => Promise<HeldCheck>;
   ports(): WritePorts;
   /** Die Auswahl im aktiven Editor; `null` ohne Editor. */
   selection(): SelectionInfo | null;
@@ -201,6 +209,20 @@ export async function pseudonymizeSelection(h: NoteHost): Promise<void> {
   }
 }
 
+/** Der Text ohne die Zeilen der Eigenschaften, die schon mit Namen gemeldet sind. Eine Kommentarzeile am Rand gehört zu keiner. */
+function withoutNamed(text: string, skipped: readonly string[]): string {
+  const block = skipped.length === 0 ? null : locateFrontmatter(text);
+  if (block === null) return text;
+  let named = false;
+  const rest = block.raw.split("\n").filter((line) => {
+    if (line.startsWith("#")) return true;
+    // Fortgesetzt wird eine Eigenschaft nur von eingerückten Zeilen, Leerzeilen und Listenpunkten; jede andere Zeile am Rand beginnt eine neue, auch mit `-` am Anfang des Namens.
+    if (line.trim() !== "" && !/^(?:\s|-(?:\s|$))/.test(line)) named = skipped.includes((/^[^:]*(?=:)/.exec(line)?.[0] ?? "").trim());
+    return !named;
+  });
+  return `---\n${rest.join("\n")}\n---\n${text.slice(block.bodyFrom)}`;
+}
+
 /** Befehl „Diese Notiz pseudonymisieren“ (Spec 8.9): Prüffenster über Text und Text-Eigenschaften, ein neuer Gesamttext, ein `swapNote`. */
 export async function pseudonymizeNote(h: NoteHost): Promise<void> {
   let name: string | null = null;
@@ -213,12 +235,30 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     // Der Stand, gegen den getauscht wird, kommt aus derselben Quelle, über die geschrieben wird (offener Editor zuerst).
     const before = await readSaved(ports, note.path);
     if (await notUtf8(ports, note.path, before)) { sayOpen(h, name, "utf8"); return; }
-    const split = splitNote(before, (yaml) => h.parseYaml(yaml));
-    const skippedNote = (): void => { if (split.skipped.length > 0) h.ui.notify("notice.note.skipped", split.skipped.join(", ")); };
+    const reader = (yaml: string): unknown => h.parseYaml(yaml);
+    const split = splitNote(before, reader);
+    /** Steht noch eine Nummer der Tabelle da, die kein Erkenner liest? Dann nennt sie die Gegenprüfung. */
+    const valueStays = (text: string): boolean => {
+      const table = h.memory.table();
+      return table !== null && tableValueStands(text, table, decisionsOf(table), note.path);
+    };
+    const held = h.heldCheck(note.path);
+    const check = async (part: TransformPart): Promise<HeldCheck> => (valueStays(part.value) ? "found" : held(part));
+    /** „Nichts gefunden“ sagt eine Meldung nur, wenn die Gegenprüfung in `text` nichts sieht: sonst nennt sie allein, was stehen bleibt. */
+    const nothingFound = async (text: string): Promise<boolean> => (await check(checkPart("check", withoutNamed(text, split.skipped)))) === "clean";
+    /** Alles, was in `text` ungeprüft oder stehen blieb: ausgelassene Eigenschaften mit Namen, dann Lücken und Fundstellen im Rest. */
+    const sayRest = async (text: string): Promise<void> => {
+      if (split.skipped.length > 0) h.ui.notify("notice.note.skipped", split.skipped.join(", "));
+      if (!frontmatterCovered({ ...split, work: withoutNamed(split.work, split.skipped) }, reader)) h.ui.notify("notice.note.partial");
+      const rest = withoutNamed(text, split.skipped);
+      if ((await check(checkPart("check", rest))) === "clean") return;
+      const places = await locateHeldPlaces(rest, check);
+      h.ui.notify("notice.note.remaining", places.map((p) => t(`modal.preview.place.${p}`)).join(", "));
+    };
     if (isMailNote(split)) { h.ui.notify("notice.note.mailstone"); return; }
     /** Was an einem Wort klebt und stehen bleibt, weil ein Leerzeichen dort etwas zerbräche: die Art der Stelle, nie der Wert. */
     const stuckNote = (places: readonly string[]): void => { h.ui.notify("notice.note.stuck", places.map((p) => t(`modal.preview.place.${p}`)).join(", ")); };
-    if (split.parts.length === 0) { h.ui.notify("notice.note.empty", name); skippedNote(); return; }
+    if (split.parts.length === 0) { if (await nothingFound(split.work)) h.ui.notify("notice.note.empty", name); await sayRest(split.work); return; }
 
     const result = await h.api.transform({ caller: PSEUDONYMIZER_PLUGIN_ID, documentKey: note.path, interactive: true, title: note.name, parts: split.parts, acceptStuck: true, acceptSpaced: true });
     h.changed();
@@ -236,9 +276,9 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     const next = rewriteNote(split, result.parts);
     if (!next.ok) { h.ui.notify("notice.note.properties"); return; }
     if (next.text === split.work) {
-      if (result.stuck === undefined) h.ui.notify("notice.note.none", name);
-      else stuckNote(result.stuck);
-      skippedNote();
+      if (result.stuck !== undefined) stuckNote(result.stuck);
+      else if (await nothingFound(split.work)) h.ui.notify("notice.note.none", name);
+      await sayRest(split.work);
       return;
     }
     const swapped = await swapNote(ports, note.path, before, next.text);
@@ -246,11 +286,11 @@ export async function pseudonymizeNote(h: NoteHost): Promise<void> {
     if (swapped.kind === "error") { sayOpen(h, name, whyOpen(swapped)); return; }
     if (!(await changeOnDisk(ports, note.path, before, next.text))) { sayOpen(h, name, "unconfirmed"); return; }
     if (swapped.kind === "swapped") h.ui.notify("notice.note.done", result.applied);
-    else h.ui.notify("notice.note.none", name);
+    else if (await nothingFound(next.text)) h.ui.notify("notice.note.none", name);
     if (result.spaced !== undefined) h.ui.notify("batch.result.spaced", placeholderNames(result.spaced.map((s) => s.placeholder)));
     if (result.stuck !== undefined) stuckNote(result.stuck);
-    skippedNote();
     void lookAgain(h, name, note.path, before, next.text).catch(() => undefined);
+    await sayRest(next.text);
   } catch (error) {
     sayThrown(h, name, error);
   }
