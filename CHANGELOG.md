@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-30
+
 ### Added
 
 - While "Replace identification numbers without asking" is on, the identification numbers in the note you are editing are replaced shortly after you type, including those that were already there; Undo brings them back. A number typed just before you switch or close the note is replaced as well. A number in the table row you are typing in is replaced once you leave the cell. If a number cannot be replaced after three tries, the plugin names the note.
