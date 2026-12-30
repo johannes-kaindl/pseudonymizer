@@ -23,12 +23,14 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - IBANs, German tax IDs and pension insurance numbers written with hyphens or underscores are now detected. An IBAN written with hyphens gets the same placeholder as the same IBAN with spaces.
-- Detection finds more: phone numbers in groups of two (`030 12 34 56`) or with a six-digit area code (`033056/75226`), and a phone number right behind an IBAN. A file number such as `202612/12345` is now taken for a phone number too.
+- Detection finds more: phone numbers in groups of two (`030 12 34 56`) or with a six-digit area code (`033056/75226`), and a phone number right behind an IBAN. A file number such as `202612/12345` is now taken for a phone number too. In text with written line breaks, such as JSON inside a note, a `\n` now separates two values.
 - A name behind a tab, as in a forwarded mail, is replaced as a whole; until now the first name could stay. In a greeting to two people, the title of the second one is no longer taken for a name.
 - Known names between underscores (`_Erika Muster_`) and names whose accented letters are stored as a base letter plus a mark are now replaced.
 - A known name that starts or ends with another character than a letter or a digit, for example in quotation marks or with an addition in brackets, is now replaced in the text. If it has at least two words, it is also found without these characters. A single word such as `(Team)` is replaced only as it stands.
 - A known name with a superscript number directly before or behind it, such as a footnote mark, is now replaced.
 - A known name is now also replaced if the text or the file name has a typographic apostrophe or a non-breaking hyphen where the table has the plain one, or the other way round. Restoring gives back the characters as they were.
+- A note that you are editing in a Canvas card or in the page preview is changed in that editor. Until now the card or preview could save its old text over the change shortly after, although success had been reported.
+- In rare cases, for example on a new device or while the settings file was blocked, a changed setting could be lost or a settings file from another device overwritten without a notice.
 - **Pseudonymize this note** and **Pseudonymize selection** no longer report that a change in a table is not confirmed only because Obsidian lined up the columns while saving.
 - If the same note is open twice, for example in a second window, the view you are typing in is now saved first when the plugin writes. Until now an open table cell could close and what you typed afterwards was lost, or typed text appeared twice.
 - If the disk no longer answers while a note is saved, the plugin now reports after at most half a minute that it was not saved. Until now it could wait without end.
