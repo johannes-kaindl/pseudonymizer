@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- A change to a property is no longer reported as done when you enter that property in *File properties* before it shows the new value; in that case the old value came back. The note then counts as written but not confirmed: a run over a folder or the vault and an import keep it in the list of notes to check and can take it back.
+- If LLM Endpoint Manager answers in an unexpected form, the plugin reports that there is no usable endpoint instead of failing.
+
 ## [0.8.0] — 2026-12-30
 
 ### Added
