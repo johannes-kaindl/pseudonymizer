@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/contact-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/obsidian/contact-flow.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // „Als Kontakt anlegen / ergänzen“ aus dem Prüffenster: Ziel wählen, Vorschau, erst nach Bestätigung schreiben. Je Person einzeln; geschrieben wird nur über `plan`/`execute` von calendar-notes.
 import { ButtonComponent, Modal, Notice, Setting, type App } from "obsidian";
 import { previewFieldDiff, type FieldDiffOutcome } from "../../../kit-obsidian/field-diff-modal";

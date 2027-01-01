@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/obsidian/batch-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Ordner- und Vault-Lauf ohne Fenster (Spec pseudonymisierung-im-stapel §4 und §5): sammeln, entscheiden, Vorschau, schreiben mit versiegeltem Lauf-Schnappschuss. Kein `obsidian`-Laufzeit-Import:
 // Dateien, Editor, Umbenennen und `parseYaml` kommen als Ports herein (`batch-ports.ts`), die Oberfläche ruft die vier Funktionen nacheinander.
 //
@@ -13,7 +13,7 @@ import type { App } from "obsidian";
 import { frontmatterCovered, noteTransformRequest, NOTE_NAME_PART_ID, rewriteNote, splitNote, type NoteSplit } from "../../../kit/note-parts";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
 import { PSEUDONYMIZER_PLUGIN_ID, type StuckPlace, type TransformPart, type TransformRequest, type TransformResult } from "../../../kit/pseudonymizer-source";
-import { NoteAlteredError, NoteBusyError, NoteFieldError, plainNoteText, swapNote, swappedText, type EditFailure } from "../../../kit/note-edit";
+import { NoteAlteredError, NoteBusyError, NoteFieldError, NoteFieldRevertError, plainNoteText, swapNote, swappedText, type EditFailure } from "../../../kit/note-edit";
 import { isLinkRetargetByMoves, withMovedNames } from "../../../kit/link-retarget";
 import { checkPart, locateHeldPlaces, type HeldCheck, type HeldPlace } from "../../../kit/held-places";
 import type { WritePorts } from "../../../kit/block-writer";
@@ -522,13 +522,15 @@ export async function writeRun(h: BatchHost, preview: RunPreview, ctl: RunContro
         places.set(path, h.ports.follow(path));
         const swap = await swapNote(h.ports.notes, path, item.doc.before, next.text);
         if (swap.kind === "stale") { out.skipped++; stayOpen(path, "changed"); return "skipped"; }
-        if (swap.kind === "error") {
+        // Geschrieben, aber ein betretenes Feld der Seitenleiste kann den alten Wert zurückbringen: zählt wie nicht bestätigt, der Stand bleibt zurückholbar.
+        const reverting = swap.kind === "error" && swap.error instanceof NoteFieldRevertError;
+        if (swap.kind === "error" && !reverting) {
           const why = openReason(swap);
           if (why === null) throw new Error("the note could not be written");
           stayOpen(path, why);
           return "skipped";
         }
-        const sure = await changeOnDisk(h.ports.notes, () => placeOf(path), item.doc.before, next.text);
+        const sure = !reverting && await changeOnDisk(h.ports.notes, () => placeOf(path), item.doc.before, next.text);
         const expected = swappedText(secured.get(path) ?? item.doc.before, next.text);
         const disk = await h.ports.notes.vault.read(placeOf(path)).catch(() => expected);
         written.set(path, plainNoteText(disk) === plainNoteText(expected) ? disk : expected);

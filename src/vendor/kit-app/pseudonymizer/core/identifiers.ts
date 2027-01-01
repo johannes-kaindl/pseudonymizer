@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/core/identifiers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/core/identifiers.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Kennnummern in einem Notiztext finden: IBAN, Steuer-ID, Rentenversicherungsnummer mit gültiger Prüfziffer, nur in Bereichen, in denen `transform` ersetzen würde (`replaceableNoteSpans`: nicht in Code, Kommentar,
 // Link-Ziel, URL, Wikilink, Frontmatter-Schlüssel). Für das Ersetzen beim Tippen und den lesenden CLI-Befehl. Rein, ohne `obsidian`-Import; liest keine Tabelle.
 import { detectIban, detectPensionId, detectTaxId } from "../../../kit/pii-detect";

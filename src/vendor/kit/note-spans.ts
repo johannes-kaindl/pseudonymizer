@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/pure/note-spans.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/pure/note-spans.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Die Bereiche einer Notiz, in denen Text ersetzt werden darf: im Text wie `listReplaceableSpans` (code-kit), im Frontmatter-Block je Eigenschaftswert für sich. Rein.
 //
 // Der Block ist nie als Ganzes frei: Ein Wert, der eine Adresse (`cover: https://…`), ein Wikilink (`up: "[[…]]"`) oder ein Code-Stück ist, bleibt geschützt; Schlüssel, Aufzählungszeichen, Fortsetzungs- und

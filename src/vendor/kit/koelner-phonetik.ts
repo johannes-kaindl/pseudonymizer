@@ -1,4 +1,4 @@
-// vendored from code-kit@0.152.0, src/ts/pure/koelner-phonetik.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from code-kit@0.153.0, src/ts/pure/koelner-phonetik.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 /** Cologne phonetics (Kölner Phonetik, H. J. Postel 1969): a digit code under which German words that sound alike are equal
  *  (`Meyer`, `Meier`, `Mayr` → `67`). For matching names; `similarity` measures how close two strings are spelled.
  *

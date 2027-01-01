@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/pure/emphasis.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/pure/emphasis.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Zeichen, Wortgrenzen und der Unterstrich als Auszeichnung (`_x_`, `__x__`): was `transform`, die Suche nach Schreibvarianten, die Modell-Prüfung und die Kennnummern-Suche gemeinsam wissen müssen. Rein, ohne `obsidian`-Import.
 import { wordRunsAfter, wordRunsBefore } from "./placeholder";
 import { listReplaceableSpans, type TextRange } from "./replaceable-spans";

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/core/name-variants.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/core/name-variants.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Schreibvarianten bekannter Namen für die Gesamtprüfung (Spec pseudonymisierung-im-stapel §9, Scheibe 2): „Tomas Schmitt“ zu „Thomas Schmidt“. Nur Vorschläge, nie eine Ersetzung: die Karte steht auf
 // „stehen lassen“, erst „Ersetzen“ macht die Schreibung zu einem weiteren Namen des Eintrags. Rein: kein `obsidian`-Import.
 //

@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/model-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/obsidian/model-client.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Der Weg zum lokalen Modell (Spec pseudonymisierung-im-stapel §9): nur Endpunkte des llm-endpoint-manager auf diesem Rechner, Sampling aus `sampling-profiles` (Modus `structured`).
 // Ohne lokalen Endpunkt Abbruch, nie Ausweichen: die Adresse wird an der Stelle geprüft, an der die Verbindung sie aufgelöst hat (`buildMessages`), also direkt vor dem Senden.
 import type { App } from "obsidian";

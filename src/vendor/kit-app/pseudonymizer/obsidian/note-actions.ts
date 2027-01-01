@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/obsidian/note-actions.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 import { Notice } from "obsidian";
 import type { PlaceholderTable } from "../../../kit/placeholder-table";
 import { listPersons, type PersonOption } from "../core/forget-plan";
@@ -9,7 +9,7 @@ import { UNCHECKED_MESSAGE } from "../core/patterns";
 import { emphasisOf, wordAfter, wordBefore } from "../../../kit/emphasis";
 import { applyPlan, decisionsOf, planSelection, tableValueStands, type Answer, type Applied, type CandidateKind } from "../core/transform";
 import { t } from "../../../kit/i18n";
-import { defaultSleep, editAtomic, NoteAlteredError, NoteBusyError, NoteFieldError, NoteNotUtf8Error, readNoteText, swapNote, type EditFailure } from "../../../kit/note-edit";
+import { defaultSleep, editAtomic, NoteAlteredError, NoteBusyError, NoteFieldError, NoteFieldRevertError, NoteNotUtf8Error, readNoteText, swapNote, type EditFailure } from "../../../kit/note-edit";
 import type { WritePorts } from "../../../kit/block-writer";
 import { noteName } from "../../../kit/rel-path";
 import { changeOnDisk, isBack, readSaved } from "../../../kit/on-disk";
@@ -78,9 +78,9 @@ const OPEN_KEY: Record<Open, string> = {
   busy: "notice.open.busy", field: "notice.open.field", utf8: "notice.open.utf8", altered: "notice.open.altered", "write-failed": "notice.open.failed", "not-found": "notice.open.failed", unconfirmed: "notice.open.unconfirmed", back: "notice.open.back", error: "notice.open.error",
 };
 const sayOpen = (h: NoteHost, name: string, why: Open): void => { h.ui.notify(OPEN_KEY[why], name); };
-/** Steht die Schreibmarke im Feld oder ist die Datei nicht in UTF-8, hilft Warten nicht: Das sind eigene Sätze. Hat ein anderes Plugin mitgeschrieben, ist die Notiz geändert, und „nicht ersetzt“ wäre falsch. */
+/** Steht die Schreibmarke im Feld oder ist die Datei nicht in UTF-8, hilft Warten nicht: Das sind eigene Sätze. Hat ein anderes Plugin mitgeschrieben oder kann ein Feld der Seitenleiste den alten Wert zurückbringen, ist die Notiz geändert, und „nicht ersetzt“ wäre falsch. */
 const whyOpen = (r: { reason: EditFailure; error: unknown }): Open =>
-  r.error instanceof NoteFieldError ? "field" : r.error instanceof NoteNotUtf8Error ? "utf8" : r.error instanceof NoteAlteredError && r.error.changed ? "altered" : r.reason;
+  r.error instanceof NoteFieldError ? "field" : r.error instanceof NoteFieldRevertError ? "unconfirmed" : r.error instanceof NoteNotUtf8Error ? "utf8" : r.error instanceof NoteAlteredError && r.error.changed ? "altered" : r.reason;
 /** Der gemeinsame Schreibweg lehnt eine Datei ab, die nicht in UTF-8 gespeichert ist. Vorab gefragt, damit niemand erst entscheidet und neue Einträge in die Tabelle kommen. */
 const notUtf8 = async (ports: WritePorts, path: string, text: string): Promise<boolean> => text.includes("\uFFFD") && (await ports.isUtf8?.(path)) === false;
 /** Der Text einer Ausnahme könnte Klartext tragen: er bleibt weg. */

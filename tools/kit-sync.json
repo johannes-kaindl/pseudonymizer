@@ -1,10 +1,10 @@
 {
   "sources": {
     "obsidian-kit": {
-      "ref": "0.173.0"
+      "ref": "0.178.0"
     },
     "code-kit": {
-      "ref": "0.152.0"
+      "ref": "0.153.0"
     }
   },
   "targets": [
@@ -178,12 +178,21 @@
         "quiet-code",
         "quiet-marks",
         "quiet-note",
-        "quiet-places"
+        "quiet-places",
+        "link-after-move"
       ],
       "rewrite": [
         [
           "../vendor/code-kit/pure/",
           "./"
+        ],
+        [
+          "../vendor/code-kit/web/",
+          "./"
+        ],
+        [
+          "../obsidian/",
+          "../kit-obsidian/"
         ]
       ]
     },
@@ -283,7 +292,8 @@
         "trash-path",
         "note-settled",
         "foreign-note",
-        "key-servers"
+        "key-servers",
+        "notes-rewritten-by-move"
       ],
       "rewrite": [
         [

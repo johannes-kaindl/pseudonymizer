@@ -1,4 +1,4 @@
-// vendored from obsidian-kit@0.173.0, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
+// vendored from obsidian-kit@0.178.0, src/apps/pseudonymizer/obsidian/import-run.ts — do not hand-edit; re-vendor via tools/sync-kit.sh
 // Import von außerhalb des Vaults ohne Fenster (Spec pseudonymisierung-im-stapel §4 bis §6). Dieselbe Pipeline wie der Ordner-Lauf (`batch-run.ts`), nur Quelle und Schreiben sind andere: sammeln
 // (`collectImport`), entscheiden (`applyDecisions`), Vorschau (`previewImport`), schreiben (`writeImport`, versiegelter Lauf, zurückholbar über `batch-undo.ts`). Kein `obsidian`-Laufzeit-Import.
 //
@@ -22,7 +22,7 @@ import { withMovedNames } from "../../../kit/link-retarget";
 import { carryKeepHere } from "../../../kit/placeholder-moves";
 import { checkPart, locateHeldPlaces } from "../../../kit/held-places";
 import { PSEUDONYMIZER_PLUGIN_ID, type TransformRequest, type TransformResult } from "../../../kit/pseudonymizer-source";
-import { NoteBusyError, plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
+import { NoteBusyError, NoteFieldRevertError, plainNoteText, readNoteText, swapNote, swappedText } from "../../../kit/note-edit";
 import { previewPseudonymizeBatch, pseudonymizeBatch, type PseudonymizeBatchStopReason, type PseudonymizePort } from "../../../kit-obsidian/pseudonymizer-batch";
 import { startRunSnapshot, type RunHandle } from "../../../kit-obsidian/run-snapshot";
 import { strictText } from "../../../kit-obsidian/file-snapshot";
@@ -713,13 +713,16 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
   const moves: [string, string][] = [];
   for (const target of targets) {
     if (ctl.signal?.aborted === true) { out.stopped = "aborted"; break; }
+    // Geschrieben, aber ein betretenes Feld der Seitenleiste kann den alten Wert zurückbringen: zählt wie nicht bestätigt, der Stand bleibt zurückholbar.
+    let reverting = false;
     try {
       if (target.existing) {
         // Gesichert ist der Stand der Platte: weicht er vom gezeigten ab (ungespeicherte Eingabe im Editor), schriebe das Zurückholen einen anderen Stand, als hier stand.
         if (hashOf(run.secured().get(target.path) ?? "") !== hashOf(target.before)) { changedSince(target.sources); continue; }
         const swap = await swapNote(h.ports.notes, target.path, target.before, target.after);
         if (swap.kind === "stale") { changedSince(target.sources); continue; }
-        if (swap.kind === "error") {
+        reverting = swap.kind === "error" && swap.error instanceof NoteFieldRevertError;
+        if (swap.kind === "error" && !reverting) {
           const why = openReason(swap);
           if (why === null) throw new Error("the note could not be written");
           stayOpen(target.sources, why);
@@ -734,7 +737,7 @@ export async function writeImport(h: ImportHost, preview: ImportPreview, ctl: Ru
         left.set(target.path, target.after);
       }
       // Erst was auf der Platte steht, gilt als importiert. Sonst bleibt die Datei ungemerkt, und der nächste Import bietet sie wieder an (steht der Text dann doch da, lässt er sie aus).
-      if (!(await changeOnDisk(h.ports.notes, target.path, target.existing ? target.before : "", target.after))) { stayOpen(target.sources, "unconfirmed"); continue; }
+      if (reverting || !(await changeOnDisk(h.ports.notes, target.path, target.existing ? target.before : "", target.after))) { stayOpen(target.sources, "unconfirmed"); continue; }
       if (target.existing) out.appended++;
       else out.created++;
     } catch {
